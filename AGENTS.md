@@ -28,14 +28,15 @@ StaySync es una aplicación web dirigida a los hoteles, encargada de gestionar s
 ## Estilo y convenciones
 - Código en inglés
 - Mensajes al usuario en español
-- Arquitectura limpia
+- Arquitectura limpia (Domain, Application, Infrastructure, API)
 - Principios SOLID en todo el código
 - Python 3.14 o superior
 - Variables, clases o funciones intuitivas y explicitas
+- Reutilizar código
 
 ## Reglas
-- Lee docs/constitution.md y la spec activa antes de tocar código.
-- <Límites: qué no tocar, qué no añadir sin preguntar.>
+- Planea con Opus y delega las tareas a sub-agentes con sonnet para tareas complejas y haiku para tareas simples
+- Trabaja en ramas diferentes por cada funcionalidad en la que trabajes
 
 ## Al terminar cualquier tarea
-- <Verificación obligatoria, p. ej. ejecutar los tests.>
+- Ejecutar todos los test
