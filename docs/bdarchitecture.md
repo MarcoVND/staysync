@@ -1,34 +1,40 @@
 # StaySync — Diccionario de datos
 
-22 de noviembre de 2026 · Marco Antonio de Jesús Vázquez Noriega
+12 de diciembre de 2026 · Marco Antonio de Jesús Vázquez Noriega · Esquema v2 (multi-tenant)
 
 ## Introducción y convenciones
 
-La base de datos de StaySync tiene 25 tablas, 16 tipos enumerados y 2 vistas en PostgreSQL 16, normalizada a tercera forma normal (3FN). Cubre los requerimientos RF-01 a RF-52 del Project Blueprint v2.0. El código fuente está en `staysync.dbml` (para dbdiagram) y `staysync_constraints.sql` (restricciones y vistas).
+La base de datos de StaySync tiene 30 tablas, 18 tipos enumerados y 2 vistas en PostgreSQL 16, normalizada a tercera forma normal (3FN). Cubre los requerimientos RF-01 a RF-52 del Project Blueprint v2.0. El código fuente está en `staysync.dbml` (para dbdiagram) y `staysync_constraints.sql` (restricciones, aislamiento por hotel, vistas y permisos).
+
+Desde el esquema v2, StaySync es **multi-tenant**: una sola instancia (web, api y base de datos) atiende a varios hoteles, y cada fila pertenece a un hotel por medio de `hotel_id`. El Hotel Real del Gorrión es el primer hotel registrado. El equipo de StaySync, proveedor del SaaS, administra la plataforma desde un panel propio con usuarios que no pertenecen a ningún hotel.
 
 | Convención | Regla |
 | --- | --- |
 | Nombres | Tablas y columnas en inglés, `snake_case`; tablas en plural |
-| Llave primaria | `id bigint` autoincremental, salvo `season_rates` (llave compuesta) y `hotel_settings` (fila única `id = 1`) |
-| Llaves foráneas | `<tabla_en_singular>_id`, por ejemplo `room_id`, `guest_id` |
+| Llave primaria | `id bigint` autoincremental, salvo `season_rates` (llave compuesta) y `hotel_settings` (`hotel_id`, una fila por hotel) |
+| Hotel (tenant) | Todas las tablas salvo `hotels` y las cuatro `platform_*` tienen `hotel_id bigint NOT NULL`. Por brevedad, esa columna no se repite en el diccionario de cada tabla |
+| Llaves foráneas | `<tabla_en_singular>_id`, por ejemplo `room_id`, `guest_id`. Entre tablas del mismo hotel son compuestas: `(hotel_id, room_id) → rooms (hotel_id, id)` |
+| Valores únicos | Los nombres, folios y números de comprobante son únicos **dentro del hotel**; dos hoteles pueden tener el folio `R-0001` |
 | Dinero | `numeric(10,2)` en pesos mexicanos (MXN) |
 | Fechas de estancia | `date`; rango `[entrada, salida)`: la noche del día de salida no se cobra |
 | Momentos | `timestamptz` (con zona horaria) |
-| Borrado | Usuarios, locaciones, tipos, habitaciones y catálogos no se borran: se desactivan con `is_active = false` |
+| Borrado | Usuarios, locaciones, tipos, habitaciones y catálogos no se borran: se desactivan con `is_active = false`. Un hotel no se borra: se suspende o se cancela con `hotels.status` |
 | Auditoría | `created_at` y `updated_at` en las tablas que se editan |
 
-**Criterio de normalización.** Los datos que se pueden calcular no se guardan: el total de la estancia, el anticipo requerido, el saldo y el efectivo esperado del corte salen de las vistas. Hay tres excepciones deliberadas, y las tres son fotos históricas, no duplicados: el precio de cada noche (`reservation_room_nights`), el porcentaje de anticipo de cada reservación y el `jsonb` de la bitácora.
+**Criterio de normalización.** Los datos que se pueden calcular no se guardan: el total de la estancia, el anticipo requerido, el saldo y el efectivo esperado del corte salen de las vistas. Hay cuatro excepciones deliberadas. Tres son fotos históricas, no duplicados: el precio de cada noche (`reservation_room_nights`), el porcentaje de anticipo de cada reservación y el `jsonb` de la bitácora. La cuarta es `hotel_id` en las tablas hijas: se podría deducir del registro padre, pero tenerlo en cada fila permite que la base de datos filtre por hotel sin uniones y que las llaves compuestas impidan mezclar hoteles.
 
 **Columnas de los diccionarios.** *Nulo* = la columna admite valor vacío. *Llave / default* = PK (llave primaria), FK (llave foránea), UQ (valor único) o el valor por defecto.
 
 ## Tipos enumerados
 
-Los 16 enums fijan los valores válidos de estados y categorías cerradas; un valor fuera de la lista es rechazado por la base de datos.
+Los 18 enums fijan los valores válidos de estados y categorías cerradas; un valor fuera de la lista es rechazado por la base de datos.
 
 | Enum | Valores (significado) | Usado en |
 | --- | --- | --- |
+| `platform_role` | `super_admin` (administrador de StaySync), `support` (soporte de StaySync) | `platform_users.role` |
+| `hotel_status` | `trial` (prueba), `active` (activo), `suspended` (suspendido, no inicia sesión), `cancelled` (dio de baja el servicio) | `hotels.status` |
 | `user_role` | `manager` (Gerente), `receptionist` (Recepcionista), `housekeeping` (Personal de limpieza) | `users.role` |
-| `auth_token_purpose` | `password_reset` (recuperar contraseña), `account_setup` (definir contraseña al dar de alta) | `auth_tokens.purpose` |
+| `auth_token_purpose` | `password_reset` (recuperar contraseña), `account_setup` (definir contraseña al dar de alta) | `auth_tokens.purpose`, `platform_auth_tokens.purpose` |
 | `room_category` | `room` (habitación), `apartment` (departamento) | `room_types.category` |
 | `room_status` | `available` (Disponible), `occupied` (Ocupada), `dirty` (Sucia), `cleaning` (En limpieza), `out_of_service` (Fuera de servicio) | `rooms.status` |
 | `validity_unit` | `day`, `month` | `hotel_settings.reschedule_validity_unit` |
@@ -44,29 +50,147 @@ Los 16 enums fijan los valores válidos de estados y categorías cerradas; un va
 | `email_status` | `queued` (en cola), `sent` (enviado), `failed` (falló) | `email_notifications.status` |
 | `staff_notification_type` | `room_dirty` (habitación sucia), `task_assigned` (tarea asignada), `maintenance_reported` (falla reportada) | `staff_notifications.type` |
 
+## Plataforma · Multi-tenant
+
+Cinco tablas sostienen el modelo SaaS: una registra a los hoteles clientes y cuatro al equipo de StaySync que los administra. El aislamiento entre hoteles lo garantiza la base de datos en tres capas, para que un error en la API no pueda mostrar datos de otro hotel.
+
+### Tipos de usuario
+
+| Tipo | Rol | Tabla | Pertenece a | Qué puede hacer |
+| --- | --- | --- | --- | --- |
+| Equipo de StaySync | `super_admin` | `platform_users` | Ningún hotel | Dar de alta, suspender, reactivar y cancelar hoteles; invitar al primer gerente; gestionar al equipo de StaySync; todo lo que hace soporte |
+| Equipo de StaySync | `support` | `platform_users` | Ningún hotel | Consultar la lista de hoteles; entrar en modo lectura a los datos de un hotel para dar soporte; reenviar la invitación al gerente |
+| Personal del hotel | `manager` | `users` | Un hotel | Todo dentro de su hotel (Blueprint: Gerente) |
+| Personal del hotel | `receptionist` | `users` | Un hotel | Reservaciones, check-in/out, cobros y caja (Blueprint: Recepcionista) |
+| Personal del hotel | `housekeeping` | `users` | Un hotel y una locación | Limpieza y reportes de fallas (Blueprint: Personal de limpieza) |
+
+El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesión y rol de base de datos separados. Así, una falla en la app de los hoteles no expone las cuentas con acceso a todos los hoteles, y un mismo correo puede existir en ambos lados sin conflicto. Qué acción permite cada rol de plataforma (`super_admin` o `support`) lo valida la API del panel; la base de datos garantiza que el panel solo lea los datos de un hotel a la vez y solo escriba lo indispensable.
+
+### hotels
+
+**Función:** registra cada hotel cliente del SaaS (el *tenant*). Todo lo demás cuelga de él. Un hotel con varias sedes, como el Gorrión, es un solo registro con varias `locations`. Un `super_admin` lo da de alta desde el panel con la función `provision_hotel()`, que también crea sus políticas y su catálogo de cargos. La API de los hoteles solo puede leer el registro de su propio hotel; el panel ve todos y cambia su estado.
+
+| Columna | Tipo | Nulo | Llave / default | Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | No | PK | Identificador; es el `hotel_id` de todas las demás tablas |
+| `name` | varchar(120) | No |  | Nombre comercial que ven el personal y los huéspedes |
+| `slug` | varchar(60) | No | UQ | Identificador para URL o subdominio, solo minúsculas, números y guiones (`real-del-gorrion`) |
+| `contact_email` | varchar(160) | Sí |  | Contacto administrativo con Kalypcode |
+| `contact_phone` | varchar(30) | Sí |  | Teléfono de contacto |
+| `status` | hotel_status | No | active | Prueba, activo, suspendido o cancelado; suspendido o cancelado no inicia sesión |
+| `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
+
+### platform_users
+
+**Función:** guarda a cada miembro del equipo de StaySync que administra la plataforma y su rol de plataforma. No tiene `hotel_id`: no pertenece a ningún hotel. Como estas cuentas pueden entrar a cualquier hotel, se recomienda exigir segundo factor (TOTP). El primer `super_admin` se crea con un comando de la API; los demás los invita un `super_admin` desde el panel.
+
+| Columna | Tipo | Nulo | Llave / default | Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | No | PK | Identificador |
+| `full_name` | varchar(120) | No |  | Nombre completo |
+| `email` | varchar(160) | No | UQ (sin distinguir mayúsculas) | Correo para iniciar sesión en el panel; independiente de `users` |
+| `password_hash` | varchar(255) | Sí |  | Hash de la contraseña; vacío hasta que la define con su enlace de alta |
+| `role` | platform_role | No |  | `super_admin` o `support` |
+| `mfa_enabled` | boolean | No | false | `true` = pide código TOTP al iniciar sesión |
+| `totp_secret` | varchar(255) | Sí |  | Secreto TOTP cifrado por la API; obligatorio si `mfa_enabled` |
+| `is_active` | boolean | No | true | `false` = desactivado: no inicia sesión |
+| `last_login_at` | timestamptz | Sí |  | Último inicio de sesión |
+| `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
+
+### platform_sessions
+
+**Función:** sesiones abiertas en el panel de administración, por dispositivo. Conviene que expiren por inactividad antes que las del personal del hotel.
+
+| Columna | Tipo | Nulo | Llave / default | Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | No | PK | Identificador |
+| `platform_user_id` | bigint | No | FK → platform_users (cascada) | Dueño de la sesión |
+| `refresh_token_hash` | varchar(255) | No | UQ | Hash del token de renovación |
+| `user_agent` | varchar(255) | Sí |  | Navegador o dispositivo |
+| `ip_address` | inet | Sí |  | IP de origen |
+| `created_at` | timestamptz | No | now() | Inicio de la sesión |
+| `last_activity_at` | timestamptz | No | now() | Última actividad |
+| `expires_at` | timestamptz | No |  | Vencimiento absoluto |
+| `revoked_at` | timestamptz | Sí |  | Momento en que se cerró a la fuerza |
+
+### platform_auth_tokens
+
+**Función:** enlaces de un solo uso del equipo de StaySync: definir contraseña al ser invitado y recuperarla. Solo se guarda el hash.
+
+| Columna | Tipo | Nulo | Llave / default | Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | No | PK | Identificador |
+| `platform_user_id` | bigint | No | FK → platform_users (cascada) | Miembro al que pertenece el enlace |
+| `purpose` | auth_token_purpose | No |  | Recuperación o alta |
+| `token_hash` | varchar(255) | No | UQ | Hash del token del enlace |
+| `expires_at` | timestamptz | No |  | Vencimiento del enlace |
+| `used_at` | timestamptz | Sí |  | Momento de uso; si tiene valor ya no sirve |
+| `created_at` | timestamptz | No | now() | Emisión |
+
+### platform_audit_logs
+
+**Función:** bitácora de todo lo que hace el equipo de StaySync: altas, suspensiones y cancelaciones de hoteles, invitaciones de gerentes, cambios en el equipo y cada entrada de soporte a un hotel. El panel puede agregar registros, pero no editarlos ni borrarlos. Las entradas de soporte se registran también en `audit_logs` del hotel, para que el gerente vea quién de StaySync entró y qué hizo.
+
+| Columna | Tipo | Nulo | Llave / default | Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | No | PK | Identificador |
+| `platform_user_id` | bigint | Sí | FK → platform_users | Autor; vacío = acción automática de la plataforma |
+| `hotel_id` | bigint | Sí | FK → hotels | Hotel afectado, si aplica |
+| `action` | varchar(60) | No |  | `hotel_created`, `hotel_suspended`, `hotel_reactivated`, `hotel_cancelled`, `manager_invited`, `support_access`, `platform_user_created`, etc. |
+| `entity_type` | varchar(60) | No |  | Tipo de registro afectado (`hotel`, `platform_user`, `user`...) |
+| `entity_id` | bigint | Sí |  | Id del registro afectado |
+| `old_values` / `new_values` | jsonb | Sí |  | Valores antes y después del cambio |
+| `ip_address` | inet | Sí |  | IP de origen |
+| `created_at` | timestamptz | No | now() | Momento de la operación |
+
+### Cómo se aíslan los hoteles
+
+| Capa | Mecanismo | Qué impide |
+| --- | --- | --- |
+| 1. Llaves compuestas | Las FKs entre tablas del mismo hotel incluyen `hotel_id`: `(hotel_id, guest_id) → guests (hotel_id, id)`. Cada tabla referenciada tiene un índice único `(hotel_id, id)` | Que una reservación del hotel A apunte a un huésped, habitación o usuario del hotel B, aunque la API tenga un error |
+| 2. Row-Level Security (RLS) | Cada tabla tiene la política `tenant_isolation`: solo se ven y se escriben filas con `hotel_id = app_current_hotel_id()` | Que una consulta sin `WHERE hotel_id` devuelva datos de otros hoteles. Sin hotel en la sesión, las tablas se ven vacías |
+| 3. Roles de base de datos separados | La API de los hoteles se conecta como `staysync_app`: no puede modificar `hotels`, ejecutar `provision_hotel()` ni leer las tablas `platform_*`. El panel de StaySync se conecta como `staysync_platform`: ve todos los hoteles y cambia su estado, pero dentro de un hotel solo lee, salvo invitar al gerente (`users`, `auth_tokens`, `email_notifications`) y escribir en `audit_logs`. Ninguno es dueño de las tablas ni superusuario | Que la API de los hoteles salte el RLS, toque hoteles o vea al equipo de StaySync, y que el soporte modifique reservaciones, pagos o configuración de un cliente |
+
+**Soporte a un hotel.** Para ver los datos de un hotel, el panel usa el mismo mecanismo que la API: fija `app.hotel_id` del hotel en la transacción. Sin ese valor, `staysync_platform` también ve vacías las tablas del hotel, así que el soporte solo puede consultar un hotel a la vez. La API del panel registra cada entrada (`support_access`) en `platform_audit_logs` y en `audit_logs` del hotel.
+
+**Contexto por petición.** La API obtiene el `hotel_id` del token de acceso (JWT) y, al inicio de cada transacción, ejecuta `SELECT set_config('app.hotel_id', '<id>', true)`. El valor dura solo esa transacción, así una conexión reutilizada del pool nunca conserva el hotel de otra petición. Además, `hotel_id` tiene como valor por defecto `app_current_hotel_id()`: al insertar, la API no necesita enviarlo.
+
+**Funciones de la plataforma** (todas en `staysync_constraints.sql`):
+
+| Función | Uso | Quién la ejecuta |
+| --- | --- | --- |
+| `app_current_hotel_id()` | Devuelve el hotel de la sesión; base de las políticas RLS | Las políticas y los valores por defecto |
+| `auth_find_user_by_email(email)` | Login y "olvidé mi contraseña": encuentra al usuario y su hotel antes de que exista contexto | `staysync_app` |
+| `auth_find_session(refresh_token_hash)` | Renovar la sesión con el refresh token | `staysync_app` |
+| `auth_find_token(token_hash)` | Abrir el enlace de recuperación o de alta | `staysync_app` |
+| `jobs_active_hotels()` | Las tareas programadas obtienen los hoteles activos con su zona horaria y procesan uno por uno | `staysync_app` |
+| `provision_hotel(nombre, slug, zona)` | Alta de un hotel: crea `hotels`, `hotel_settings` y los cuatro cargos extra iniciales. Después, el panel fija el contexto del hotel nuevo e invita al primer gerente | `staysync_platform` (la API del panel la permite solo a `super_admin`) |
+
+Las funciones `auth_*`, `jobs_*` y `provision_hotel` son `SECURITY DEFINER`: se saltan el RLS para una tarea concreta. Las de autenticación y tareas solo devuelven lo mínimo para identificar el hotel; con ese dato, la API fija el contexto y sigue con consultas normales. El panel no las necesita para su propio login, porque las tablas `platform_*` no tienen RLS.
+
 ## Épicas 1 y 2 · Acceso y usuarios
 
 Cinco tablas controlan quién entra al sistema, con qué permisos, desde qué dispositivos y qué hizo cada quien.
 
 ### users
 
-**Función:** guarda a cada persona del hotel que usa el sistema y su rol, del que dependen los menús y permisos. Al personal de limpieza le asigna una locación, que filtra sus pendientes y avisos. Desactivar un usuario le quita el acceso sin borrar su historial de reservaciones, pagos y cortes. **Satisface:** RF-01, RF-03, RF-04, RF-05; HU-01, HU-03 a HU-05.
+**Función:** guarda a cada persona de un hotel que usa el sistema y su rol, del que dependen los menús y permisos. Cada usuario pertenece a un solo hotel. Al personal de limpieza le asigna una locación, que filtra sus pendientes y avisos. Desactivar un usuario le quita el acceso sin borrar su historial de reservaciones, pagos y cortes. **Satisface:** RF-01, RF-03, RF-04, RF-05; HU-01, HU-03 a HU-05.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
 | `full_name` | varchar(120) | No |  | Nombre completo |
-| `email` | varchar(160) | No | UQ (sin distinguir mayúsculas) | Correo para iniciar sesión; no se repite |
+| `email` | varchar(160) | No | UQ en toda la plataforma (sin distinguir mayúsculas) | Correo para iniciar sesión. Es único entre todos los hoteles para que el login no pida elegir hotel: el hotel sale del usuario |
 | `password_hash` | varchar(255) | Sí |  | Hash de la contraseña; vacío hasta que el usuario la define con su enlace de alta |
 | `role` | user_role | No |  | Gerente, Recepcionista o Personal de limpieza |
-| `location_id` | bigint | Sí | FK → locations | Locación asignada; obligatoria si el rol es limpieza |
+| `location_id` | bigint | Sí | FK → locations | Locación asignada (del mismo hotel); obligatoria si el rol es limpieza |
 | `is_active` | boolean | No | true | `false` = desactivado: no inicia sesión ni recupera contraseña |
 | `last_login_at` | timestamptz | Sí |  | Último inicio de sesión |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
 
 ### user_sessions
 
-**Función:** registra cada sesión abierta por dispositivo. Permite expirar sesiones por inactividad y cerrarlas todas de inmediato cuando cambia el rol, la contraseña o el usuario se desactiva. **Satisface:** RF-01; HU-01, HU-02, HU-04, HU-05.
+**Función:** registra cada sesión abierta por dispositivo. Permite expirar sesiones por inactividad y cerrarlas todas de inmediato cuando cambia el rol, la contraseña o el usuario se desactiva. Al renovar, se busca con `auth_find_session()`. **Satisface:** RF-01; HU-01, HU-02, HU-04, HU-05.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -82,7 +206,7 @@ Cinco tablas controlan quién entra al sistema, con qué permisos, desde qué di
 
 ### auth_tokens
 
-**Función:** guarda los enlaces de un solo uso que se envían por correo: recuperar contraseña y definir contraseña al dar de alta un usuario. Solo se guarda el hash del token. **Satisface:** RF-02; HU-02, HU-03.
+**Función:** guarda los enlaces de un solo uso que se envían por correo: recuperar contraseña y definir contraseña al dar de alta un usuario. Solo se guarda el hash del token. Al abrir el enlace, se busca con `auth_find_token()`. **Satisface:** RF-02; HU-02, HU-03.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -110,13 +234,14 @@ Cinco tablas controlan quién entra al sistema, con qué permisos, desde qué di
 
 ### audit_logs
 
-**Función:** bitácora que registra qué usuario hizo cada operación sobre reservaciones, pagos, usuarios y configuración, con el antes y el después del cambio. También registra los regresos de estado confirmados por el usuario. **Satisface:** RF-06; HU-03 a HU-05, HU-14, HU-15.
+**Función:** bitácora que registra quién hizo cada operación sobre reservaciones, pagos, usuarios y configuración, con el antes y el después del cambio. El autor puede ser un usuario del hotel, un miembro de StaySync (soporte) o el sistema, nunca dos a la vez. También registra los regresos de estado confirmados por el usuario. Las acciones automáticas también pertenecen a un hotel, porque las tareas programadas corren dentro del contexto de cada hotel. **Satisface:** RF-06; HU-03 a HU-05, HU-14, HU-15.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `user_id` | bigint | Sí | FK → users | Autor; vacío = acción automática del sistema |
-| `action` | varchar(60) | No |  | `create`, `update`, `deactivate`, `status_change`, `status_rollback`, etc. |
+| `user_id` | bigint | Sí | FK → users | Usuario del hotel que hizo la acción |
+| `platform_user_id` | bigint | Sí | FK → platform_users | Miembro de StaySync que hizo la acción (soporte); no puede ir junto con `user_id`. Ambos vacíos = acción automática del sistema |
+| `action` | varchar(60) | No |  | `create`, `update`, `deactivate`, `status_change`, `status_rollback`, `support_access`, etc. |
 | `entity_type` | varchar(60) | No |  | Tipo de registro afectado (`reservation`, `payment`, `user`...) |
 | `entity_id` | bigint | No |  | Id del registro afectado |
 | `old_values` / `new_values` | jsonb | Sí |  | Valores antes y después del cambio |
@@ -125,16 +250,16 @@ Cinco tablas controlan quién entra al sistema, con qué permisos, desde qué di
 
 ## Épica 3 · Configuración del hotel
 
-Siete tablas describen el inventario del hotel y sus reglas: locaciones, tipos, habitaciones, tarifas, políticas y catálogo de cargos. Solo el gerente las modifica.
+Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tipos, habitaciones, tarifas, políticas y catálogo de cargos. Solo el gerente del hotel las modifica.
 
 ### locations
 
-**Función:** registra las 2 locaciones del hotel. Separa habitaciones, personal de limpieza, turnos de caja y reportes por locación. Una locación con habitaciones o reservaciones no se borra, solo se desactiva. **Satisface:** RF-07; HU-06.
+**Función:** registra las locaciones de cada hotel (el Gorrión tiene 2). Separa habitaciones, personal de limpieza, turnos de caja y reportes por locación. Una locación con habitaciones o reservaciones no se borra, solo se desactiva. **Satisface:** RF-07; HU-06.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ | Nombre de la locación |
+| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre de la locación; no se repite dentro del hotel |
 | `address` | varchar(255) | No |  | Dirección |
 | `is_active` | boolean | No | true | `false` = desactivada |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
@@ -146,7 +271,7 @@ Siete tablas describen el inventario del hotel y sus reglas: locaciones, tipos, 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ | Nombre del tipo |
+| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre del tipo; no se repite dentro del hotel |
 | `category` | room_category | No | room | Habitación o departamento |
 | `description` | text | Sí |  | Características comunes |
 | `included_capacity` | smallint | No |  | Personas incluidas en la tarifa (mínimo 1) |
@@ -162,9 +287,9 @@ Siete tablas describen el inventario del hotel y sus reglas: locaciones, tipos, 
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
-| `id` | bigint | No | PK | Identificador |
-| `location_id` | bigint | No | FK → locations | Locación donde está |
-| `room_type_id` | bigint | No | FK → room_types | Tipo de habitación |
+| `id` | bigint | No | PK | Identificador, único en toda la base |
+| `location_id` | bigint | No | FK → locations | Locación donde está (del mismo hotel) |
+| `room_type_id` | bigint | No | FK → room_types | Tipo de habitación (del mismo hotel) |
 | `code` | varchar(30) | No | UQ junto con `location_id` | Número o nombre; no se repite en la misma locación |
 | `status` | room_status | No | available | Disponible, Ocupada, Sucia, En limpieza o Fuera de servicio |
 | `is_active` | boolean | No | true | `false` = no aparece en disponibilidad |
@@ -173,7 +298,7 @@ Siete tablas describen el inventario del hotel y sus reglas: locaciones, tipos, 
 
 ### seasons
 
-**Función:** define las temporadas por rango de fechas. Si dos temporadas se traslapan, el sistema avisa y se aplica la de mayor `priority`. **Satisface:** RF-09, RF-10; HU-10.
+**Función:** define las temporadas de cada hotel por rango de fechas. Si dos temporadas se traslapan, el sistema avisa y se aplica la de mayor `priority`. **Satisface:** RF-09, RF-10; HU-10.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -187,7 +312,7 @@ Siete tablas describen el inventario del hotel y sus reglas: locaciones, tipos, 
 
 ### season_rates
 
-**Función:** guarda el precio por noche de cada tipo de habitación dentro de cada temporada. Es una tabla intermedia (relación muchos a muchos entre temporadas y tipos). **Satisface:** RF-09, RF-10; HU-10.
+**Función:** guarda el precio por noche de cada tipo de habitación dentro de cada temporada. Es una tabla intermedia (relación muchos a muchos entre temporadas y tipos); las llaves compuestas exigen que temporada y tipo sean del mismo hotel. **Satisface:** RF-09, RF-10; HU-10.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -197,31 +322,31 @@ Siete tablas describen el inventario del hotel y sus reglas: locaciones, tipos, 
 
 ### hotel_settings
 
-**Función:** guarda las políticas del hotel en una sola fila: anticipo, apartado, vigencia para reprogramar y horarios. El sistema las aplica sin depender de la memoria del personal. **Satisface:** RF-11, RF-19, RF-22, RF-29; HU-11.
+**Función:** guarda las políticas de cada hotel en una fila propia: anticipo, apartado, vigencia para reprogramar, horarios y zona horaria. El sistema las aplica sin depender de la memoria del personal. Se crea junto con el hotel en `provision_hotel()`. **Satisface:** RF-11, RF-19, RF-22, RF-29; HU-11.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
-| `id` | smallint | No | PK, 1 | Siempre 1 (fila única) |
+| `hotel_id` | bigint | No | PK, FK → hotels | Hotel al que pertenecen las políticas (relación 1 a 1) |
 | `deposit_percentage` | numeric(5,2) | No | 50 | Porcentaje de anticipo (0 a 100) |
 | `hold_hours` | smallint | No | 24 | Horas de apartado sin anticipo |
 | `reschedule_validity_value` | smallint | No | 3 | Cantidad de la vigencia del anticipo para reprogramar |
 | `reschedule_validity_unit` | validity_unit | No | month | Días o meses |
 | `check_in_time` | time | No | 15:00 | Hora de check-in |
 | `check_out_time` | time | No | 12:00 | Hora de check-out; base para sugerir salida tardía |
-| `timezone` | varchar(50) | No | America/Mexico_City | Zona horaria para recordatorios y horarios |
+| `timezone` | varchar(50) | No | America/Mexico_City | Zona horaria del hotel; las tareas programadas la usan para recordatorios y vencimientos |
 | `updated_by` | bigint | Sí | FK → users | Último gerente que la modificó |
 | `updated_at` | timestamptz | No | now() | Última modificación |
 
 ### extra_charge_types
 
-**Función:** catálogo de cargos extra con su monto sugerido: persona adicional, salida tardía, mascota y daños. `system_code` marca los que el sistema sugiere solo, como la salida tardía en el check-out. **Satisface:** RF-12, RF-29; HU-11, HU-19.
+**Función:** catálogo de cargos extra de cada hotel con su monto sugerido. `provision_hotel()` crea cuatro iniciales: persona adicional, salida tardía, mascota y daños. `system_code` marca los que el sistema sugiere solo, como la salida tardía en el check-out. **Satisface:** RF-12, RF-29; HU-11, HU-19.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ | Nombre del cargo |
+| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre del cargo; no se repite dentro del hotel |
 | `suggested_amount` | numeric(10,2) | No |  | Monto sugerido; se puede ajustar al aplicarlo |
-| `system_code` | varchar(30) | Sí | UQ | Código interno, por ejemplo `late_checkout` |
+| `system_code` | varchar(30) | Sí | UQ junto con `hotel_id` | Código interno, por ejemplo `late_checkout`; uno por hotel |
 | `is_active` | boolean | No | true | `false` = no aparece en el catálogo |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
 
@@ -231,7 +356,7 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 
 ### guests
 
-**Función:** catálogo de huéspedes. Permite buscar a uno ya registrado y reutilizar sus datos en una nueva reservación. El correo es opcional: sin correo, el comprobante se entrega impreso. **Satisface:** RF-14, RF-15; HU-13.
+**Función:** catálogo de huéspedes de cada hotel. Permite buscar a uno ya registrado y reutilizar sus datos en una nueva reservación. Cada hotel tiene su propio catálogo: si la misma persona se hospeda en dos hoteles, son dos registros y ninguno ve los datos del otro. El correo es opcional: sin correo, el comprobante se entrega impreso. **Satisface:** RF-14, RF-15; HU-13.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -250,8 +375,8 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `folio` | varchar(20) | No | UQ | Folio visible para el huésped |
-| `guest_id` | bigint | No | FK → guests | Huésped titular |
+| `folio` | varchar(20) | No | UQ junto con `hotel_id` | Folio visible para el huésped; cada hotel lleva su propia numeración |
+| `guest_id` | bigint | No | FK → guests | Huésped titular (del mismo hotel) |
 | `status` | reservation_status | No | pending_deposit | Estado actual de la reservación |
 | `source` | reservation_source | Sí |  | Canal: teléfono, mensaje o en persona |
 | `deposit_percentage` | numeric(5,2) | No |  | Copia del porcentaje de anticipo vigente al crearla |
@@ -269,13 +394,13 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 
 ### reservation_rooms
 
-**Función:** cada habitación que aparta una reservación, con sus fechas y número de personas. Aquí vive la barrera contra la sobreventa: una restricción de exclusión impide que la misma habitación tenga dos rangos de fechas activos que se traslapen. **Satisface:** RF-13, RF-14, RF-16, RF-19 a RF-23; HU-12, HU-13, HU-15 a HU-17.
+**Función:** cada habitación que aparta una reservación, con sus fechas y número de personas. Aquí vive la barrera contra la sobreventa: una restricción de exclusión impide que la misma habitación tenga dos rangos de fechas activos que se traslapen. La restricción no necesita incluir `hotel_id` porque `room_id` ya es único en toda la base. **Satisface:** RF-13, RF-14, RF-16, RF-19 a RF-23; HU-12, HU-13, HU-15 a HU-17.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
 | `reservation_id` | bigint | No | FK → reservations (cascada) | Reservación a la que pertenece |
-| `room_id` | bigint | No | FK → rooms | Habitación apartada |
+| `room_id` | bigint | No | FK → rooms | Habitación apartada (del mismo hotel) |
 | `check_in_date` | date | No |  | Fecha de entrada |
 | `check_out_date` | date | No |  | Fecha de salida; posterior a la entrada |
 | `guests_count` | smallint | No |  | Personas en esta habitación (mínimo 1); se ajusta en el check-in |
@@ -320,7 +445,7 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 | `id` | bigint | No | PK | Identificador |
 | `reservation_id` | bigint | No | FK → reservations (cascada) | Reservación a la que se carga |
 | `reservation_room_id` | bigint | Sí | FK → reservation_rooms | Habitación a la que aplica, si se quiere precisar |
-| `extra_charge_type_id` | bigint | Sí | FK → extra_charge_types | Cargo del catálogo; vacío = cargo libre |
+| `extra_charge_type_id` | bigint | Sí | FK → extra_charge_types | Cargo del catálogo del hotel; vacío = cargo libre |
 | `description` | varchar(255) | Sí |  | Obligatoria si el cargo es libre |
 | `quantity` | smallint | No | 1 | Cantidad (mayor que 0) |
 | `unit_amount` | numeric(10,2) | No |  | Monto final por unidad, ya ajustado |
@@ -356,7 +481,7 @@ Tres tablas registran cada peso cobrado y lo ligan al turno de caja de quien lo 
 | `reservation_id` | bigint | No | FK → reservations | Reservación que se paga |
 | `cash_shift_id` | bigint | No | FK → cash_shifts | Turno en que se recibió |
 | `concept` | payment_concept | No |  | Anticipo, saldo o liquidación |
-| `receipt_number` | varchar(20) | No | UQ | Número de comprobante |
+| `receipt_number` | varchar(20) | No | UQ junto con `hotel_id` | Número de comprobante; cada hotel lleva su propia numeración |
 | `printed_at` | timestamptz | Sí |  | Momento en que se imprimió el comprobante |
 | `notes` | text | Sí |  | Observaciones |
 | `created_at` | timestamptz | No | now() | Momento del cobro |
@@ -405,7 +530,7 @@ Dos tablas coordinan al personal de limpieza desde el celular y dan seguimiento 
 | `room_id` | bigint | No | FK → rooms | Habitación con la falla |
 | `reported_by` | bigint | No | FK → users | Quien reportó |
 | `description` | text | No |  | Descripción de la falla |
-| `photo_path` | varchar(255) | Sí |  | Ruta de la foto tomada con el celular |
+| `photo_path` | varchar(255) | Sí |  | Ruta de la foto tomada con el celular, dentro de una carpeta por hotel (`hotels/{hotel_id}/...`) |
 | `blocks_room` | boolean | No | false | `true` = la habitación no se puede usar |
 | `status` | maintenance_status | No | open | Abierto, en proceso o cerrado |
 | `resolution_notes` | text | Sí |  | Cómo se resolvió |
@@ -419,7 +544,7 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 
 ### email_notifications
 
-**Función:** bitácora y cola de correos. Guarda cada confirmación, recordatorio, aviso de cambio o cancelación, comprobante de pago y correo de cuenta, con su estado de envío. La tarea programada del recordatorio la usa para no enviar dos veces y para reenviar según la nueva fecha si la reservación se reprogramó. **Satisface:** RF-02, RF-33, RF-44, RF-45, RF-46; HU-02, HU-03, HU-21, HU-29, HU-30.
+**Función:** bitácora y cola de correos. Guarda cada confirmación, recordatorio, aviso de cambio o cancelación, comprobante de pago y correo de cuenta, con su estado de envío. La tarea programada del recordatorio la usa para no enviar dos veces y para reenviar según la nueva fecha si la reservación se reprogramó. El remitente muestra el nombre del hotel (`hotels.name`). **Satisface:** RF-02, RF-33, RF-44, RF-45, RF-46; HU-02, HU-03, HU-21, HU-29, HU-30.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -455,7 +580,9 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 
 ## Vistas y restricciones especiales
 
-Dos vistas calculan los montos que no se guardan. Cuatro restricciones protegen reglas de negocio que la aplicación sola no garantiza con usuarios simultáneos. Todo está en `staysync_constraints.sql`.
+Dos vistas calculan los montos que no se guardan. Varias restricciones protegen reglas de negocio que la aplicación sola no garantiza con usuarios simultáneos o con varios hoteles. Todo está en `staysync_constraints.sql`.
+
+Las dos vistas se crean con `security_invoker = true`, así respetan el RLS de quien las consulta. Sin esa opción, una vista corre con los permisos de su dueño y mostraría los datos de todos los hoteles.
 
 ### v_reservation_account
 
@@ -463,7 +590,7 @@ Dos vistas calculan los montos que no se guardan. Cuatro restricciones protegen 
 
 | Columna | Cálculo |
 | --- | --- |
-| `reservation_id`, `folio`, `status` | Tomados de `reservations` |
+| `reservation_id`, `hotel_id`, `folio`, `status` | Tomados de `reservations` |
 | `check_in_date` / `check_out_date` | Primera entrada y última salida de sus habitaciones |
 | `lodging_total` | Suma por noche de `room_rate` + `extra_persons` × `extra_person_rate`, solo habitaciones no liberadas |
 | `deposit_required` | `lodging_total` × `deposit_percentage` / 100, redondeado a 2 decimales |
@@ -478,7 +605,7 @@ Dos vistas calculan los montos que no se guardan. Cuatro restricciones protegen 
 
 | Columna | Cálculo |
 | --- | --- |
-| `cash_shift_id`, `user_id`, `location_id`, `opened_at`, `closed_at`, `opening_float`, `counted_cash` | Tomados de `cash_shifts` |
+| `cash_shift_id`, `hotel_id`, `user_id`, `location_id`, `opened_at`, `closed_at`, `opening_float`, `counted_cash` | Tomados de `cash_shifts` |
 | `cash_total` / `transfer_total` / `terminal_total` | Suma de líneas de pago del turno por método |
 | `expected_cash` | `opening_float` + `cash_total` |
 | `cash_difference` | `counted_cash` − `expected_cash` (negativo = falta dinero) |
@@ -487,20 +614,25 @@ Dos vistas calculan los montos que no se guardan. Cuatro restricciones protegen 
 
 | Restricción | Tabla | Regla que protege | RF |
 | --- | --- | --- | --- |
+| `tenant_isolation` (política RLS) | Todas salvo `hotels` y `platform_*` | Cada hotel solo ve y escribe sus propias filas | Todos |
+| FKs compuestas `(hotel_id, x_id)` | Todas las tablas hijas | Ningún registro apunta a un registro de otro hotel | Todos |
+| `users_email_lower_uq` (índice único) | users | Un correo identifica a un solo usuario en toda la plataforma | RF-01 |
+| `platform_users_email_lower_uq` (índice único) | platform_users | Un correo identifica a un solo miembro del equipo de StaySync | — |
+| `audit_logs_single_actor` (CHECK) | audit_logs | Cada acción tiene un solo autor: usuario del hotel, miembro de StaySync o sistema | RF-06 |
 | `reservation_rooms_no_overlap` (EXCLUDE con `btree_gist`) | reservation_rooms | Una habitación no puede tener dos rangos de fechas activos que se traslapen, aunque dos usuarios reserven al mismo tiempo | RF-16 |
 | `cash_shifts_one_open_per_user` (índice único parcial) | cash_shifts | Máximo un turno abierto por usuario | RF-34 |
 | `cleaning_tasks_one_open_per_room` (índice único parcial) | cleaning_tasks | Una sola tarea abierta por habitación | RF-39 |
 | `payment_lines_reference` (CHECK) | payment_lines | Transferencia y terminal requieren referencia | RF-32 |
 
-Los demás CHECK validan montos no negativos, capacidades, rangos de fechas y la coherencia entre estados y fechas de cierre; cada uno se menciona en la columna correspondiente de los diccionarios.
+Los demás CHECK validan montos no negativos, capacidades, rangos de fechas, el formato del `slug` del hotel y la coherencia entre estados y fechas de cierre; cada uno se menciona en la columna correspondiente de los diccionarios.
 
 ## Matriz de trazabilidad
 
-51 de los 52 requerimientos se apoyan en al menos una tabla o vista; RF-52 (exportar a PDF) lo resuelve la API a partir de las consultas de reportes y no requiere tabla.
+51 de los 52 requerimientos se apoyan en al menos una tabla o vista; RF-52 (exportar a PDF) lo resuelve la API a partir de las consultas de reportes y no requiere tabla. La tabla `hotels`, las tablas `platform_*` del equipo de StaySync y el aislamiento por hotel no corresponden a un RF del Blueprint v2.0: soportan el modelo SaaS y aplican a todos los requerimientos.
 
 | RF | Requerimiento | Tablas y vistas |
 | --- | --- | --- |
-| RF-01 | Iniciar y cerrar sesión | users, user_sessions |
+| RF-01 | Iniciar y cerrar sesión | users, user_sessions, hotels (`status`) |
 | RF-02 | Recuperar contraseña por correo | auth_tokens, user_sessions, email_notifications |
 | RF-03 | Crear, editar y desactivar usuarios | users, auth_tokens |
 | RF-04 | Restringir funciones por rol | users (`role`) |
@@ -544,7 +676,7 @@ Los demás CHECK validan montos no negativos, capacidades, rangos de fechas y la
 | RF-42 | Fuera de servicio y fuera de disponibilidad | maintenance_reports (`blocks_room`), rooms |
 | RF-43 | Seguimiento y cierre de reportes | maintenance_reports |
 | RF-44 | Confirmación por correo | email_notifications |
-| RF-45 | Recordatorio un día antes | email_notifications |
+| RF-45 | Recordatorio un día antes | email_notifications, hotel_settings (`timezone`) |
 | RF-46 | Aviso de cambio o cancelación | email_notifications |
 | RF-47 | Push y avisos internos al personal | staff_notifications, push_subscriptions |
 | RF-48 | Reporte de ocupación | reservation_room_nights, rooms, room_types, locations |

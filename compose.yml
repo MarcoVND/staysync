@@ -1,14 +1,41 @@
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: staysync
+      POSTGRES_PASSWORD: staysync
+      POSTGRES_DB: staysync
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staysync -d staysync"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
       target: runtime
     image: staysync-backend
+    command:
+      - sh
+      - -c
+      - staysync-migrate && uvicorn backend.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers
     ports:
       - "8000:8000"
     env_file:
       - path: ./backend/.env
         required: false
+    environment:
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync:staysync@db:5432/staysync
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -16,3 +43,19 @@ services:
       retries: 3
       start_period: 10s
     restart: unless-stopped
+
+  # Integration + unit tests: `docker compose run --rm backend-tests`
+  backend-tests:
+    build:
+      context: ./backend
+      target: test
+    image: staysync-backend-tests
+    profiles: [test]
+    environment:
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync:staysync@db:5432/staysync_test
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

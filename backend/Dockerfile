@@ -22,6 +22,19 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-editable
 
+# ---------- Stage test: dependencias de desarrollo + pytest (no forma parte de la imagen final) ----------
+FROM builder AS test
+
+ENV UV_NO_DEV=0
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked
+
+COPY tests ./tests
+
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["pytest"]
+
 # ---------- Stage 2: runtime (sin uv, sin herramientas de build) ----------
 FROM python:3.14-slim-trixie AS runtime
 
