@@ -37,6 +37,7 @@ StaySync es una aplicación web dirigida a los hoteles, encargada de gestionar s
 ## Reglas
 - Planea con Opus y delega las tareas a sub-agentes con sonnet para tareas complejas y haiku para tareas simples
 - Trabaja en ramas diferentes por cada funcionalidad en la que trabajes
+- Revisar docs/bdarchitecture para conocer la estructura de la base de datos que se necesita para satifacer todas las features
 
 ## Al terminar cualquier tarea
 - Ejecutar todos los test
