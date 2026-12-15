@@ -20,7 +20,14 @@ HAND_WRITTEN_HOTEL_FILTER = re.compile(
 )
 # Routes that work without an access token. Login and refresh activate their hotel themselves, inside
 # the use case (from the email, and from the signed `hid` of the refresh token respectively).
-PUBLIC_ROUTES = {"/api/health", "/api/auth/login", "/api/auth/refresh"}
+PUBLIC_ROUTES = {
+    "/api/health",
+    "/api/auth/login",
+    "/api/auth/refresh",
+    "/api/auth/password/forgot",
+    "/api/auth/password/token/{token}",
+    "/api/auth/password/reset",
+}
 
 
 def _query_code_files() -> list[Path]:

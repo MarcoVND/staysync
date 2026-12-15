@@ -52,7 +52,7 @@ function renderAt(url: string) {
       { path: '/mis-tareas', element: <h1>Mis tareas</h1> },
       { path: '/reservaciones', element: <h1>Reservaciones</h1> },
       { path: '/reportes', element: <h1>Reportes</h1> },
-      { path: '/recuperar-contrasena', element: <h1>Recuperar contraseña</h1> },
+      { path: '/recuperar', element: <h1>Recuperar contraseña</h1> },
     ],
     { initialEntries: [url] },
   )
@@ -74,6 +74,17 @@ describe('LoginPage', () => {
   })
 
   describe('reasons for arriving', () => {
+    it.each([
+      ['contrasena-actualizada', 'Tu contraseña se actualizó. Ya puedes iniciar sesión.'],
+      ['cuenta-activada', 'Tu cuenta está lista. Ya puedes iniciar sesión.'],
+    ])('confirms the password pages with a success message (%s)', (reason, message) => {
+      renderAt(`/login?motivo=${reason}`)
+
+      expect(screen.getByRole('status')).toHaveTextContent(message)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeInTheDocument()
+    })
+
     it('explains that the session expired', () => {
       renderAt('/login?motivo=sesion-expirada')
 
@@ -103,7 +114,7 @@ describe('LoginPage', () => {
       expect(screen.getByLabelText(/^Contraseña/)).toHaveAttribute('type', 'password')
       expect(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute(
         'href',
-        '/recuperar-contrasena',
+        '/recuperar',
       )
     })
 
@@ -270,7 +281,7 @@ describe('LoginPage', () => {
 
       await userEvent.click(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' }))
 
-      expect(router.state.location.pathname).toBe('/recuperar-contrasena')
+      expect(router.state.location.pathname).toBe('/recuperar')
     })
   })
 })

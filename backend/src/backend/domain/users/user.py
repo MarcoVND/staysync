@@ -5,6 +5,7 @@ from enum import StrEnum
 
 MAX_FULL_NAME_LENGTH = 120  # column `users.full_name`
 MAX_EMAIL_LENGTH = 160  # column `users.email`
+MIN_PASSWORD_LENGTH = 10  # for every way of choosing a password (CLI, reset, activation)
 _EMAIL_PATTERN = re.compile(r"^[^\s@<>\",;]+@[^\s@<>\",;]+\.[^\s@<>\",;]+$")
 
 

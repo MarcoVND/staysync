@@ -108,6 +108,9 @@ class InMemoryUserRepository(UserRepository):
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None:
         self.users[user_id] = replace(self.users[user_id], last_login_at=logged_in_at)
 
+    async def set_password_hash(self, user_id: int, password_hash: str) -> None:
+        self.users[user_id] = replace(self.users[user_id], password_hash=password_hash)
+
     def deactivate(self, user_id: int) -> None:
         self.users[user_id] = replace(self.users[user_id], is_active=False)
 

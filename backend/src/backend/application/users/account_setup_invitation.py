@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from backend.application.shared.public_links import public_link
 from backend.domain.emails import NewEmail
 from backend.domain.enums import AuthTokenPurpose, EmailType
 from backend.domain.ports import (
@@ -25,7 +26,7 @@ class AccountSetupPolicy:
     token_lifetime: timedelta
 
     def link_for(self, raw_token: str) -> str:
-        return f"{self.public_app_url.rstrip('/')}{SETUP_PATH}?token={raw_token}"
+        return public_link(self.public_app_url, SETUP_PATH, raw_token)
 
     @property
     def lifetime_hours(self) -> int:

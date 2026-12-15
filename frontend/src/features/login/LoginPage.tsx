@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Clock, Eye, EyeOff, Hotel, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Clock, Eye, EyeOff, Hotel, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { RETURN_TO_PARAM, loginHotelUser } from '../../shared/auth'
 import { Button, Card, FormField, IconButton, TextField } from '../../shared/design-system'
+import { Notice, StandalonePage } from '../../shared/standalone'
 import { loginFailureFrom, type LoginFailure } from './login-error'
 import { loginSchema, type LoginFormValues } from './login-schema'
 import { postLoginPath } from './post-login-path'
@@ -16,13 +17,30 @@ const REASON_NOTICES = {
     icon: Clock,
     message: 'Tu sesión expiró',
     hint: 'Inicia sesión de nuevo para continuar.',
-    suspended: false,
+    tone: 'warning',
+    role: 'alert',
   },
   'hotel-suspendido': {
     icon: Hotel,
     message: 'Hotel suspendido, contacta a StaySync',
     hint: 'Mientras el hotel esté suspendido nadie puede iniciar sesión.',
-    suspended: true,
+    tone: 'danger',
+    role: 'alert',
+  },
+  // Coming back from the password pages: a confirmation, not a problem.
+  'contrasena-actualizada': {
+    icon: CircleCheck,
+    message: 'Tu contraseña se actualizó. Ya puedes iniciar sesión.',
+    hint: null,
+    tone: 'success',
+    role: 'status',
+  },
+  'cuenta-activada': {
+    icon: CircleCheck,
+    message: 'Tu cuenta está lista. Ya puedes iniciar sesión.',
+    hint: null,
+    tone: 'success',
+    role: 'status',
   },
 } as const
 
@@ -32,7 +50,7 @@ function noticeFor(reason: string | null) {
     : undefined
 }
 
-export const RECOVER_PASSWORD_PATH = '/recuperar-contrasena'
+export const RECOVER_PASSWORD_PATH = '/recuperar'
 
 /** `/login`: email and password only; the API finds the hotel from the user. */
 export function Component() {
@@ -63,75 +81,64 @@ export function Component() {
   const PasswordIcon = passwordVisible ? EyeOff : Eye
 
   return (
-    <main className={styles.page}>
-      <div className={styles.column}>
-        <p className={styles.brand}>StaySync</p>
-        {notice && (
-          <div
-            role="alert"
-            className={`${styles.notice} ${notice.suspended ? styles.danger : ''}`}
-          >
-            <notice.icon size={20} aria-hidden="true" />
-            <div>
-              <p className={styles.noticeTitle}>{notice.message}</p>
-              <p>{notice.hint}</p>
-            </div>
-          </div>
-        )}
-        <Card>
-          <h1 className={styles.title}>Iniciar sesión</h1>
-          <p className={styles.subtitle}>Entra con tu correo y tu contraseña.</p>
-          <form
-            noValidate
-            className={styles.form}
-            onSubmit={(event) => {
-              void handleSubmit(signIn)(event)
-            }}
-          >
-            {failure && (
-              <div role="alert" className={`${styles.notice} ${styles.danger}`}>
-                <TriangleAlert size={20} aria-hidden="true" />
-                <p>{failure.message}</p>
-              </div>
-            )}
-            <FormField label="Correo electrónico" error={errors.email?.message} required>
+    <StandalonePage>
+      {notice && (
+        <Notice icon={notice.icon} tone={notice.tone} role={notice.role} title={notice.message}>
+          {notice.hint && <p>{notice.hint}</p>}
+        </Notice>
+      )}
+      <Card>
+        <h1 className={styles.title}>Iniciar sesión</h1>
+        <p className={styles.subtitle}>Entra con tu correo y tu contraseña.</p>
+        <form
+          noValidate
+          className={styles.form}
+          onSubmit={(event) => {
+            void handleSubmit(signIn)(event)
+          }}
+        >
+          {failure && (
+            <Notice icon={TriangleAlert} tone="danger">
+              <p>{failure.message}</p>
+            </Notice>
+          )}
+          <FormField label="Correo electrónico" error={errors.email?.message} required>
+            <TextField
+              type="email"
+              autoComplete="username"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              {...register('email')}
+            />
+          </FormField>
+          <FormField label="Contraseña" error={errors.password?.message} required>
+            <div className={styles.passwordRow}>
               <TextField
-                type="email"
-                autoComplete="username"
-                inputMode="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                {...register('email')}
+                type={passwordVisible ? 'text' : 'password'}
+                autoComplete="current-password"
+                className={styles.passwordInput}
+                {...register('password')}
               />
-            </FormField>
-            <FormField label="Contraseña" error={errors.password?.message} required>
-              <div className={styles.passwordRow}>
-                <TextField
-                  type={passwordVisible ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  className={styles.passwordInput}
-                  {...register('password')}
-                />
-                <IconButton
-                  icon={PasswordIcon}
-                  label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  aria-pressed={passwordVisible}
-                  className={styles.toggle}
-                  onClick={() => {
-                    setPasswordVisible((visible) => !visible)
-                  }}
-                />
-              </div>
-            </FormField>
-            <Link to={RECOVER_PASSWORD_PATH} className={styles.forgot}>
-              ¿Olvidaste tu contraseña?
-            </Link>
-            <Button type="submit" loading={isSubmitting} fullWidth>
-              {isSubmitting ? 'Entrando…' : 'Iniciar sesión'}
-            </Button>
-          </form>
-        </Card>
-      </div>
-    </main>
+              <IconButton
+                icon={PasswordIcon}
+                label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={passwordVisible}
+                className={styles.toggle}
+                onClick={() => {
+                  setPasswordVisible((visible) => !visible)
+                }}
+              />
+            </div>
+          </FormField>
+          <Link to={RECOVER_PASSWORD_PATH} className={styles.forgot}>
+            ¿Olvidaste tu contraseña?
+          </Link>
+          <Button type="submit" loading={isSubmitting} fullWidth>
+            {isSubmitting ? 'Entrando…' : 'Iniciar sesión'}
+          </Button>
+        </form>
+      </Card>
+    </StandalonePage>
   )
 }

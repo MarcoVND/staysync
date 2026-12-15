@@ -156,6 +156,8 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 | `ip_address` | inet | Sí |  | IP de origen |
 | `attempted_at` | timestamptz | No | now() | Momento del intento |
 
+La solicitud de «olvidé mi contraseña» (HU-02) usa la misma tabla con `scope = hotel` y, en `email`, la llave `forgot-password:` seguida del SHA-256 del correo: cuenta cada solicitud (exista o no la cuenta) y no se confunde con los intentos de inicio de sesión.
+
 El índice `ix_login_attempts_key (scope, lower(email), ip_address, attempted_at)` sirve a la consulta del límite.
 
 ### Cómo se aíslan los hoteles

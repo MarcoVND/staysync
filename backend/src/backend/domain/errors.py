@@ -56,6 +56,17 @@ class FieldValidationError(DomainError):
         self.message = message
 
 
+class InvalidAuthTokenError(DomainError):
+    """No link of this kind exists (a mistyped or made up token)."""
+
+
+class ExpiredAuthTokenError(DomainError):
+    """The link expired, was already used, or its user or hotel can no longer use it.
+
+    Every cause answers the same, so the response reveals nothing about the account.
+    """
+
+
 class WeakPasswordError(DomainError):
     """The password does not meet the minimum requirements."""
 
