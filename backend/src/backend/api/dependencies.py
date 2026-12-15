@@ -18,8 +18,10 @@ from backend.application.auth import (
 )
 from backend.application.health import CheckHealth
 from backend.domain.access import ROLE_ACCESS, Module
+from backend.domain.audit import AuditActor
 from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
 from backend.domain.ports import (
+    AuditLog,
     Clock,
     DatabaseHealthCheck,
     PasswordHasher,
@@ -31,6 +33,7 @@ from backend.domain.ports import (
 from backend.domain.users import User
 from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
+from backend.infrastructure.database.audit import SqlAlchemyAuditLog
 from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
@@ -260,3 +263,23 @@ def get_client_ip(request: Request) -> str | None:
 def get_user_agent(request: Request) -> str | None:
     user_agent = request.headers.get("user-agent")
     return user_agent[:MAX_USER_AGENT_LENGTH] if user_agent else None
+
+
+@dataclass(frozen=True, slots=True)
+class RequestContext:
+    """Who is acting and from where: what every audited use case receives explicitly."""
+
+    actor: AuditActor
+    ip_address: str | None
+
+
+async def get_request_context(
+    user: Annotated[User, Depends(get_current_user)],
+    ip_address: Annotated[str | None, Depends(get_client_ip)],
+) -> RequestContext:
+    return RequestContext(AuditActor.hotel_user(user.id), ip_address)
+
+
+async def get_audit_log(session: HotelScopedSession) -> AuditLog:
+    """Audit log of the authenticated user's hotel, written in the request's own transaction."""
+    return SqlAlchemyAuditLog(session)

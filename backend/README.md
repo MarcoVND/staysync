@@ -170,3 +170,38 @@ arrancar. En desarrollo: `uv run staysync-migrate`, o con Alembic directamente
 > La migración inicial (`0001_initial_schema`) reemplazó a la anterior (solo `users`, `user_sessions` y
 > `locations`). Si tu volumen de desarrollo tiene el esquema viejo, recréalo (se pierden solo datos de
 > desarrollo): `docker compose down -v && docker compose up --build`.
+
+## Bitácora de auditoría
+
+Cada operación importante deja una entrada (RF-06) en `audit_logs` (hotel) o `platform_audit_logs` (panel de
+StaySync). Se escribe con **la misma sesión (transacción) que la operación**: si esta falla y se revierte,
+no queda registro. `audit_logs.hotel_id` sale del contexto del hotel (valor por defecto de la columna) y
+`staysync_app` solo puede insertar y leer esa tabla, nunca modificarla ni borrarla.
+
+Un caso de uso recibe el autor y la IP de forma explícita (sin FastAPI) y el puerto `AuditLog`
+(`PlatformAuditLog` para el panel, con `hotel_id` opcional):
+
+```python
+await self._audit_log.record(
+    AuditEntry.of_change(
+        actor=actor,  # AuditActor.hotel_user(id) | platform_member(id) | system()
+        action="update",
+        entity_type="user",
+        entity_id=user.id,
+        old_values=before,  # dicts con el estado antes/después; solo se guardan
+        new_values=after,  # los campos que cambiaron (en `create`, todos los nuevos)
+        ip_address=ip_address,
+    )
+)
+```
+
+En la API, `RequestContext` (`get_request_context`) arma el autor (usuario autenticado) y la IP
+(`get_client_ip`), y `get_audit_log` entrega el `AuditLog` ligado a la transacción de la petición. Los
+comandos de consola usan `AuditActor.system()` (o el miembro de StaySync si se conoce).
+
+- **Acciones:** minúsculas con guion bajo: `create`, `update`, `deactivate`, `status_change`,
+  `status_rollback`, `support_access`...; en el panel, `hotel_created`, `hotel_suspended`, etc.
+  `entity_type` es el tipo de registro (`user`, `reservation`, `hotel`...).
+- **Redacción:** nunca se guarda una clave que sea o contenga `password`, `hash`, `token`, `secret` o `totp`
+  (sin distinguir mayúsculas), a cualquier nivel de anidación (`compute_change_set`). Los valores se
+  convierten a JSON (Decimal y UUID a texto, fechas a ISO 8601, enums a su valor).

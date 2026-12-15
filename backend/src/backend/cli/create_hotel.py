@@ -7,6 +7,7 @@ from backend.application.hotels import CreateHotel
 from backend.domain.errors import HotelSlugAlreadyExistsError, InvalidHotelSlugError
 from backend.domain.hotels import DEFAULT_HOTEL_TIMEZONE
 from backend.infrastructure.config import MissingSettingError, get_settings
+from backend.infrastructure.database.audit import SqlAlchemyPlatformAuditLog
 from backend.infrastructure.database.engine import command_session
 from backend.infrastructure.database.repositories import SqlAlchemyHotelRepository
 
@@ -23,7 +24,10 @@ def _fail(message: str) -> typer.Exit:
 async def _create_hotel(name: str, slug: str, timezone: str) -> int:
     """Runs as the admin panel role (`staysync_platform`) through the function `provision_hotel()`."""
     async with command_session(get_settings().require_platform_database_url()) as session:
-        return await CreateHotel(SqlAlchemyHotelRepository(session)).execute(name, slug, timezone)
+        use_case = CreateHotel(
+            SqlAlchemyHotelRepository(session), SqlAlchemyPlatformAuditLog(session)
+        )
+        return await use_case.execute(name, slug, timezone)
 
 
 @app.command()
