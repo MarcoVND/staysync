@@ -1,7 +1,11 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, FastAPI
 
 from backend.api.error_handlers import register_error_handlers
 from backend.api.routers import auth, health
+from backend.infrastructure.config import get_settings
 from backend.infrastructure.version import get_application_version
 
 API_PREFIX = "/api"
@@ -15,8 +19,16 @@ def create_api_router() -> APIRouter:
     return api_router
 
 
+@asynccontextmanager
+async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
+    # Fail at startup, not on the first login, if a token secret is missing or weak.
+    get_settings().require_token_secrets()
+    yield
+
+
 def create_app() -> FastAPI:
     application = FastAPI(
+        lifespan=lifespan,
         title="StaySync API",
         version=get_application_version(),
         docs_url=f"{API_PREFIX}/docs",

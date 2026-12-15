@@ -3,14 +3,19 @@ import hashlib
 import httpx
 from sqlalchemy import text
 
-from tests.integration.conftest import PASSWORD, CreateUser, bearer, login
+from tests.integration.conftest import (
+    PASSWORD,
+    CreateUser,
+    bearer,
+    login_with_refresh_token,
+)
 
 
 async def test_database_stores_hashes_not_plain_secrets(
     client: httpx.AsyncClient, create_user: CreateUser, session_factory
 ):
     await create_user()
-    token = await login(client)
+    access_token, refresh_token = await login_with_refresh_token(client)
 
     async with session_factory() as session:
         password_hash = (
@@ -22,8 +27,9 @@ async def test_database_stores_hashes_not_plain_secrets(
 
     assert password_hash != PASSWORD
     assert password_hash.startswith("$argon2")
-    assert token_hash != token
-    assert token_hash == hashlib.sha256(token.encode()).hexdigest()
+    assert token_hash != refresh_token
+    assert token_hash == hashlib.sha256(refresh_token.encode()).hexdigest()
+    assert access_token not in token_hash
 
 
 async def test_responses_never_expose_the_password_or_its_hash(

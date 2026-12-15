@@ -6,11 +6,12 @@ from sqlalchemy import BigInteger, Boolean, CheckConstraint, ForeignKey, Index, 
 from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.domain.enums import AuthTokenPurpose, HotelStatus, PlatformRole
+from backend.domain.enums import AuthTokenPurpose, HotelStatus, LoginScope, PlatformRole
 from backend.infrastructure.database.base import Base
 from backend.infrastructure.database.models.enum_types import (
     AuthTokenPurposeType,
     HotelStatusType,
+    LoginScopeType,
     PlatformRoleType,
 )
 from backend.infrastructure.database.models.mixins import (
@@ -97,3 +98,24 @@ class PlatformAuditLogModel(Base):
     new_values: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     ip_address: Mapped[str | None] = mapped_column(INET)
     created_at: Mapped[CreatedAt]
+
+
+class LoginAttemptModel(Base):
+    """A failed login. No `hotel_id` and no RLS: the hotel of an unknown email is not known yet."""
+
+    __tablename__ = "login_attempts"
+    __table_args__ = (
+        Index(
+            "ix_login_attempts_key",
+            "scope",
+            text("lower(email)"),
+            "ip_address",
+            "attempted_at",
+        ),
+    )
+
+    id: Mapped[PrimaryKey]
+    scope: Mapped[LoginScope] = mapped_column(LoginScopeType)
+    email: Mapped[str] = mapped_column(String(160))
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    attempted_at: Mapped[CreatedAt]

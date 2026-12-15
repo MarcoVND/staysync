@@ -41,6 +41,13 @@ services:
       # Passwords that `staysync-migrate` gives to the two roles above.
       STAYSYNC_APP_DB_PASSWORD: ${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}
       STAYSYNC_PLATFORM_DB_PASSWORD: ${STAYSYNC_PLATFORM_DB_PASSWORD:-staysync_platform_dev}
+      # Token signing keys: DEVELOPMENT values only (32+ characters, all different). Production must
+      # set its own random ones through the environment.
+      STAYSYNC_HOTEL_TOKEN_SECRET: ${STAYSYNC_HOTEL_TOKEN_SECRET:-dev-only-hotel-token-secret-change-me-0001}
+      STAYSYNC_PLATFORM_TOKEN_SECRET: ${STAYSYNC_PLATFORM_TOKEN_SECRET:-dev-only-platform-token-secret-change-me-02}
+      STAYSYNC_SUPPORT_TOKEN_SECRET: ${STAYSYNC_SUPPORT_TOKEN_SECRET:-dev-only-support-token-secret-change-me-003}
+      # The refresh cookie is Secure by default; local development runs over plain http.
+      STAYSYNC_COOKIE_SECURE: ${STAYSYNC_COOKIE_SECURE:-false}
     depends_on:
       db:
         condition: service_healthy

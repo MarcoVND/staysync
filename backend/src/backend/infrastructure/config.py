@@ -5,6 +5,11 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from backend.domain.sessions import SessionPolicy
+from backend.infrastructure.security.jwt_token_service import TokenSecrets
+
+MIN_TOKEN_SECRET_LENGTH = 32  # 256 bits: the minimum for HS256
+
 
 class MissingSettingError(RuntimeError):
     """A setting required by the running command is not configured."""
@@ -22,14 +27,26 @@ class Settings(BaseSettings):
     # Passwords given to the two login roles by `staysync-migrate` (the migration has none).
     app_db_password: SecretStr | None = None
     platform_db_password: SecretStr | None = None
-    session_idle_timeout_minutes: int = 30
-    session_max_lifetime_hours: int = 12
 
-    # Placeholders for later stories; all optional so the API starts without them.
-    # Token signing secrets (hotel panel, StaySync panel, support access).
+    # Sessions. Idle: no request for this long closes the session. Max lifetime: absolute limit.
+    hotel_session_idle_timeout_minutes: int = 480
+    platform_session_idle_timeout_minutes: int = 30
+    hotel_session_max_lifetime_hours: int = 12
+    platform_session_max_lifetime_hours: int = 12
+    access_token_lifetime_minutes: int = 15
+    # The refresh token cookie is only sent over HTTPS unless this is false (local development).
+    cookie_secure: bool = True
+    # Failed logins allowed per (email, IP) in the window; then 429.
+    login_max_attempts: int = 5
+    login_attempt_window_minutes: int = 15
+
+    # Token signing secrets, one per kind of token (hotels app, StaySync panel, support access).
+    # Required by the API; see `require_token_secrets`.
     hotel_token_secret: SecretStr | None = None
     platform_token_secret: SecretStr | None = None
     support_token_secret: SecretStr | None = None
+
+    # Placeholders for later stories; all optional so the API starts without them.
     # Transactional email (Resend).
     resend_api_key: SecretStr | None = None
     email_from: str | None = None
@@ -46,12 +63,48 @@ class Settings(BaseSettings):
     public_app_url: str | None = None
 
     @property
-    def session_idle_timeout(self) -> timedelta:
-        return timedelta(minutes=self.session_idle_timeout_minutes)
+    def hotel_session_policy(self) -> SessionPolicy:
+        return SessionPolicy(
+            idle_timeout=timedelta(minutes=self.hotel_session_idle_timeout_minutes),
+            max_lifetime=timedelta(hours=self.hotel_session_max_lifetime_hours),
+            access_token_lifetime=timedelta(minutes=self.access_token_lifetime_minutes),
+        )
 
     @property
-    def session_max_lifetime(self) -> timedelta:
-        return timedelta(hours=self.session_max_lifetime_hours)
+    def platform_session_policy(self) -> SessionPolicy:
+        return SessionPolicy(
+            idle_timeout=timedelta(minutes=self.platform_session_idle_timeout_minutes),
+            max_lifetime=timedelta(hours=self.platform_session_max_lifetime_hours),
+            access_token_lifetime=timedelta(minutes=self.access_token_lifetime_minutes),
+        )
+
+    @property
+    def login_attempt_window(self) -> timedelta:
+        return timedelta(minutes=self.login_attempt_window_minutes)
+
+    def require_token_secrets(self) -> TokenSecrets:
+        """The three signing keys: all set, long enough and different from each other."""
+        configured = {
+            "STAYSYNC_HOTEL_TOKEN_SECRET": self.hotel_token_secret,
+            "STAYSYNC_PLATFORM_TOKEN_SECRET": self.platform_token_secret,
+            "STAYSYNC_SUPPORT_TOKEN_SECRET": self.support_token_secret,
+        }
+        values: dict[str, str] = {}
+        for name, secret in configured.items():
+            if secret is None:
+                raise MissingSettingError(f"Falta configurar {name}.")
+            if len(secret.get_secret_value()) < MIN_TOKEN_SECRET_LENGTH:
+                raise MissingSettingError(
+                    f"{name} debe tener al menos {MIN_TOKEN_SECRET_LENGTH} caracteres."
+                )
+            values[name] = secret.get_secret_value()
+        if len(set(values.values())) != len(values):
+            raise MissingSettingError("Los tres secretos de tokens deben ser distintos.")
+        return TokenSecrets(
+            hotel=values["STAYSYNC_HOTEL_TOKEN_SECRET"],
+            platform=values["STAYSYNC_PLATFORM_TOKEN_SECRET"],
+            support=values["STAYSYNC_SUPPORT_TOKEN_SECRET"],
+        )
 
     def require_platform_database_url(self) -> str:
         if self.platform_database_url is None:

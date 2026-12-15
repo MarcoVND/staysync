@@ -18,8 +18,9 @@ EXEMPT_DIRECTORIES = {"migrations"}
 HAND_WRITTEN_HOTEL_FILTER = re.compile(
     r"hotel_id\s*==|\.where\([^)]*hotel_id|\.filter_by\([^)]*hotel_id|\bWHERE\b[^\"']*hotel_id"
 )
-# Routes that work without a hotel: they read no hotel data.
-PUBLIC_ROUTES = {"/api/health", "/api/auth/login"}
+# Routes that work without an access token. Login and refresh activate their hotel themselves, inside
+# the use case (from the email, and from the signed `hid` of the refresh token respectively).
+PUBLIC_ROUTES = {"/api/health", "/api/auth/login", "/api/auth/refresh"}
 
 
 def _query_code_files() -> list[Path]:

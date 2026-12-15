@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
-from datetime import datetime
+from datetime import datetime, timedelta
+
+from backend.domain.tokens import IssuedToken, TokenClaims, TokenType
 
 
 class PasswordHasher(ABC):
@@ -10,14 +12,35 @@ class PasswordHasher(ABC):
     def verify(self, password: str, password_hash: str) -> bool: ...
 
 
-class SessionTokenService(ABC):
-    @abstractmethod
-    def generate(self) -> str:
-        """Create a new random opaque token."""
-
+class TokenHasher(ABC):
     @abstractmethod
     def hash(self, token: str) -> str:
         """Deterministic hash of a token, safe to store and index."""
+
+
+class TokenService(ABC):
+    """Issues and validates the signed tokens. Expiry is checked against the application `Clock`."""
+
+    @abstractmethod
+    def issue(
+        self,
+        token_type: TokenType,
+        *,
+        user_id: int,
+        session_id: int,
+        role: str,
+        hotel_id: int | None,
+        issued_at: datetime,
+        lifetime: timedelta,
+    ) -> IssuedToken:
+        """Sign a token. Raises ValueError if the claims do not fit the type (see `TokenType`)."""
+
+    @abstractmethod
+    def decode(self, token: str, expected_type: TokenType) -> TokenClaims:
+        """Validate signature, audience of `expected_type` and expiry.
+
+        Raises InvalidSessionError for anything else: tampered, expired, or issued as another type.
+        """
 
 
 class Clock(ABC):

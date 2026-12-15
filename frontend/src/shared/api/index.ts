@@ -1,2 +1,2 @@
 export { ApiError } from './api-error'
-export { apiGet } from './client'
+export { apiGet, apiRequest, type ApiRequestInit } from './client'

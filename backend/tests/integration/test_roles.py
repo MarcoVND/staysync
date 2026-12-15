@@ -43,8 +43,8 @@ async def test_missing_session_returns_401_before_403(client: httpx.AsyncClient,
 
     assert response.status_code == 401
     assert response.json() == {
-        "code": "unauthenticated",
-        "message": "Tu sesión no es válida o ha expirado",
+        "code": "session_expired",
+        "message": "Tu sesión expiró",
         "details": None,
     }
 

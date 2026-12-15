@@ -6,6 +6,7 @@ from backend.domain.enums import (
     EmailType,
     HotelStatus,
     IdDocumentType,
+    LoginScope,
     MaintenanceStatus,
     PaymentConcept,
     PaymentMethod,
@@ -38,8 +39,9 @@ MaintenanceStatusType = postgres_enum(MaintenanceStatus, "maintenance_status")
 EmailTypeType = postgres_enum(EmailType, "email_type")
 EmailStatusType = postgres_enum(EmailStatus, "email_status")
 StaffNotificationTypeType = postgres_enum(StaffNotificationType, "staff_notification_type")
+LoginScopeType = postgres_enum(LoginScope, "login_scope")
 
-# Creation order of the PostgreSQL enum types (used by the migration).
+# Enum types of migration 0001 (`login_scope` was added later by 0002_login_attempts).
 ALL_ENUM_TYPES = (
     PlatformRoleType, HotelStatusType, UserRoleType, AuthTokenPurposeType, RoomCategoryType,
     RoomStatusType, ValidityUnitType, ReservationStatusType, CancellationTypeType,

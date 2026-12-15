@@ -31,6 +31,7 @@ from backend.infrastructure.database.models.payments import (
 )
 from backend.infrastructure.database.models.platform import (
     HotelModel,
+    LoginAttemptModel,
     PlatformAuditLogModel,
     PlatformAuthTokenModel,
     PlatformSessionModel,
@@ -56,6 +57,7 @@ __all__ = [
     "HotelModel",
     "HotelSettingsModel",
     "LocationModel",
+    "LoginAttemptModel",
     "MaintenanceReportModel",
     "PaymentLineModel",
     "PaymentModel",

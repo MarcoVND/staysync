@@ -1,6 +1,10 @@
 from backend.domain.ports.audit import AuditLog, PlatformAuditLog
 from backend.domain.ports.repositories import (
+    HotelProfileReader,
     HotelRepository,
+    LoginAttemptRepository,
+    PlatformSessionRepository,
+    SessionRepository,
     TenantContext,
     UserRepository,
     UserSessionRepository,
@@ -9,18 +13,24 @@ from backend.domain.ports.services import (
     Clock,
     DatabaseHealthCheck,
     PasswordHasher,
-    SessionTokenService,
+    TokenHasher,
+    TokenService,
 )
 
 __all__ = [
     "AuditLog",
     "Clock",
     "DatabaseHealthCheck",
+    "HotelProfileReader",
     "HotelRepository",
+    "LoginAttemptRepository",
     "PasswordHasher",
     "PlatformAuditLog",
-    "SessionTokenService",
+    "PlatformSessionRepository",
+    "SessionRepository",
     "TenantContext",
+    "TokenHasher",
+    "TokenService",
     "UserRepository",
     "UserSessionRepository",
 ]

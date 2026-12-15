@@ -13,18 +13,22 @@ from backend.domain.errors import (
     EmailAlreadyRegisteredError,
     HotelNotFoundError,
     HotelSlugAlreadyExistsError,
+    HotelUnavailableError,
     InvalidCredentialsError,
     InvalidReferenceError,
     InvalidSessionError,
     ModuleAccessDeniedError,
     ResourceNotFoundError,
+    TooManyLoginAttemptsError,
 )
 
 logger = logging.getLogger(__name__)
 
 # Stable machine readable codes of the error envelope `{"code", "message", "details"}`.
-UNAUTHENTICATED = "unauthenticated"
+SESSION_EXPIRED = "session_expired"
 INVALID_CREDENTIALS = "invalid_credentials"
+HOTEL_UNAVAILABLE = "hotel_unavailable"
+TOO_MANY_ATTEMPTS = "too_many_attempts"
 FORBIDDEN = "forbidden"
 NOT_FOUND = "not_found"
 METHOD_NOT_ALLOWED = "method_not_allowed"
@@ -34,7 +38,8 @@ HTTP_ERROR = "http_error"
 INTERNAL_ERROR = "internal_error"
 
 INVALID_CREDENTIALS_MESSAGE = "Correo o contraseña incorrectos"
-INVALID_SESSION_MESSAGE = "Tu sesión no es válida o ha expirado"
+SESSION_EXPIRED_MESSAGE = "Tu sesión expiró"
+HOTEL_UNAVAILABLE_MESSAGE = "Hotel suspendido, contacta a StaySync"
 ACCESS_DENIED_MESSAGE = "No tienes permiso para realizar esta acción"
 NOT_FOUND_MESSAGE = "No se encontró el recurso solicitado"
 METHOD_NOT_ALLOWED_MESSAGE = "Método no permitido para este recurso"
@@ -100,12 +105,42 @@ async def _handle_invalid_credentials(_request: Request, _error: Exception) -> J
     )
 
 
-async def _handle_invalid_session(_request: Request, _error: Exception) -> JSONResponse:
+def session_expired_response() -> JSONResponse:
     return error_response(
         status.HTTP_401_UNAUTHORIZED,
-        UNAUTHENTICATED,
-        INVALID_SESSION_MESSAGE,
+        SESSION_EXPIRED,
+        SESSION_EXPIRED_MESSAGE,
         headers=WWW_AUTHENTICATE_BEARER,
+    )
+
+
+def hotel_unavailable_response() -> JSONResponse:
+    return error_response(status.HTTP_403_FORBIDDEN, HOTEL_UNAVAILABLE, HOTEL_UNAVAILABLE_MESSAGE)
+
+
+async def _handle_invalid_session(_request: Request, _error: Exception) -> JSONResponse:
+    return session_expired_response()
+
+
+async def _handle_hotel_unavailable(_request: Request, _error: Exception) -> JSONResponse:
+    return hotel_unavailable_response()
+
+
+def _minutes_text(minutes: int) -> str:
+    return "1 minuto" if minutes == 1 else f"{minutes} minutos"
+
+
+async def _handle_too_many_attempts(
+    _request: Request, error: TooManyLoginAttemptsError
+) -> JSONResponse:
+    seconds = int(error.retry_after.total_seconds())
+    minutes = seconds // 60
+    return error_response(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        TOO_MANY_ATTEMPTS,
+        f"Demasiados intentos. Intenta de nuevo en {_minutes_text(minutes)}.",
+        {"retry_after_seconds": seconds},
+        headers={"Retry-After": str(seconds)},
     )
 
 
@@ -155,7 +190,7 @@ async def _handle_request_validation(
 
 async def _handle_http_exception(_request: Request, error: StarletteHTTPException) -> JSONResponse:
     code, message = {
-        status.HTTP_401_UNAUTHORIZED: (UNAUTHENTICATED, INVALID_SESSION_MESSAGE),
+        status.HTTP_401_UNAUTHORIZED: (SESSION_EXPIRED, SESSION_EXPIRED_MESSAGE),
         status.HTTP_403_FORBIDDEN: (FORBIDDEN, ACCESS_DENIED_MESSAGE),
         status.HTTP_404_NOT_FOUND: (NOT_FOUND, NOT_FOUND_MESSAGE),
         status.HTTP_405_METHOD_NOT_ALLOWED: (METHOD_NOT_ALLOWED, METHOD_NOT_ALLOWED_MESSAGE),
@@ -174,6 +209,8 @@ def register_error_handlers(app: FastAPI) -> None:
     handlers: dict[type[Exception], ExceptionHandler] = {
         InvalidCredentialsError: _handle_invalid_credentials,
         InvalidSessionError: _handle_invalid_session,
+        HotelUnavailableError: _handle_hotel_unavailable,
+        TooManyLoginAttemptsError: _handle_too_many_attempts,
         ModuleAccessDeniedError: _handle_access_denied,
         ResourceNotFoundError: _handle_not_found,
         HotelNotFoundError: _handle_hotel_not_found,

@@ -1,15 +1,18 @@
 from dataclasses import dataclass
 
+from backend.application.sessions import IssuedTokens
 from backend.domain.access import Module
-from backend.domain.sessions import UserSession
+from backend.domain.hotels import HotelProfile
+from backend.domain.sessions import Session
 from backend.domain.users import User
 
 
 @dataclass(frozen=True, slots=True)
 class CurrentUserData:
-    """A user together with what their role lets them see."""
+    """A user together with what their role lets them see and the hotel they belong to."""
 
     user: User
+    hotel: HotelProfile
     home_module: Module
     modules: tuple[Module, ...]
 
@@ -23,12 +26,15 @@ class LoginCommand:
 
 
 @dataclass(frozen=True, slots=True)
-class LoginResult:
-    token: str
+class SessionResult:
+    """What login and refresh hand to the client: the new tokens and who they belong to."""
+
+    tokens: IssuedTokens
     current_user: CurrentUserData
 
 
 @dataclass(frozen=True, slots=True)
 class AuthenticatedSession:
     user: User
-    session: UserSession
+    hotel: HotelProfile
+    session: Session

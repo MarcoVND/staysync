@@ -59,9 +59,14 @@ os.environ["STAYSYNC_PLATFORM_DB_PASSWORD"] = PLATFORM_PASSWORD
 
 from backend.api import dependencies  # noqa: E402
 from backend.api.main import create_app  # noqa: E402
+from backend.domain.tokens import TokenType  # noqa: E402
 from backend.infrastructure.config import get_settings  # noqa: E402
 from backend.infrastructure.database.migrator import set_role_passwords, upgrade_to_head  # noqa: E402
-from backend.infrastructure.security import PwdlibPasswordHasher, Sha256SessionTokenService  # noqa: E402
+from backend.infrastructure.security import (  # noqa: E402
+    JwtTokenService,
+    PwdlibPasswordHasher,
+    Sha256TokenHasher,
+)
 
 get_settings.cache_clear()
 
@@ -95,7 +100,9 @@ async def engine(migrated_database: None) -> AsyncIterator[AsyncEngine]:
     """OWNER engine: bypasses row-level security. For test setup, truncation and assertions only."""
     owner_engine = create_async_engine(OWNER_DATABASE_URL, poolclass=NullPool)
     async with owner_engine.begin() as connection:
-        await connection.execute(text("TRUNCATE hotels, platform_users RESTART IDENTITY CASCADE"))
+        await connection.execute(
+            text("TRUNCATE hotels, platform_users, login_attempts RESTART IDENTITY CASCADE")
+        )
     yield owner_engine
     await owner_engine.dispose()
 
@@ -235,12 +242,25 @@ def create_user(session_factory: async_sessionmaker[AsyncSession], hotel_id: int
     return _create_user
 
 
+REFRESH_COOKIE = "staysync_refresh"
+
+
 async def login(
     client: httpx.AsyncClient, email: str = "ana@hotel.mx", password: str = PASSWORD
 ) -> str:
+    """Log in and return the access token. The refresh cookie stays in the client's cookie jar."""
     response = await client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
+
+
+async def login_with_refresh_token(
+    client: httpx.AsyncClient, email: str = "ana@hotel.mx", password: str = PASSWORD
+) -> tuple[str, str]:
+    """(access token, refresh token): the refresh token is read from the Set-Cookie header."""
+    response = await client.post("/api/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 200, response.text
+    return response.json()["access_token"], response.cookies[REFRESH_COOKIE]
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -254,9 +274,11 @@ async def _create_tenant_hotel(
 ) -> TenantHotel:
     """Provision a hotel, its location and one user per role, each with an open session.
 
-    Sessions are inserted directly (not through the login) so the fixture stays fast.
+    Sessions are inserted directly (not through the login) so the fixture stays fast; each user gets a
+    valid access token (valid for an hour of the fake clock).
     """
-    token_service = Sha256SessionTokenService()
+    token_hasher = Sha256TokenHasher()
+    token_service = JwtTokenService(get_settings().require_token_secrets(), clock)
     name = f"Hotel {label}"
     slug = f"hotel-{label.lower()}"
     location_name = f"Sucursal {label}"
@@ -297,21 +319,32 @@ async def _create_tenant_hotel(
             ).scalar_one()
         users = {}
         for role, user_id in user_ids.items():
-            token = token_service.generate()
-            await session.execute(
-                text(
-                    "INSERT INTO user_sessions (hotel_id, user_id, refresh_token_hash, "
-                    "created_at, last_activity_at, expires_at) "
-                    "VALUES (:hotel_id, :user_id, :token_hash, :now, :now, :expires_at)"
-                ),
-                {
-                    "hotel_id": hotel_id,
-                    "user_id": user_id,
-                    "token_hash": token_service.hash(token),
-                    "now": clock.now(),
-                    "expires_at": clock.now() + timedelta(hours=12),
-                },
-            )
+            session_id = (
+                await session.execute(
+                    text(
+                        "INSERT INTO user_sessions (hotel_id, user_id, refresh_token_hash, "
+                        "created_at, last_activity_at, expires_at) "
+                        "VALUES (:hotel_id, :user_id, :token_hash, :now, :now, :expires_at) "
+                        "RETURNING id"
+                    ),
+                    {
+                        "hotel_id": hotel_id,
+                        "user_id": user_id,
+                        "token_hash": token_hasher.hash(f"unused-refresh-{hotel_id}-{user_id}"),
+                        "now": clock.now(),
+                        "expires_at": clock.now() + timedelta(hours=12),
+                    },
+                )
+            ).scalar_one()
+            token = token_service.issue(
+                TokenType.HOTEL_ACCESS,
+                user_id=user_id,
+                session_id=session_id,
+                role=role.value,
+                hotel_id=hotel_id,
+                issued_at=clock.now(),
+                lifetime=timedelta(hours=1),
+            ).value
             users[role] = TenantUser(user_id, f"{role.value}@{slug}.mx", role, token)
     return TenantHotel(hotel_id, name, slug, location_id, location_name, users)
 
