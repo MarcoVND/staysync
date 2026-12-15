@@ -32,7 +32,15 @@ services:
       - path: ./backend/.env
         required: false
     environment:
-      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync:staysync@db:5432/staysync
+      # Hotels API: role `staysync_app` (RLS applies). The API never connects as the owner.
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync_app:${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}@db:5432/staysync
+      # Admin panel and its commands: role `staysync_platform`.
+      STAYSYNC_PLATFORM_DATABASE_URL: postgresql+asyncpg://staysync_platform:${STAYSYNC_PLATFORM_DB_PASSWORD:-staysync_platform_dev}@db:5432/staysync
+      # Schema owner: only `staysync-migrate` and `staysync-seed-dev` use it.
+      STAYSYNC_MIGRATIONS_DATABASE_URL: postgresql+asyncpg://staysync:staysync@db:5432/staysync
+      # Passwords that `staysync-migrate` gives to the two roles above.
+      STAYSYNC_APP_DB_PASSWORD: ${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}
+      STAYSYNC_PLATFORM_DB_PASSWORD: ${STAYSYNC_PLATFORM_DB_PASSWORD:-staysync_platform_dev}
     depends_on:
       db:
         condition: service_healthy
@@ -52,7 +60,11 @@ services:
     image: staysync-backend-tests
     profiles: [test]
     environment:
-      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync:staysync@db:5432/staysync_test
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync_app:${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}@db:5432/staysync_test
+      STAYSYNC_PLATFORM_DATABASE_URL: postgresql+asyncpg://staysync_platform:${STAYSYNC_PLATFORM_DB_PASSWORD:-staysync_platform_dev}@db:5432/staysync_test
+      STAYSYNC_MIGRATIONS_DATABASE_URL: postgresql+asyncpg://staysync:staysync@db:5432/staysync_test
+      STAYSYNC_APP_DB_PASSWORD: ${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}
+      STAYSYNC_PLATFORM_DB_PASSWORD: ${STAYSYNC_PLATFORM_DB_PASSWORD:-staysync_platform_dev}
     depends_on:
       db:
         condition: service_healthy

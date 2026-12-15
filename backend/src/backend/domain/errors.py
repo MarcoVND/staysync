@@ -23,3 +23,15 @@ class EmailAlreadyRegisteredError(DomainError):
 
 class WeakPasswordError(DomainError):
     """The password does not meet the minimum requirements."""
+
+
+class HotelNotFoundError(DomainError):
+    """No hotel exists with the given slug."""
+
+
+class InvalidHotelSlugError(DomainError):
+    """The slug is not lower case letters, digits and single hyphens."""
+
+
+class HotelSlugAlreadyExistsError(DomainError):
+    """Another hotel already uses that slug."""

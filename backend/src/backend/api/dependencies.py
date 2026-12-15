@@ -26,7 +26,10 @@ from backend.domain.ports import (
 from backend.domain.users import User
 from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
-from backend.infrastructure.database.engine import create_engine, create_session_factory
+from backend.infrastructure.database.engine import (
+    create_app_session_factory,
+    create_platform_session_factory,
+)
 from backend.infrastructure.database.repositories import (
     SqlAlchemyUserRepository,
     SqlAlchemyUserSessionRepository,
@@ -43,7 +46,14 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 @lru_cache
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
-    return create_session_factory(create_engine(get_settings().database_url))
+    """Pool of the hotels API: role `staysync_app` (row-level security applies)."""
+    return create_app_session_factory(get_settings())
+
+
+@lru_cache
+def get_platform_session_factory() -> async_sessionmaker[AsyncSession]:
+    """Pool of the StaySync admin panel: role `staysync_platform`. No route uses it yet."""
+    return create_platform_session_factory(get_settings())
 
 
 def get_clock() -> Clock:

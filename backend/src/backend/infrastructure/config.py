@@ -1,13 +1,26 @@
 from datetime import timedelta
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class MissingSettingError(RuntimeError):
+    """A setting required by the running command is not configured."""
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="STAYSYNC_", env_file=".env", extra="ignore")
 
+    # Connection of the hotels API: role `staysync_app` (RLS applies, no access to platform_* tables).
     database_url: str
+    # Connection of the StaySync admin panel and its commands: role `staysync_platform`.
+    platform_database_url: str | None = None
+    # Owner of the schema. Only migrations and development seeding use it; the API never does.
+    migrations_database_url: str | None = None
+    # Passwords given to the two login roles by `staysync-migrate` (the migration has none).
+    app_db_password: SecretStr | None = None
+    platform_db_password: SecretStr | None = None
     session_idle_timeout_minutes: int = 30
     session_max_lifetime_hours: int = 12
 
@@ -18,6 +31,16 @@ class Settings(BaseSettings):
     @property
     def session_max_lifetime(self) -> timedelta:
         return timedelta(hours=self.session_max_lifetime_hours)
+
+    def require_platform_database_url(self) -> str:
+        if self.platform_database_url is None:
+            raise MissingSettingError("Falta configurar STAYSYNC_PLATFORM_DATABASE_URL.")
+        return self.platform_database_url
+
+    def require_migrations_database_url(self) -> str:
+        if self.migrations_database_url is None:
+            raise MissingSettingError("Falta configurar STAYSYNC_MIGRATIONS_DATABASE_URL.")
+        return self.migrations_database_url
 
 
 @lru_cache
