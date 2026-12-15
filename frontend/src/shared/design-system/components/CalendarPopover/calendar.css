@@ -1,0 +1,38 @@
+/* DayPicker's default stylesheet is imported next to this one; here it takes the design tokens. */
+.staysync-calendar.rdp-root {
+  --rdp-accent-color: var(--color-primary-600);
+  --rdp-accent-background-color: var(--color-primary-100);
+  --rdp-day-height: 2.75rem;
+  --rdp-day-width: 2.75rem;
+  --rdp-day_button-height: 2.625rem;
+  --rdp-day_button-width: 2.625rem;
+  --rdp-day_button-border-radius: var(--radius-sm);
+  --rdp-nav_button-height: 2.75rem;
+  --rdp-nav_button-width: 2.75rem;
+  --rdp-months-gap: var(--space-4);
+
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.staysync-calendar.rdp-root .rdp-caption_label {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-transform: capitalize;
+}
+
+.staysync-calendar.rdp-root .rdp-weekday {
+  color: var(--text-tertiary);
+  font-weight: var(--weight-semibold);
+  text-transform: capitalize;
+}
+
+.staysync-calendar.rdp-root .rdp-today:not(.rdp-selected) .rdp-day_button {
+  font-weight: var(--weight-bold);
+  color: var(--color-primary-700);
+}
+
+.staysync-calendar.rdp-root .rdp-outside {
+  color: var(--text-tertiary);
+}

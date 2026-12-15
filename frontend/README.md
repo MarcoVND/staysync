@@ -1,0 +1,118 @@
+# StaySync · Frontend
+
+SPA con Vite, React, TypeScript, React Router, TanStack Query, React Hook Form y Zod.
+
+```bash
+npm ci
+npm run dev          # http://localhost:5173 (proxy de /api a http://localhost:8000)
+npm test             # Vitest + React Testing Library
+npm run lint         # ESLint
+npm run typecheck    # tsc
+npm run build
+```
+
+## Sistema de diseño
+
+Vive en `src/shared/design-system/`. Estilos con variables CSS (tokens) y CSS Modules por componente; sin Tailwind ni CSS-in-JS. Los primitivos accesibles son de Radix UI, las fechas de `react-day-picker` (locale `es`) y los íconos de `lucide-react`.
+
+```
+src/shared/design-system/
+  tokens.css            Tokens (colores, tipografía, espaciado, radios, sombras, capas, tamaños)
+  base.css              Reset, tipografía base y anillo de foco global
+  breakpoints.ts        Móvil <= 767 px, escritorio >= 1024 px
+  status/status-map.ts  Fuente única de los colores de estado
+  contrast*.ts          Pares texto/fondo documentados y su prueba de contraste (WCAG AA)
+  components/           Un componente por carpeta: .tsx + .module.css + .test.tsx
+  index.ts              Todo lo público se importa de aquí
+src/shared/format/      Moneda MXN y fechas/horas es-MX en la zona horaria del hotel
+```
+
+### Tokens
+
+- **Base** (azul acero, `--color-base-50…900`): neutros, superficies, bordes y texto.
+- **Primary** (azul, `--color-primary-*`): acciones y foco. **Secondary** (ámbar/latón, `--color-secondary-*`): resaltar y advertir.
+- **Semánticos**: `--color-success-*`, `--color-danger-*`, `--color-info-*`.
+- Los componentes usan los tokens **semánticos** (`--surface-*`, `--text-*`, `--border-*`, `--action-*`, `--status-*`, `--feedback-*`), no las escalas directamente.
+- Tipografía: Figtree (variable, autoalojada) con pila de respaldo; escala `--text-xs…3xl`, pesos y alturas de línea.
+- Espaciado de 4 px (`--space-1…16`), radios (`--radius-sm` controles, `md` tarjetas, `lg` modales), sombras solo para lo que flota (`--shadow-sm/md/lg`), capas (`--z-*`).
+- Tamaños táctiles: `--touch-target` (44 px) y `--touch-target-housekeeping` (48 px).
+- Todo elemento interactivo muestra el mismo anillo de foco (`:focus-visible`, definido en `base.css`).
+- Contraste: cada par texto/fondo que usan los componentes está en `contrast-pairs.ts` y `contrast.test.ts` exige >= 4.5:1 (>= 3:1 para bordes de campos y anillo de foco). Si agregas un par, agrégalo ahí.
+
+### Usar los componentes
+
+```tsx
+import { Button, FormField, TextField, useToast } from '../shared/design-system'
+
+<FormField label="Correo" error={errors.email?.message} required>
+  <TextField type="email" {...register('email')} />
+</FormField>
+<Button type="submit" loading={isSubmitting}>Guardar</Button>
+```
+
+| Componente | Notas |
+| --- | --- |
+| `Button`, `IconButton` | `variant`: primary, secondary, ghost, danger; `size`: `md` (44 px) o `lg` (48 px, limpieza); `loading`, `icon`. `IconButton` exige `label`. |
+| `FormField` | Etiqueta + ayuda + error enlazados por id al control hijo (`TextField`, `Select`, `Checkbox`, `DatePicker`…). Funciona con `register` de React Hook Form; con `Controller` para las fechas. |
+| `TextField`, `Select` (nativo), `Checkbox`, `Switch` | Aceptan `ref`/`register` directamente. |
+| `DatePicker`, `DateRangePicker` | Valor controlado (`Date` / `{ from, to }`), calendario en español de México. |
+| `Table` + `Pagination` | Columnas tipadas; `page`/`pageSize` controlados por quien la usa; `isLoading` (filas esqueleto) y ranura `emptyState`. |
+| `Card`, `CardHeader`, `PageHeader` | Superficie con borde; `PageHeader` es el único `h1` de la pantalla. |
+| `StatusBadge` | `<StatusBadge kind="room" status="dirty" />`; siempre con su texto. |
+| `Modal`, `SidePanel` | Radix Dialog: foco atrapado, Escape, devuelven el foco a quien los abrió. |
+| `ToastProvider` + `useToast()` | `notify({ title, description, tone })`; región viva accesible (Radix Toast). El provider ya está en `App`. |
+| `EmptyState`, `Skeleton`, `Spinner`, `VisuallyHidden` | Piezas de estados vacío y de carga. |
+| `PageState` | Ver la regla siguiente. |
+
+### Regla de `PageState`
+
+**Toda pantalla que carga datos renderiza su contenido dentro de `PageState`**, para que cargando, vacío y error se vean y se comporten igual en todo el producto:
+
+```tsx
+<PageState isLoading={query.isPending} isError={query.isError} onRetry={() => void query.refetch()}
+           isEmpty={query.data?.length === 0} empty={{ title: 'Sin reservaciones', description: '…', action: <Button>…</Button> }}>
+  <ReservationsTable rows={query.data} />
+</PageState>
+```
+
+Prioridad: cargando, luego error (con «Reintentar» si hay `onRetry`), luego vacío. Las pantallas aún sin construir son `PlaceholderPage`, que ya usa `PageState`.
+
+### Colores de estado
+
+Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de token) y `tokens.css`; siempre se muestran con su etiqueta.
+
+| Tipo | Estado (`valor`) | Etiqueta | Color |
+| --- | --- | --- | --- |
+| Habitación | `available` | Disponible | Verde |
+| Habitación | `occupied` | Ocupada | Azul |
+| Habitación | `dirty` | Sucia | Ámbar |
+| Habitación | `cleaning` | En limpieza | Cian |
+| Habitación | `out_of_service` | Fuera de servicio | Azul acero oscuro (texto blanco) |
+| Reservación | `pending_deposit` | Pendiente de anticipo | Ámbar |
+| Reservación | `confirmed` | Confirmada | Azul |
+| Reservación | `in_house` | En estancia | Verde |
+| Reservación | `completed` | Finalizada | Azul acero claro |
+| Reservación | `cancelled` | Cancelada | Rojo claro |
+| Reservación | `no_show` | No-show | Rojo oscuro (texto blanco) |
+
+### Formato
+
+`src/shared/format/`: `formatMxn(1250.5)` da `$1,250.50`; `formatDate`, `formatTime` (24 h), `formatDateTime` y `formatLongDate` reciben un instante y la zona horaria IANA del hotel (`hotel_timezone` de la sesión).
+
+## Layouts
+
+- `StaffLayout` (gerente y recepcionista): navegación lateral en escritorio (>= 1024 px) y barra inferior con «Más» en celular; barra superior con hotel, selector de locación (solo si hay más de una), turno de caja, campana y menú de usuario.
+- `HousekeepingLayout` (limpieza): encabezado con su locación y barra inferior Mis tareas · Pendientes · Reportar falla · Notificaciones, con áreas táctiles de 48 px.
+- `PrivateLayout` elige uno u otro según el rol de la sesión. Los menús salen de `src/app/layouts/menu-config.ts` (cada ítem declara sus roles; la matriz completa de permisos es TEC-05).
+- Los datos de módulos aún inexistentes (locaciones, turno de caja, notificaciones) entran por `ShellDataContext` (`shell-data.ts`), hoy con valores por defecto.
+
+## Galería de componentes
+
+Solo en desarrollo (`import.meta.env.DEV`; no existe en `npm run build`):
+
+```bash
+npm run dev
+# abrir http://localhost:5173/dev/componentes
+```
+
+Muestra colores, estados, tipografía, contraste medido, todos los componentes y sus estados, las piezas de la barra superior y los layouts en 360 px y 1280 px.

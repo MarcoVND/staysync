@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+
+import { HOUSEKEEPING_MENU, menuItemsForRole, ROLE_LABELS, STAFF_MENU } from './menu-config'
+
+const labelsFor = (role: Parameters<typeof menuItemsForRole>[1], menu = STAFF_MENU) =>
+  menuItemsForRole(menu, role).map((item) => item.label)
+
+describe('menu config', () => {
+  it('gives the manager every module', () => {
+    expect(labelsFor('manager')).toEqual([
+      'Inicio',
+      'Disponibilidad',
+      'Reservaciones',
+      'Habitaciones',
+      'Limpieza',
+      'Caja',
+      'Mantenimiento',
+      'Reportes',
+      'Configuración',
+    ])
+  })
+
+  it('hides Reportes and Configuración from the receptionist', () => {
+    const labels = labelsFor('receptionist')
+
+    expect(labels).toContain('Caja')
+    expect(labels).not.toContain('Reportes')
+    expect(labels).not.toContain('Configuración')
+  })
+
+  it('gives housekeeping its own four entries and none of the staff ones', () => {
+    expect(labelsFor('housekeeping', HOUSEKEEPING_MENU)).toEqual([
+      'Mis tareas',
+      'Pendientes',
+      'Reportar falla',
+      'Notificaciones',
+    ])
+    expect(labelsFor('housekeeping')).toEqual([])
+  })
+
+  it('has unique ids and paths', () => {
+    const all = [...STAFF_MENU, ...HOUSEKEEPING_MENU]
+    expect(new Set(all.map((item) => item.id)).size).toBe(all.length)
+    expect(new Set(all.map((item) => item.path)).size).toBe(all.length)
+  })
+
+  it('names every role in Spanish', () => {
+    expect(ROLE_LABELS).toEqual({
+      manager: 'Gerente',
+      receptionist: 'Recepcionista',
+      housekeeping: 'Personal de limpieza',
+    })
+  })
+})

@@ -1,0 +1,21 @@
+.sidePanel {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(30rem, 100vw);
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  animation: slide-in var(--duration-slow) var(--ease-out);
+}
+
+@media (max-width: 767px) {
+  .sidePanel {
+    border-radius: 0;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}

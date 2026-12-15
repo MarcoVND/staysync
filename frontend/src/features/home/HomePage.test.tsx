@@ -35,7 +35,7 @@ describe('HomePage', () => {
 
     renderHomePage()
 
-    expect(screen.getByRole('heading', { name: 'StaySync' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
     expect(await screen.findByText(/Estado de la API/)).toHaveTextContent(
       'Estado de la API: ok · Base de datos: ok · Versión 0.1.0',
     )
@@ -57,5 +57,6 @@ describe('HomePage', () => {
     renderHomePage()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar con la API.')
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
   })
 })

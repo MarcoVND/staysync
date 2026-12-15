@@ -1,0 +1,16 @@
+.modal {
+  top: 50%;
+  left: 50%;
+  width: min(32rem, calc(100vw - var(--space-4)));
+  max-height: calc(100dvh - var(--space-8));
+  border-radius: var(--radius-lg);
+  translate: -50% -50%;
+  animation: modal-in var(--duration-slow) var(--ease-out);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
