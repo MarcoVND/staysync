@@ -2,7 +2,12 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { LoadingScreen } from '../features/loading/LoadingScreen'
 import { RouteErrorBoundary, StandaloneRouteErrorBoundary } from '../features/system/RouteErrorBoundary'
-import { LOGIN_PATH, requireHotelSession, setLoginNavigator } from '../shared/auth'
+import {
+  LOGIN_PATH,
+  redirectSignedInHotelUser,
+  requireHotelSession,
+  setLoginNavigator,
+} from '../shared/auth'
 import { accessFor, type PrivatePath } from './route-access'
 
 type PlaceholderPageName = keyof typeof import('../features/placeholders/placeholder-pages')
@@ -24,6 +29,7 @@ function privatePage(path: PrivatePath, lazy: RouteObject['lazy']): RouteObject 
 export const routes: RouteObject[] = [
   {
     path: LOGIN_PATH,
+    loader: redirectSignedInHotelUser,
     lazy: () => import('../features/login/LoginPage'),
     ErrorBoundary: StandaloneRouteErrorBoundary,
   },

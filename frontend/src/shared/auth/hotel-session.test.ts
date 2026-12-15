@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   hotelSessionStore,
+  loginHotelUser,
   logoutHotelUser,
   requestHotelRefresh,
   setLoginNavigator,
@@ -83,5 +84,46 @@ describe('logoutHotelUser', () => {
 
     expect(hotelSessionStore.getSession()).toBeNull()
     expect(navigate).toHaveBeenCalledWith('/login')
+  })
+})
+
+describe('loginHotelUser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    hotelSessionStore.clear()
+  })
+
+  it('stores the session in memory with the access token and the user', async () => {
+    const user = { id: 1, hotel_name: 'Hotel Real del Gorrión' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ access_token: 'abc', token_type: 'bearer', expires_in: 900, user }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+
+    await loginHotelUser({ email: 'ana@hotel.mx', password: 'x' })
+
+    expect(hotelSessionStore.getSession()).toEqual({ accessToken: 'abc', user })
+  })
+
+  it('leaves the store empty when the API refuses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 'invalid_credentials', message: 'Correo o contraseña incorrectos', details: null }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+
+    await expect(loginHotelUser({ email: 'ana@hotel.mx', password: 'x' })).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(hotelSessionStore.getSession()).toBeNull()
   })
 })

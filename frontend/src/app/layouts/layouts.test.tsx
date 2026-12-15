@@ -16,6 +16,7 @@ function userWithRole(role: HotelUser['role']): HotelUser {
     email: 'ana@hotel.mx',
     role,
     location_id: null,
+    location: null,
     hotel_name: 'Hotel Real del Gorrión',
     hotel_timezone: 'America/Mexico_City',
     home_module: '/',
@@ -55,6 +56,14 @@ describe('private layouts', () => {
     expect(within(navigation).getByRole('link', { name: 'Reportes' })).toBeInTheDocument()
     expect(screen.getByText('Hotel Real del Gorrión')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Pantalla' })).toBeInTheDocument()
+  })
+
+  it('shows the hotel name in the top bar', () => {
+    renderPrivateLayout('receptionist')
+
+    const topBar = screen.getByText('Hotel Real del Gorrión').closest('header')
+    expect(topBar).not.toBeNull()
+    expect(within(topBar as HTMLElement).getByRole('button', { name: /Menú de usuario/ })).toBeInTheDocument()
   })
 
   it('hides Reportes and Configuración from the receptionist', () => {

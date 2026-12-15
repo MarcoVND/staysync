@@ -8,7 +8,7 @@ function open(role: HotelUser['role']) {
   hotelSessionStore.setSession({
     accessToken: 't',
     user: {
-      id: 1, full_name: 'A', email: 'a@h.mx', role, location_id: null,
+      id: 1, full_name: 'A', email: 'a@h.mx', role, location_id: null, location: null,
       hotel_name: 'H', hotel_timezone: 'America/Mexico_City', home_module: 'x', modules: [],
     },
   })

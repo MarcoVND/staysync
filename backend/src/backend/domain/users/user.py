@@ -34,3 +34,4 @@ class User:
     location_id: int | None
     is_active: bool
     last_login_at: datetime | None = None
+    location_name: str | None = None

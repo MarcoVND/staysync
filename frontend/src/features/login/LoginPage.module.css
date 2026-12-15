@@ -1,8 +1,53 @@
+.page {
+  display: grid;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  place-items: start center;
+  padding: var(--space-6) var(--space-4);
+  background: var(--surface-page);
+}
+
+.column {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 26rem;
+}
+
+@media (min-width: 48rem) {
+  .page {
+    place-items: center;
+    padding: var(--space-8);
+  }
+}
+
+.brand {
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.subtitle {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
 .notice {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  margin-top: var(--space-6);
   padding: var(--space-4);
   border: 1px solid var(--feedback-warning-border);
   border-radius: var(--radius-md);
@@ -10,12 +55,36 @@
   color: var(--feedback-warning-fg);
 }
 
-.suspended {
+.danger {
   border-color: var(--feedback-danger-border);
   background: var(--feedback-danger-bg);
   color: var(--feedback-danger-fg);
 }
 
 .noticeTitle {
+  font-weight: var(--weight-semibold);
+}
+
+.passwordRow {
+  position: relative;
+}
+
+/* Room for the toggle inside the input. */
+.passwordInput {
+  padding-inline-end: calc(var(--touch-target) + var(--space-1));
+}
+
+.toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+}
+
+.forgot {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
