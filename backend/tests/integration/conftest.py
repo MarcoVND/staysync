@@ -7,7 +7,12 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from backend.domain.access import Module
@@ -227,8 +232,10 @@ def create_user(session_factory: async_sessionmaker[AsyncSession], hotel_id: int
     return _create_user
 
 
-async def login(client: httpx.AsyncClient, email: str = "ana@hotel.mx", password: str = PASSWORD) -> str:
-    response = await client.post("/auth/login", json={"email": email, "password": password})
+async def login(
+    client: httpx.AsyncClient, email: str = "ana@hotel.mx", password: str = PASSWORD
+) -> str:
+    response = await client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 

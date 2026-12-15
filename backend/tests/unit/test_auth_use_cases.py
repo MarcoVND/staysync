@@ -20,7 +20,9 @@ pytestmark = pytest.mark.usefixtures("manager")
 # --- LoginUser ---
 
 
-async def test_login_with_valid_credentials_returns_token_and_role_data(login_user, sessions, manager):
+async def test_login_with_valid_credentials_returns_token_and_role_data(
+    login_user, sessions, manager
+):
     result = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
 
     assert result.token
@@ -70,7 +72,9 @@ async def test_login_with_wrong_password_fails_without_session(login_user, sessi
     assert not sessions.sessions
 
 
-async def test_login_with_unknown_email_fails_and_still_verifies_a_hash(login_user, sessions, hasher):
+async def test_login_with_unknown_email_fails_and_still_verifies_a_hash(
+    login_user, sessions, hasher
+):
     with pytest.raises(InvalidCredentialsError):
         await login_user.execute(LoginCommand("nadie@hotel.mx", PASSWORD))
 
@@ -197,7 +201,11 @@ async def test_logout_keeps_other_sessions_active(login_user, authenticate_sessi
     ("role", "home_module", "forbidden"),
     [
         (UserRole.MANAGER, Module.DASHBOARD, set()),
-        (UserRole.RECEPTIONIST, Module.RESERVATIONS, {Module.REPORTS, Module.CONFIGURATION, Module.USERS}),
+        (
+            UserRole.RECEPTIONIST,
+            Module.RESERVATIONS,
+            {Module.REPORTS, Module.CONFIGURATION, Module.USERS},
+        ),
         (UserRole.HOUSEKEEPING, Module.HOUSEKEEPING, set(Module) - {Module.HOUSEKEEPING}),
     ],
 )

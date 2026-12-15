@@ -12,7 +12,7 @@ docker compose up --build
 ```
 
 Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-migrate`) y sirve la API en
-<http://localhost:8000> (documentación en `/docs`). Las variables de configuración tienen el prefijo
+<http://localhost:8000> (documentación OpenAPI en <http://localhost:8000/api/docs>, esquema en `/api/openapi.json`). Las variables de configuración tienen el prefijo
 `STAYSYNC_`; copia `backend/.env.example` a `backend/.env` para cambiarlas:
 
 | Variable | Valor por defecto | Descripción |
@@ -24,6 +24,29 @@ Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-mi
 | `STAYSYNC_PLATFORM_DB_PASSWORD` | — | Contraseña que `staysync-migrate` asigna a `staysync_platform` |
 | `STAYSYNC_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Minutos de inactividad antes de que expire la sesión |
 | `STAYSYNC_SESSION_MAX_LIFETIME_HOURS` | `12` | Duración máxima de una sesión |
+| `STAYSYNC_HOTEL_TOKEN_SECRET` | — | (opcional, historias futuras) Secreto que firma los tokens del panel de los hoteles |
+| `STAYSYNC_PLATFORM_TOKEN_SECRET` | — | (opcional) Secreto de los tokens del panel de StaySync |
+| `STAYSYNC_SUPPORT_TOKEN_SECRET` | — | (opcional) Secreto de los tokens de acceso de soporte |
+| `STAYSYNC_RESEND_API_KEY` / `STAYSYNC_EMAIL_FROM` | — | (opcional) Clave de Resend y remitente de los correos |
+| `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
+| `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
+| `STAYSYNC_STORAGE_LOCAL_PATH` | — | (opcional) Carpeta del almacenamiento local |
+| `STAYSYNC_S3_BUCKET` / `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Bucket y endpoint del almacenamiento S3 |
+| `STAYSYNC_PUBLIC_APP_URL` | — | (opcional) URL pública de la aplicación web (enlaces en correos) |
+
+## API
+
+La API de los hoteles vive bajo `/api/...` y la del panel de StaySync vivirá bajo `/api/plataforma/...`.
+`GET /api/health` responde `{"status": "ok", "version": "...", "database": "ok"}`; si la base de datos no
+contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error", ...}`.
+
+## Calidad de código
+
+```bash
+cd backend
+uv run ruff check && uv run ruff format --check   # lint y formato
+uv run mypy src                                   # tipos (estricto)
+```
 
 ## Base de datos multi-tenant
 
@@ -74,10 +97,10 @@ Imprime las cuentas y la contraseña de desarrollo. Nunca lo ejecutes en producc
 Luego se puede iniciar sesión:
 
 ```bash
-curl -X POST http://localhost:8000/auth/login -H 'Content-Type: application/json' \
+curl -X POST http://localhost:8000/api/auth/login -H 'Content-Type: application/json' \
   -d '{"email": "recepcion@gorrion.staysync.dev", "password": "StaySync-Dev-2026"}'
-curl http://localhost:8000/auth/me -H "Authorization: Bearer <access_token>"
-curl -X POST http://localhost:8000/auth/logout -H "Authorization: Bearer <access_token>"
+curl http://localhost:8000/api/auth/me -H "Authorization: Bearer <access_token>"
+curl -X POST http://localhost:8000/api/auth/logout -H "Authorization: Bearer <access_token>"
 ```
 
 ## Ejecutar los tests

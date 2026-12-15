@@ -56,7 +56,11 @@ async def test_housekeeping_is_forbidden_from_reports(
 @pytest.mark.parametrize(
     ("role", "home_module", "modules"),
     [
-        (UserRole.RECEPTIONIST, "reservations", ["reservations", "front_desk", "cash_register", "housekeeping"]),
+        (
+            UserRole.RECEPTIONIST,
+            "reservations",
+            ["reservations", "front_desk", "cash_register", "housekeeping"],
+        ),
         (UserRole.MANAGER, "dashboard", None),
     ],
 )
@@ -66,7 +70,7 @@ async def test_me_returns_home_module_and_modules_by_role(
     await create_user(email="usuario@hotel.mx", role=role)
     token = await login(client, "usuario@hotel.mx")
 
-    response = await client.get("/auth/me", headers=bearer(token))
+    response = await client.get("/api/auth/me", headers=bearer(token))
 
     body = response.json()
     assert response.status_code == 200
@@ -84,7 +88,7 @@ async def test_me_for_receptionist_has_no_reports_or_configuration(
     await create_user(email="rosa@hotel.mx", role=UserRole.RECEPTIONIST)
     token = await login(client, "rosa@hotel.mx")
 
-    modules = (await client.get("/auth/me", headers=bearer(token))).json()["modules"]
+    modules = (await client.get("/api/auth/me", headers=bearer(token))).json()["modules"]
 
     assert "reports" not in modules
     assert "configuration" not in modules

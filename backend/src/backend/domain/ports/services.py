@@ -24,3 +24,9 @@ class Clock(ABC):
     @abstractmethod
     def now(self) -> datetime:
         """Current timezone-aware UTC time."""
+
+
+class DatabaseHealthCheck(ABC):
+    @abstractmethod
+    async def is_available(self) -> bool:
+        """True when the database answers a trivial query; never raises."""

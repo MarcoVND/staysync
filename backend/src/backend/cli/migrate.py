@@ -21,9 +21,13 @@ def migrate() -> None:
 
     updated_roles = set_role_passwords(
         owner_url,
-        app_password=settings.app_db_password.get_secret_value() if settings.app_db_password else None,
+        app_password=settings.app_db_password.get_secret_value()
+        if settings.app_db_password
+        else None,
         platform_password=(
-            settings.platform_db_password.get_secret_value() if settings.platform_db_password else None
+            settings.platform_db_password.get_secret_value()
+            if settings.platform_db_password
+            else None
         ),
     )
     if updated_roles:

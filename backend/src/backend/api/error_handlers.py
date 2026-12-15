@@ -2,7 +2,6 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from backend.domain.errors import (
-    DomainError,
     InvalidCredentialsError,
     InvalidSessionError,
     ModuleAccessDeniedError,
@@ -19,17 +18,17 @@ def _error_response(
     return JSONResponse(status_code=status_code, content={"detail": message}, headers=headers)
 
 
-async def _handle_invalid_credentials(_request: Request, _error: DomainError) -> JSONResponse:
+async def _handle_invalid_credentials(_request: Request, _error: Exception) -> JSONResponse:
     return _error_response(status.HTTP_401_UNAUTHORIZED, INVALID_CREDENTIALS_MESSAGE)
 
 
-async def _handle_invalid_session(_request: Request, _error: DomainError) -> JSONResponse:
+async def _handle_invalid_session(_request: Request, _error: Exception) -> JSONResponse:
     return _error_response(
         status.HTTP_401_UNAUTHORIZED, INVALID_SESSION_MESSAGE, {"WWW-Authenticate": "Bearer"}
     )
 
 
-async def _handle_access_denied(_request: Request, _error: DomainError) -> JSONResponse:
+async def _handle_access_denied(_request: Request, _error: Exception) -> JSONResponse:
     return _error_response(status.HTTP_403_FORBIDDEN, ACCESS_DENIED_MESSAGE)
 
 

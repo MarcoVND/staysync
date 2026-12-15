@@ -2,7 +2,12 @@ from datetime import timedelta
 
 import pytest
 
-from backend.application.auth import AuthenticateSession, CreateInitialManager, LoginUser, LogoutUser
+from backend.application.auth import (
+    AuthenticateSession,
+    CreateInitialManager,
+    LoginUser,
+    LogoutUser,
+)
 from backend.domain.users import NewUser, User, UserRole
 from tests.unit.fakes import (
     FakeClock,

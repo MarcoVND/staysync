@@ -22,7 +22,7 @@ class CurrentUserResponse(BaseModel):
     modules: list[Module]
 
     @classmethod
-    def from_current_user(cls, data: CurrentUserData) -> "CurrentUserResponse":
+    def from_current_user(cls, data: CurrentUserData) -> CurrentUserResponse:
         return cls(
             id=data.user.id,
             full_name=data.user.full_name,
