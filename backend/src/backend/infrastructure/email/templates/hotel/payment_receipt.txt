@@ -1,0 +1,12 @@
+{% extends "base.txt" %}
+{% block content %}
+Hola {{ guest_name }}, recibimos tu pago. Este es tu comprobante.
+
+Folio: {{ folio }}
+Concepto: {{ payment_concept }}
+Monto: {{ amount }}
+Forma de pago: {{ payment_method }}
+Fecha: {{ paid_at }}
+
+Gracias por tu pago.
+{% endblock %}

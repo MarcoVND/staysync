@@ -1,0 +1,10 @@
+{% extends "base.txt" %}
+{% block content %}
+Hola {{ guest_name }}, te recordamos que mañana llegas a {{ location_name }}.
+
+Folio: {{ folio }}
+Llegada: {{ check_in_date }}
+Sucursal: {{ location_name }}
+
+Si necesitas cambiar tu llegada, avísanos con tiempo. Te esperamos.
+{% endblock %}

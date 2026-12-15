@@ -34,7 +34,12 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_HOTEL_SESSION_MAX_LIFETIME_HOURS` / `STAYSYNC_PLATFORM_SESSION_MAX_LIFETIME_HOURS` | `12` / `12` | Duración absoluta máxima de una sesión, aunque haya actividad |
 | `STAYSYNC_ACCESS_TOKEN_LIFETIME_MINUTES` | `15` | Vigencia del access token |
 | `STAYSYNC_LOGIN_MAX_ATTEMPTS` / `STAYSYNC_LOGIN_ATTEMPT_WINDOW_MINUTES` | `5` / `15` | Intentos fallidos permitidos por correo e IP dentro de la ventana |
-| `STAYSYNC_RESEND_API_KEY` / `STAYSYNC_EMAIL_FROM` | — | (opcional) Clave de Resend y remitente de los correos |
+| `STAYSYNC_RESEND_API_KEY` | — | (opcional) Clave de Resend. Vacía: el worker usa el envío por consola (solo escribe el correo en su log) |
+| `STAYSYNC_EMAIL_FROM` | — | Dirección remitente (dominio verificado en Resend); obligatoria si hay clave. El nombre que se ve es el del hotel |
+| `STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS` | `15` | Segundos entre pasadas del worker de correos |
+| `STAYSYNC_EMAIL_WORKER_BATCH_SIZE` | `20` | Correos que toma el worker por hotel y pasada |
+| `STAYSYNC_EMAIL_REQUEST_TIMEOUT_SECONDS` | `10` | Tiempo máximo de cada petición a Resend |
+| `STAYSYNC_EMAIL_RETRY_BASE_DELAY_SECONDS` | `60` | Espera antes del primer reintento; los siguientes esperan 5 y 25 veces más |
 | `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
 | `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
 | `STAYSYNC_STORAGE_LOCAL_PATH` | — | (opcional) Carpeta del almacenamiento local |
@@ -218,6 +223,67 @@ curl http://localhost:8000/api/auth/me -H "Authorization: Bearer <access_token>"
 curl -b cookies.txt -c cookies.txt -X POST http://localhost:8000/api/auth/refresh   # rota el refresh token
 curl -b cookies.txt -X POST http://localhost:8000/api/auth/logout -H "Authorization: Bearer <access_token>"
 ```
+
+## Correos (TEC-08)
+
+Los procesos **solo encolan**; un worker aparte los envía. Así un fallo de Resend nunca revierte una reservación
+y un correo no sale si la transacción de negocio se revierte.
+
+**Encolar.** `SqlAlchemyEmailQueue(session).enqueue(NewEmail(...))` inserta en `email_notifications` con estado
+`queued` en la sesión (transacción) del caso de uso, con el contexto del hotel activo (el `hotel_id` sale del valor por
+defecto de la columna). `NewEmail` valida el destinatario (una sola dirección) y las variables que exige la plantilla
+(`MissingTemplateVariablesError`). `template_data` es un objeto JSON plano con valores ya listos para mostrar
+(fechas y montos formateados como texto). `scheduled_for` programa el envío (el recordatorio de llegada).
+
+**Plantillas.** El registro `domain/emails/templates.py` indica, por cada `email_type` (y por cada correo de
+plataforma), el asunto, la plantilla, las variables obligatorias y las **secretas** (`reset_link`, `setup_link`).
+Las plantillas Jinja2 (HTML con autoescape + texto plano) están en `infrastructure/email/templates/`: un
+`base.html` con tablas y estilos en línea (encabezado con el nombre del hotel, pie) y un archivo por tipo. El
+remitente es `Nombre del hotel <STAYSYNC_EMAIL_FROM>`, con el nombre sin comillas, saltos de línea ni `<>`.
+
+| Tipo | Variables |
+| --- | --- |
+| `reservation_confirmed` / `reservation_cancelled` | `guest_name`, `folio`, `check_in_date`, `check_out_date` |
+| `arrival_reminder` | `guest_name`, `folio`, `check_in_date`, `location_name` |
+| `reservation_changed` | `guest_name`, `folio`, `check_in_date`, `check_out_date`, `change_summary` |
+| `reservation_rescheduled` | `guest_name`, `folio`, `previous_check_in_date`, `previous_check_out_date`, `check_in_date`, `check_out_date` |
+| `payment_receipt` | `guest_name`, `folio`, `amount`, `payment_concept`, `payment_method`, `paid_at` |
+| `password_reset` | `full_name`, `reset_link` (secreta), `expires_in_minutes` |
+| `account_setup` | `full_name`, `role_name`, `setup_link` (secreta), `expires_in_hours` |
+| `password_changed` | `full_name`, `changed_at` |
+| `platform_account_setup` (plataforma) | `full_name`, `role_name`, `setup_link` (secreta), `expires_in_hours` |
+| `platform_password_reset` (plataforma) | `full_name`, `reset_link` (secreta), `expires_in_minutes` |
+
+**Worker.** `staysync-email-worker` (servicio `email-worker` de `compose.yml`, rol `staysync_app`) repite cada
+`STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS`: obtiene los hoteles activos con `jobs_active_hotels()` y, para cada uno,
+en su propia transacción y con el contexto del hotel fijado (nunca se filtra por `hotel_id` a mano), toma un lote de
+correos vencidos con `FOR UPDATE SKIP LOCKED` (dos workers jamás envían el mismo), los genera, los envía y los
+registra. Si falla un hotel, lo registra en el log y sigue con los demás. Termina con gracia con SIGTERM. Con
+`--once` hace una sola pasada (pruebas o cron).
+
+- **Éxito:** `sent`, `provider_message_id` y `sent_at`.
+- **Fallo transitorio** (red, tiempo agotado, 429, 5xx): `attempt_count` +1 y `next_attempt_at` a 1, 5 y 25 minutos
+  (base configurable); si falla otra vez después del tercer reintento, `failed` con `error_message` (máx. 500
+  caracteres). Son 4 intentos como máximo.
+- **Fallo permanente** (cualquier 4xx de Resend salvo 408, 429 y 409 `concurrent_idempotent_requests`; o una
+  plantilla que no se puede generar): `failed` de inmediato.
+- Cada petición a Resend lleva `Idempotency-Key: email-<hotel_id>-<id>-<intento>`: si el proceso muere después de que
+  Resend aceptó el correo pero antes del commit, el reenvío no duplica el mensaje.
+- Al quedar `sent` o `failed` se borran de `template_data` las variables secretas.
+
+**Envío.** `STAYSYNC_RESEND_API_KEY` vacía: `ConsoleEmailSender` escribe el correo completo (incluidos enlaces) en el log
+del worker y devuelve un id falso; es solo para desarrollo. Con clave: `ResendEmailSender` (`POST
+https://api.resend.com/emails`). Probar en desarrollo (necesita el rol dueño, igual que `staysync-seed-dev`):
+
+```bash
+docker compose exec backend staysync-seed-dev --yes
+docker compose exec backend staysync-send-test-email --hotel real-del-gorrion --to ana@example.com --yes
+docker compose logs -f email-worker
+```
+
+**Correos del equipo de StaySync.** `PlatformEmailService.send(PlatformEmailType, destinatario, datos, actor)` envía
+directo (sin cola) con "StaySync" como remitente y registra `email_sent` en `platform_audit_logs` (destinatario, tipo
+y id del proveedor; nunca el enlace). Sin endpoints todavía: lo usarán las historias del panel (HU-34 en adelante).
 
 ## Ejecutar los tests
 
