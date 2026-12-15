@@ -1,9 +1,10 @@
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domain.audit import AuditEntry
-from backend.domain.ports import AuditLog, PlatformAuditLog
-from backend.infrastructure.database.models import AuditLogModel, PlatformAuditLogModel
+from backend.domain.ports import AuditLog, PlatformAuditLog, UserAuditTrail
+from backend.domain.users import USER_MODIFICATION_ACTIONS, UserModification
+from backend.infrastructure.database.models import AuditLogModel, PlatformAuditLogModel, UserModel
 
 
 class SqlAlchemyAuditLog(AuditLog):
@@ -26,6 +27,33 @@ class SqlAlchemyAuditLog(AuditLog):
                 new_values=entry.new_values,
                 ip_address=entry.ip_address,
             )
+        )
+
+
+class SqlAlchemyUserAuditTrail(UserAuditTrail):
+    """Reads `audit_logs` of the hotel in the tenant context (row-level security does the filtering)."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def last_modification(self, user_id: int) -> UserModification | None:
+        row = (
+            await self._session.execute(
+                select(AuditLogModel.user_id, UserModel.full_name, AuditLogModel.created_at)
+                .outerjoin(UserModel, UserModel.id == AuditLogModel.user_id)
+                .where(
+                    AuditLogModel.entity_type == "user",
+                    AuditLogModel.entity_id == user_id,
+                    AuditLogModel.action.in_(USER_MODIFICATION_ACTIONS),
+                )
+                .order_by(AuditLogModel.id.desc())
+                .limit(1)
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return UserModification(
+            modified_by_id=row.user_id, modified_by_name=row.full_name, modified_at=row.created_at
         )
 
 

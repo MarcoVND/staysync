@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.api.schemas.errors import ErrorResponse
 from backend.domain.errors import (
+    CannotChangeOwnRoleError,
     EmailAlreadyRegisteredError,
     EmailUnavailableError,
     ExpiredAuthTokenError,
@@ -40,6 +41,7 @@ METHOD_NOT_ALLOWED = "method_not_allowed"
 CONFLICT = "conflict"
 EMAIL_UNAVAILABLE = "email_unavailable"
 USER_ALREADY_ACTIVE = "user_already_active"
+CANNOT_CHANGE_OWN_ROLE = "cannot_change_own_role"
 TOKEN_INVALID = "token_invalid"
 TOKEN_EXPIRED = "token_expired"
 VALIDATION_ERROR = "validation_error"
@@ -56,6 +58,7 @@ EMAIL_TAKEN_MESSAGE = "Ya existe un usuario con ese correo"
 # Same text for any hotel: it must not reveal that the account belongs to another one.
 EMAIL_UNAVAILABLE_MESSAGE = "Este correo ya está en uso. Usa otro correo."
 USER_ALREADY_ACTIVE_MESSAGE = "Este usuario ya definió su contraseña"
+CANNOT_CHANGE_OWN_ROLE_MESSAGE = "No puedes cambiar tu propio rol"
 TOKEN_INVALID_MESSAGE = "El enlace no es válido"
 TOKEN_EXPIRED_MESSAGE = "El enlace venció o ya se usó"
 SLUG_TAKEN_MESSAGE = "Ya existe un hotel con ese identificador"
@@ -191,6 +194,15 @@ async def _handle_user_already_active(_request: Request, _error: Exception) -> J
     )
 
 
+async def _handle_cannot_change_own_role(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        CANNOT_CHANGE_OWN_ROLE,
+        CANNOT_CHANGE_OWN_ROLE_MESSAGE,
+        {"role": [CANNOT_CHANGE_OWN_ROLE_MESSAGE]},
+    )
+
+
 async def _handle_field_validation(_request: Request, error: FieldValidationError) -> JSONResponse:
     return error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -265,6 +277,7 @@ def register_error_handlers(app: FastAPI) -> None:
         UserAlreadyActiveError: _handle_user_already_active,
         InvalidAuthTokenError: _handle_invalid_auth_token,
         ExpiredAuthTokenError: _handle_expired_auth_token,
+        CannotChangeOwnRoleError: _handle_cannot_change_own_role,
         FieldValidationError: _handle_field_validation,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,

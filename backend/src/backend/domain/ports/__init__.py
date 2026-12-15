@@ -1,4 +1,4 @@
-from backend.domain.ports.audit import AuditLog, PlatformAuditLog
+from backend.domain.ports.audit import AuditLog, PlatformAuditLog, UserAuditTrail
 from backend.domain.ports.emails import (
     ActiveHotelDirectory,
     EmailOutbox,
@@ -53,6 +53,7 @@ __all__ = [
     "TokenGenerator",
     "TokenHasher",
     "TokenService",
+    "UserAuditTrail",
     "UserRepository",
     "UserSessionRepository",
 ]

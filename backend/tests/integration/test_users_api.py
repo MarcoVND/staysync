@@ -1,13 +1,11 @@
 """HU-03: the manager creates hotel users, who receive a link by email to define their password."""
 
 from datetime import timedelta
-from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.api import dependencies
 from backend.domain.emails import NewEmail
@@ -22,45 +20,16 @@ from tests.integration.conftest import (
     bearer,
     login,
 )
+from tests.integration.users_helpers import (
+    PUBLIC_APP_URL,
+    USERS_URL,
+    SessionFactory,
+    create_pending_user,
+    new_user_body,
+    raw_token_of,
+    rows,
+)
 from tests.unit.fakes import FakeClock
-
-SessionFactory = async_sessionmaker[AsyncSession]
-USERS_URL = "/api/usuarios"
-PUBLIC_APP_URL = "https://app.staysync.test"
-
-
-@pytest.fixture
-async def manager_headers(create_user: CreateUser, client: httpx.AsyncClient) -> dict[str, str]:
-    await create_user(email="gerente@hotel.mx", role=UserRole.MANAGER, full_name="Gerente Uno")
-    return bearer(await login(client, "gerente@hotel.mx"))
-
-
-def new_user_body(**overrides: object) -> dict[str, object]:
-    body: dict[str, object] = {
-        "full_name": "  Luis Pérez ",
-        "email": " Luis.Perez@Hotel.MX ",
-        "role": "receptionist",
-    }
-    return body | overrides
-
-
-async def rows(session_factory: SessionFactory, query: str) -> list:
-    async with session_factory() as session:
-        return list((await session.execute(text(query))).mappings())
-
-
-async def create_pending_user(
-    client: httpx.AsyncClient, headers: dict[str, str], **overrides: object
-) -> dict:
-    response = await client.post(USERS_URL, json=new_user_body(**overrides), headers=headers)
-    assert response.status_code == 201, response.text
-    return response.json()
-
-
-def raw_token_of(email_row: dict) -> str:
-    link = email_row["template_data"]["setup_link"]
-    return parse_qs(urlparse(link).query)["token"][0]
-
 
 # --- Creation ---
 

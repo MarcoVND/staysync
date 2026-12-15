@@ -18,7 +18,7 @@ from backend.domain.ports import (
     UserSessionRepository,
 )
 from backend.domain.sessions import NewSession, Session
-from backend.domain.users import NewUser, User, UserFilters
+from backend.domain.users import NewUser, User, UserFilters, UserUpdate
 
 DEFAULT_HOTEL_ID = 1
 
@@ -104,6 +104,19 @@ class InMemoryUserRepository(UserRepository):
             page=page_request.page,
             page_size=page_request.page_size,
         )
+
+    async def update(self, user_id: int, new_values: UserUpdate) -> User:
+        taken = await self.get_by_email(new_values.email)
+        if taken is not None and taken.id != user_id:
+            raise EmailAlreadyRegisteredError
+        self.users[user_id] = replace(
+            self.users[user_id],
+            full_name=new_values.full_name,
+            email=new_values.email,
+            role=new_values.role,
+            location_id=new_values.location_id,
+        )
+        return self.users[user_id]
 
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None:
         self.users[user_id] = replace(self.users[user_id], last_login_at=logged_in_at)
