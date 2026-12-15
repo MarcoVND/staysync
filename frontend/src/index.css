@@ -7,8 +7,9 @@
   min-height: 100dvh;
 }
 
-/* Standalone pages (login, not found) are the only <main> directly under #root. */
-#root > main {
+/* Unstyled standalone pages (not found, loading, error) get a centered column.
+   Pages with their own layout class (login, component gallery) are left alone. */
+#root > main:not([class]) {
   max-width: 40rem;
   margin: var(--space-16) auto;
   padding: 0 var(--space-4);

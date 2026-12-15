@@ -7,23 +7,31 @@ export const LOGIN_PATH = '/login'
 /** Query parameter of `/login` with the private path the user was trying to open. */
 export const RETURN_TO_PARAM = 'volver'
 
-export function loginPathFor(reason: string, returnTo?: string): string {
-  const query = new URLSearchParams({ motivo: reason })
+export function loginPathFor(reason: string | undefined, returnTo?: string): string {
+  const query = new URLSearchParams()
+  if (reason !== undefined) query.set('motivo', reason)
   if (returnTo !== undefined && returnTo !== '/') query.set(RETURN_TO_PARAM, returnTo)
-  return `${LOGIN_PATH}?${query.toString()}`
+  const search = query.toString()
+  return search === '' ? LOGIN_PATH : `${LOGIN_PATH}?${search}`
 }
 
 /**
  * Route loader for private routes: restores the session from the refresh cookie BEFORE any private
  * page renders (the router shows the route's loading state meanwhile) or goes to the login, which
  * remembers the requested path so it can return there after signing in.
+ *
+ * On opening the app a missing or expired refresh cookie look the same, and most of the time the
+ * person simply has not signed in, so the login shows no «Tu sesión expiró» notice. That notice is
+ * for a session lost while in use (the authenticated client sends it). A suspended hotel is always
+ * reported.
  */
 export function createSessionGuard(client: Pick<AuthenticatedClient, 'restoreSession'>) {
   return async function requireSession({ request }: { request?: Request } = {}): Promise<null> {
     const result = await client.restoreSession()
     if (!result.restored) {
       const requestedPath = request === undefined ? undefined : new URL(request.url).pathname
-      throw redirect(loginPathFor(result.reason, requestedPath))
+      const reason = result.reason === 'hotel-suspendido' ? result.reason : undefined
+      throw redirect(loginPathFor(reason, requestedPath))
     }
     return null
   }

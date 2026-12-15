@@ -42,3 +42,6 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Capturas y registros del navegador de pruebas
+.playwright-mcp/

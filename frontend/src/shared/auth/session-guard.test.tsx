@@ -48,16 +48,17 @@ describe('private route guard', () => {
     expect(restoreSession).toHaveBeenCalledTimes(1)
   })
 
-  it('sends the user to the login with the expired-session reason when it cannot restore', async () => {
+  it('sends a visitor without a session to the login with no expired-session notice', async () => {
     const router = renderApp(
       () => Promise.resolve({ restored: false, reason: 'sesion-expirada' }),
       <h1>Inicio privado</h1>,
     )
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tu sesión expiró')
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(screen.queryByText('Tu sesión expiró')).not.toBeInTheDocument()
     expect(screen.queryByText('Inicio privado')).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
-    expect(router.state.location.search).toBe('?motivo=sesion-expirada')
+    expect(router.state.location.search).toBe('')
   })
 
   it('sends the user to the login with the suspended-hotel reason', async () => {
@@ -78,6 +79,8 @@ describe('login path', () => {
       '/login?motivo=sesion-expirada&volver=%2Freservaciones',
     )
     expect(loginPathFor('sesion-expirada', '/')).toBe('/login?motivo=sesion-expirada')
+    expect(loginPathFor(undefined, '/reservaciones')).toBe('/login?volver=%2Freservaciones')
+    expect(loginPathFor(undefined)).toBe('/login')
   })
 
   it('sends the user to the login remembering the page it asked for', async () => {
@@ -95,8 +98,8 @@ describe('login path', () => {
     )
     render(<RouterProvider router={router} />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tu sesión expiró')
-    expect(router.state.location.search).toBe('?motivo=sesion-expirada&volver=%2Freservaciones')
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?volver=%2Freservaciones')
   })
 })
 
