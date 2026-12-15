@@ -1,12 +1,12 @@
 """The schema, as seen by the real database roles: tenant isolation, privileges and constraints."""
 
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from tests.integration.conftest import APP_DATABASE_URL, CreateHotel
@@ -42,7 +42,15 @@ async def test_without_hotel_context_hotel_tables_look_empty(
     app_engine: AsyncEngine, hotel_a: HotelData
 ):
     async with transaction(app_engine) as connection:
-        for table in ("users", "rooms", "guests", "reservations", "locations", "hotel_settings", "hotels"):
+        for table in (
+            "users",
+            "rooms",
+            "guests",
+            "reservations",
+            "locations",
+            "hotel_settings",
+            "hotels",
+        ):
             assert await scalar(connection, f"SELECT count(*) FROM {table}") == 0, table
 
 
@@ -54,7 +62,10 @@ async def test_hotel_context_only_shows_its_own_rows(
         assert await scalars(connection, "SELECT id FROM rooms") == [hotel_a.room_id]
         assert await scalars(connection, "SELECT id FROM hotels") == [hotel_a.hotel_id]
         # Nothing filters by hotel_id by hand: asking for the other hotel's row finds nothing.
-        assert await scalars(connection, "SELECT id FROM users WHERE id = :id", id=hotel_b.user_id) == []
+        assert (
+            await scalars(connection, "SELECT id FROM users WHERE id = :id", id=hotel_b.user_id)
+            == []
+        )
 
 
 async def test_hotel_context_cannot_update_rows_of_another_hotel(
@@ -87,7 +98,8 @@ async def test_hotel_context_cannot_insert_rows_for_another_hotel(
 async def test_inserts_take_the_hotel_from_the_context(app_engine: AsyncEngine, hotel_a: HotelData):
     async with transaction(app_engine, hotel_a.hotel_id) as connection:
         hotel_id = await scalar(
-            connection, "INSERT INTO guests (full_name, phone) VALUES ('Sin hotel', '1') RETURNING hotel_id"
+            connection,
+            "INSERT INTO guests (full_name, phone) VALUES ('Sin hotel', '1') RETURNING hotel_id",
         )
     assert hotel_id == hotel_a.hotel_id
 
@@ -95,7 +107,9 @@ async def test_inserts_take_the_hotel_from_the_context(app_engine: AsyncEngine, 
 async def test_insert_without_context_fails(app_engine: AsyncEngine, hotel_a: HotelData):
     with pytest.raises(DBAPIError, match="row-level security"):
         async with transaction(app_engine) as connection:
-            await connection.execute(text("INSERT INTO guests (full_name, phone) VALUES ('x', '1')"))
+            await connection.execute(
+                text("INSERT INTO guests (full_name, phone) VALUES ('x', '1')")
+            )
 
 
 async def test_pooled_connection_does_not_keep_the_previous_hotel(hotel_a: HotelData):
@@ -105,7 +119,9 @@ async def test_pooled_connection_does_not_keep_the_previous_hotel(hotel_a: Hotel
             first_pid = await scalar(connection, "SELECT pg_backend_pid()")
             assert await scalar(connection, "SELECT app_current_hotel_id()") == hotel_a.hotel_id
         async with transaction(pooled_engine) as connection:
-            assert await scalar(connection, "SELECT pg_backend_pid()") == first_pid  # same connection
+            assert (
+                await scalar(connection, "SELECT pg_backend_pid()") == first_pid
+            )  # same connection
             assert await scalar(connection, "SELECT app_current_hotel_id()") is None
             assert await scalar(connection, "SELECT count(*) FROM users") == 0
     finally:
@@ -157,9 +173,14 @@ async def test_app_cannot_point_a_reservation_to_a_guest_of_another_hotel(
             )
 
 
-async def test_unique_names_are_per_hotel(engine: AsyncEngine, hotel_a: HotelData, hotel_b: HotelData):
+async def test_unique_names_are_per_hotel(
+    engine: AsyncEngine, hotel_a: HotelData, hotel_b: HotelData
+):
     async with transaction(engine) as connection:  # both hotels already have the folio R-0001
-        assert await scalar(connection, "SELECT count(*) FROM reservations WHERE folio = 'R-0001'") == 2
+        assert (
+            await scalar(connection, "SELECT count(*) FROM reservations WHERE folio = 'R-0001'")
+            == 2
+        )
     with pytest.raises(IntegrityError, match="reservations_hotel_id_folio_key"):
         async with transaction(engine) as connection:
             await connection.execute(
@@ -167,7 +188,11 @@ async def test_unique_names_are_per_hotel(engine: AsyncEngine, hotel_a: HotelDat
                     "INSERT INTO reservations (hotel_id, folio, guest_id, deposit_percentage, created_by) "
                     "VALUES (:hotel_id, 'R-0001', :guest_id, 50, :user_id)"
                 ),
-                {"hotel_id": hotel_a.hotel_id, "guest_id": hotel_a.guest_id, "user_id": hotel_a.user_id},
+                {
+                    "hotel_id": hotel_a.hotel_id,
+                    "guest_id": hotel_a.guest_id,
+                    "user_id": hotel_a.user_id,
+                },
             )
 
 
@@ -260,7 +285,9 @@ async def test_platform_role_provisions_a_hotel_and_reads_it_only_with_context(
     async with transaction(platform_engine, new_hotel_id) as connection:
         assert await scalar(connection, "SELECT timezone FROM hotel_settings") == "America/Cancun"
         assert await scalar(connection, "SELECT count(*) FROM extra_charge_types") == 4
-        assert await scalar(connection, "SELECT count(*) FROM users") == 0  # hotel A's users stay hidden
+        assert (
+            await scalar(connection, "SELECT count(*) FROM users") == 0
+        )  # hotel A's users stay hidden
 
 
 async def test_platform_role_manages_hotel_status_and_its_own_team(
@@ -277,7 +304,9 @@ async def test_platform_role_manages_hotel_status_and_its_own_team(
             )
         )
         await connection.execute(
-            text("INSERT INTO platform_audit_logs (hotel_id, action, entity_type) VALUES (:id, 'hotel_suspended', 'hotel')"),
+            text(
+                "INSERT INTO platform_audit_logs (hotel_id, action, entity_type) VALUES (:id, 'hotel_suspended', 'hotel')"
+            ),
             {"id": hotel_a.hotel_id},
         )
         assert await scalar(connection, "SELECT status FROM hotels") == "suspended"
@@ -331,11 +360,15 @@ async def test_platform_role_can_invite_a_manager_in_a_hotel(
             {"user_id": user_id},
         )
         await connection.execute(
-            text("INSERT INTO audit_logs (action, entity_type, entity_id) VALUES ('support_access', 'hotel', 1)")
+            text(
+                "INSERT INTO audit_logs (action, entity_type, entity_id) VALUES ('support_access', 'hotel', 1)"
+            )
         )
 
 
-async def test_app_roles_are_not_privileged_and_own_nothing(engine: AsyncEngine, hotel_a: HotelData):
+async def test_app_roles_are_not_privileged_and_own_nothing(
+    engine: AsyncEngine, hotel_a: HotelData
+):
     async with transaction(engine) as connection:
         flags = (
             await connection.execute(
@@ -389,21 +422,39 @@ async def test_auth_functions_find_the_hotel_without_context(
             await connection.execute(text("SELECT * FROM auth_find_user_by_email('B@Hotel.MX')"))
         ).one()
         assert tuple(user) == (hotel_b.user_id, hotel_b.hotel_id, "active")
-        assert (await connection.execute(text("SELECT * FROM auth_find_user_by_email('nadie@hotel.mx')"))).first() is None
-        found_session = (await connection.execute(text("SELECT * FROM auth_find_session('session-hash')"))).one()
+        assert (
+            await connection.execute(
+                text("SELECT * FROM auth_find_user_by_email('nadie@hotel.mx')")
+            )
+        ).first() is None
+        found_session = (
+            await connection.execute(text("SELECT * FROM auth_find_session('session-hash')"))
+        ).one()
         assert tuple(found_session) == (session_id, hotel_b.user_id, hotel_b.hotel_id)
-        token = (await connection.execute(text("SELECT * FROM auth_find_token('token-hash')"))).one()
-        assert (token.user_id, token.hotel_id, token.purpose) == (hotel_b.user_id, hotel_b.hotel_id, "password_reset")
-        assert (await connection.execute(text("SELECT * FROM auth_find_session('otro')"))).first() is None
+        token = (
+            await connection.execute(text("SELECT * FROM auth_find_token('token-hash')"))
+        ).one()
+        assert (token.user_id, token.hotel_id, token.purpose) == (
+            hotel_b.user_id,
+            hotel_b.hotel_id,
+            "password_reset",
+        )
+        assert (
+            await connection.execute(text("SELECT * FROM auth_find_session('otro')"))
+        ).first() is None
 
 
 async def test_jobs_active_hotels_lists_only_trial_and_active_hotels(
     app_engine: AsyncEngine, session_factory, hotel_a: HotelData, hotel_b: HotelData
 ):
     async with session_factory() as session, session.begin():
-        await session.execute(text("UPDATE hotels SET status = 'suspended' WHERE id = :id"), {"id": hotel_b.hotel_id})
+        await session.execute(
+            text("UPDATE hotels SET status = 'suspended' WHERE id = :id"), {"id": hotel_b.hotel_id}
+        )
     async with transaction(app_engine) as connection:
-        rows = (await connection.execute(text("SELECT hotel_id, timezone FROM jobs_active_hotels()"))).all()
+        rows = (
+            await connection.execute(text("SELECT hotel_id, timezone FROM jobs_active_hotels()"))
+        ).all()
     assert [tuple(row) for row in rows] == [(hotel_a.hotel_id, "America/Mexico_City")]
 
 
@@ -423,10 +474,14 @@ async def test_provision_hotel_creates_settings_and_the_four_extra_charges(
         ).one()
         charges = (
             await connection.execute(
-                text("SELECT name, system_code, suggested_amount FROM extra_charge_types ORDER BY id")
+                text(
+                    "SELECT name, system_code, suggested_amount FROM extra_charge_types ORDER BY id"
+                )
             )
         ).all()
-        status = await scalar(connection, "SELECT status FROM hotels WHERE id = :id", id=hotel_a.hotel_id)
+        status = await scalar(
+            connection, "SELECT status FROM hotels WHERE id = :id", id=hotel_a.hotel_id
+        )
     assert tuple(settings)[:4] == (Decimal("50"), 24, 3, "month")
     assert (str(settings.check_in_time), str(settings.check_out_time)) == ("15:00:00", "12:00:00")
     assert [tuple(charge) for charge in charges] == [
@@ -443,7 +498,10 @@ async def test_security_definer_functions_are_only_executable_by_their_roles(
 ):
     app, platform = "staysync_app", "staysync_platform"
     allowed_roles = {
-        "auth_find_user_by_email(text)": {app, platform},  # the panel checks duplicates when inviting a manager
+        "auth_find_user_by_email(text)": {
+            app,
+            platform,
+        },  # the panel checks duplicates when inviting a manager
         "auth_find_session(text)": {app},
         "auth_find_token(text)": {app},
         "jobs_active_hotels()": {app},
@@ -489,7 +547,9 @@ async def test_reservation_rooms_no_overlap(engine: AsyncEngine, hotel_a: HotelD
     # A released booking stops blocking the room, and a released range never blocks.
     async with transaction(engine) as connection:
         await connection.execute(
-            text("UPDATE reservation_rooms SET released_at = now() WHERE check_in_date = '2026-07-01'")
+            text(
+                "UPDATE reservation_rooms SET released_at = now() WHERE check_in_date = '2026-07-01'"
+            )
         )
         await connection.execute(insert, booking(date(2026, 7, 1), date(2026, 7, 5)))
         await connection.execute(
@@ -502,7 +562,11 @@ async def test_cash_shifts_one_open_per_user(engine: AsyncEngine, hotel_a: Hotel
         "INSERT INTO cash_shifts (hotel_id, user_id, location_id, opening_float, counted_cash, closed_at) "
         "VALUES (:hotel_id, :user_id, :location_id, 500, :counted_cash, :closed_at)"
     )
-    base = {"hotel_id": hotel_a.hotel_id, "user_id": hotel_a.user_id, "location_id": hotel_a.location_id}
+    base = {
+        "hotel_id": hotel_a.hotel_id,
+        "user_id": hotel_a.user_id,
+        "location_id": hotel_a.location_id,
+    }
     closed = {"counted_cash": 500, "closed_at": datetime.now(UTC)}
     open_shift = {"counted_cash": None, "closed_at": None}
 
@@ -528,7 +592,9 @@ async def test_cleaning_tasks_one_open_per_room(engine: AsyncEngine, hotel_a: Ho
     async with transaction(engine) as connection:
         await connection.execute(insert, base | {"status": "done", "assigned_to": hotel_a.user_id})
         await connection.execute(insert, base | {"status": "cancelled", "assigned_to": None})
-        await connection.execute(insert, base | {"status": "assigned", "assigned_to": hotel_a.user_id})
+        await connection.execute(
+            insert, base | {"status": "assigned", "assigned_to": hotel_a.user_id}
+        )
     with pytest.raises(IntegrityError, match="cleaning_tasks_one_open_per_room"):
         async with transaction(engine) as connection:
             await connection.execute(insert, base | {"status": "pending", "assigned_to": None})
@@ -537,7 +603,9 @@ async def test_cleaning_tasks_one_open_per_room(engine: AsyncEngine, hotel_a: Ho
             await connection.execute(insert, base | {"status": "done", "assigned_to": None})
 
 
-async def _create_payment(connection, data: HotelData, concept: str, receipt: str, shift_id: int) -> int:
+async def _create_payment(
+    connection, data: HotelData, concept: str, receipt: str, shift_id: int
+) -> int:
     return await scalar(
         connection,
         "INSERT INTO payments (hotel_id, reservation_id, cash_shift_id, concept, receipt_number) "
@@ -570,16 +638,28 @@ async def test_payment_lines_reference_and_cash_rules(engine: AsyncEngine, hotel
     async with transaction(engine) as connection:
         shift_id = await _open_shift(connection, hotel_a)
         payment_id = await _create_payment(connection, hotel_a, "deposit", "A-1", shift_id)
-        base = {"hotel_id": hotel_a.hotel_id, "payment_id": payment_id, "received": None, "reference": None}
+        base = {
+            "hotel_id": hotel_a.hotel_id,
+            "payment_id": payment_id,
+            "received": None,
+            "reference": None,
+        }
         await connection.execute(insert, base | {"method": "cash", "amount": 100, "received": 200})
-        await connection.execute(insert, base | {"method": "transfer", "amount": 100, "reference": "SPEI-1"})
-        await connection.execute(insert, base | {"method": "card_terminal", "amount": 100, "reference": "AUT-9"})
+        await connection.execute(
+            insert, base | {"method": "transfer", "amount": 100, "reference": "SPEI-1"}
+        )
+        await connection.execute(
+            insert, base | {"method": "card_terminal", "amount": 100, "reference": "AUT-9"}
+        )
 
     invalid = [
         ("payment_lines_reference", base | {"method": "transfer", "amount": 100}),
         ("payment_lines_reference", base | {"method": "card_terminal", "amount": 100}),
         ("payment_lines_amount_positive", base | {"method": "cash", "amount": 0}),
-        ("payment_lines_amount_received_cash_only", base | {"method": "cash", "amount": 100, "received": 50}),
+        (
+            "payment_lines_amount_received_cash_only",
+            base | {"method": "cash", "amount": 100, "received": 50},
+        ),
         (
             "payment_lines_amount_received_cash_only",
             base | {"method": "transfer", "amount": 100, "reference": "x", "received": 100},
@@ -603,9 +683,15 @@ async def test_audit_logs_single_actor(engine: AsyncEngine, hotel_a: HotelData):
     )
     base = {"hotel_id": hotel_a.hotel_id}
     async with transaction(engine) as connection:
-        await connection.execute(insert, base | {"user_id": hotel_a.user_id, "platform_user_id": None})
-        await connection.execute(insert, base | {"user_id": None, "platform_user_id": platform_user_id})
-        await connection.execute(insert, base | {"user_id": None, "platform_user_id": None})  # the system
+        await connection.execute(
+            insert, base | {"user_id": hotel_a.user_id, "platform_user_id": None}
+        )
+        await connection.execute(
+            insert, base | {"user_id": None, "platform_user_id": platform_user_id}
+        )
+        await connection.execute(
+            insert, base | {"user_id": None, "platform_user_id": None}
+        )  # the system
     with pytest.raises(IntegrityError, match="audit_logs_single_actor"):
         async with transaction(engine) as connection:
             await connection.execute(
@@ -657,8 +743,14 @@ async def test_platform_constraints(engine: AsyncEngine, sql: str, constraint: s
             "INSERT INTO seasons (hotel_id, name, start_date, end_date) VALUES (:h, 's', '2026-02-02', '2026-02-01')",
             "seasons_valid_date_range",
         ),
-        ("UPDATE hotel_settings SET deposit_percentage = 101 WHERE hotel_id = :h", "hotel_settings_deposit_percentage_range"),
-        ("UPDATE hotel_settings SET reschedule_validity_value = 0 WHERE hotel_id = :h", "hotel_settings_reschedule_validity_positive"),
+        (
+            "UPDATE hotel_settings SET deposit_percentage = 101 WHERE hotel_id = :h",
+            "hotel_settings_deposit_percentage_range",
+        ),
+        (
+            "UPDATE hotel_settings SET reschedule_validity_value = 0 WHERE hotel_id = :h",
+            "hotel_settings_reschedule_validity_positive",
+        ),
         (
             "INSERT INTO extra_charge_types (hotel_id, name, suggested_amount) VALUES (:h, 'n', -1)",
             "extra_charge_types_suggested_amount_non_negative",
@@ -716,18 +808,24 @@ async def test_account_and_cash_shift_views_compute_the_documented_formulas(
             connection,
             "INSERT INTO reservation_rooms (hotel_id, reservation_id, room_id, check_in_date, check_out_date, guests_count) "
             "VALUES (:h, :r, :room, '2026-08-01', '2026-08-03', 3) RETURNING id",
-            h=h, r=hotel_a.reservation_id, room=hotel_a.room_id,
+            h=h,
+            r=hotel_a.reservation_id,
+            room=hotel_a.room_id,
         )
         second_room = await scalar(
             connection,
             "INSERT INTO rooms (hotel_id, location_id, room_type_id, code) VALUES (:h, :l, :t, '102') RETURNING id",
-            h=h, l=hotel_a.location_id, t=hotel_a.room_type_id,
+            h=h,
+            l=hotel_a.location_id,
+            t=hotel_a.room_type_id,
         )
         released_room = await scalar(
             connection,
             "INSERT INTO reservation_rooms (hotel_id, reservation_id, room_id, check_in_date, check_out_date, guests_count, released_at) "
             "VALUES (:h, :r, :room, '2026-08-01', '2026-08-10', 2, now()) RETURNING id",
-            h=h, r=hotel_a.reservation_id, room=second_room,
+            h=h,
+            r=hotel_a.reservation_id,
+            room=second_room,
         )
         # Lodging: (1000 + 1 extra person x 200) + 1000 = 2200. The released room does not count.
         await connection.execute(
@@ -758,16 +856,24 @@ async def test_account_and_cash_shift_views_compute_the_documented_formulas(
             {"h": h, "d": deposit, "s": settlement},
         )
         await connection.execute(
-            text("UPDATE cash_shifts SET counted_cash = 1750, closed_at = now() WHERE id = :id"), {"id": shift_id}
+            text("UPDATE cash_shifts SET counted_cash = 1750, closed_at = now() WHERE id = :id"),
+            {"id": shift_id},
         )
 
     # Read through the app role: the views run with the privileges (and RLS) of the invoker.
     async with transaction(app_engine, hotel_a.hotel_id) as connection:
-        account = (await connection.execute(text("SELECT * FROM v_reservation_account"))).mappings().one()
-        summary = (await connection.execute(text("SELECT * FROM v_cash_shift_summary"))).mappings().one()
+        account = (
+            (await connection.execute(text("SELECT * FROM v_reservation_account"))).mappings().one()
+        )
+        summary = (
+            (await connection.execute(text("SELECT * FROM v_cash_shift_summary"))).mappings().one()
+        )
     assert account["reservation_id"] == hotel_a.reservation_id
     assert (account["folio"], account["status"]) == ("R-0001", "pending_deposit")
-    assert (account["check_in_date"], account["check_out_date"]) == (date(2026, 8, 1), date(2026, 8, 10))
+    assert (account["check_in_date"], account["check_out_date"]) == (
+        date(2026, 8, 1),
+        date(2026, 8, 10),
+    )
     assert account["lodging_total"] == Decimal("2200")
     assert account["deposit_required"] == Decimal("1100.00")  # 2200 x 50 / 100
     assert account["charges_total"] == Decimal("300")
@@ -776,7 +882,9 @@ async def test_account_and_cash_shift_views_compute_the_documented_formulas(
     assert account["balance_due"] == Decimal("900")  # 2200 + 300 - 1600
 
     assert (summary["cash_total"], summary["transfer_total"], summary["terminal_total"]) == (
-        Decimal("1300"), Decimal("200"), Decimal("100"),
+        Decimal("1300"),
+        Decimal("200"),
+        Decimal("100"),
     )
     assert summary["opening_float"] == Decimal("500")
     assert summary["expected_cash"] == Decimal("1800")  # 500 + 1300
@@ -793,8 +901,15 @@ async def test_views_without_lines_are_zero_and_without_context_empty(
     app_engine: AsyncEngine, hotel_a: HotelData
 ):
     async with transaction(app_engine, hotel_a.hotel_id) as connection:
-        account = (await connection.execute(text("SELECT * FROM v_reservation_account"))).mappings().one()
-    assert account["lodging_total"] == account["charges_total"] == account["balance_due"] == Decimal("0")
+        account = (
+            (await connection.execute(text("SELECT * FROM v_reservation_account"))).mappings().one()
+        )
+    assert (
+        account["lodging_total"]
+        == account["charges_total"]
+        == account["balance_due"]
+        == Decimal("0")
+    )
     assert account["check_in_date"] is None
     async with transaction(app_engine) as connection:
         assert await scalar(connection, "SELECT count(*) FROM v_reservation_account") == 0
@@ -811,7 +926,8 @@ async def test_catalog_matches_the_data_dictionary(engine: AsyncEngine, hotel_a:
             "AND table_type = 'BASE TABLE' AND table_name <> 'alembic_version'",
         )
         views = await scalars(
-            connection, "SELECT table_name FROM information_schema.views WHERE table_schema = 'public'"
+            connection,
+            "SELECT table_name FROM information_schema.views WHERE table_schema = 'public'",
         )
         enums = await scalars(
             connection,
@@ -825,7 +941,8 @@ async def test_catalog_matches_the_data_dictionary(engine: AsyncEngine, hotel_a:
             "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')",  # not from btree_gist
         )
         rls_tables = await scalars(
-            connection, "SELECT relname FROM pg_class WHERE relrowsecurity AND relnamespace = 'public'::regnamespace"
+            connection,
+            "SELECT relname FROM pg_class WHERE relrowsecurity AND relnamespace = 'public'::regnamespace",
         )
         isolated_tables = await scalars(
             connection, "SELECT tablename FROM pg_policies WHERE policyname = 'tenant_isolation'"

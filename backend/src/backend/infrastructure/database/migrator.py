@@ -43,7 +43,9 @@ async def _set_role_passwords(database_url: str, passwords: dict[str, str]) -> N
                 # the literal (format %I / %L), so the password is never concatenated into SQL by hand.
                 statement = (
                     await connection.execute(
-                        text("SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', CAST(:role AS text), CAST(:password AS text))"),
+                        text(
+                            "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', CAST(:role AS text), CAST(:password AS text))"
+                        ),
                         {"role": role, "password": password},
                     )
                 ).scalar_one()

@@ -10,7 +10,9 @@ from backend.infrastructure.config import MissingSettingError, get_settings
 from backend.infrastructure.database.engine import command_session
 from backend.infrastructure.database.repositories import SqlAlchemyHotelRepository
 
-app = typer.Typer(add_completion=False, help="Da de alta un hotel con sus políticas y catálogo de cargos.")
+app = typer.Typer(
+    add_completion=False, help="Da de alta un hotel con sus políticas y catálogo de cargos."
+)
 
 
 def _fail(message: str) -> typer.Exit:
@@ -35,7 +37,9 @@ def create_hotel(
     except MissingSettingError as error:
         raise _fail(str(error)) from None
     except InvalidHotelSlugError:
-        raise _fail("El slug solo puede tener minúsculas, números y guiones (por ejemplo, real-del-gorrion).") from None
+        raise _fail(
+            "El slug solo puede tener minúsculas, números y guiones (por ejemplo, real-del-gorrion)."
+        ) from None
     except HotelSlugAlreadyExistsError:
         raise _fail("Ya existe un hotel con ese slug.") from None
     typer.echo(f"Hotel creado correctamente: {slug} (id {hotel_id})")

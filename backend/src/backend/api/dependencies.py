@@ -14,10 +14,12 @@ from backend.application.auth import (
     LoginUser,
     LogoutUser,
 )
+from backend.application.health import CheckHealth
 from backend.domain.access import ROLE_ACCESS, Module
 from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
 from backend.domain.ports import (
     Clock,
+    DatabaseHealthCheck,
     PasswordHasher,
     SessionTokenService,
     UserRepository,
@@ -30,11 +32,13 @@ from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
 )
+from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
 from backend.infrastructure.database.repositories import (
     SqlAlchemyUserRepository,
     SqlAlchemyUserSessionRepository,
 )
 from backend.infrastructure.security import PwdlibPasswordHasher, Sha256SessionTokenService
+from backend.infrastructure.version import get_application_version
 
 MAX_USER_AGENT_LENGTH = 255
 
@@ -96,7 +100,19 @@ def get_user_session_repository(session: DbSession) -> UserSessionRepository:
     return SqlAlchemyUserSessionRepository(session)
 
 
+def get_database_health_check(
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> DatabaseHealthCheck:
+    return SqlAlchemyDatabaseHealthCheck(session_factory)
+
+
 # --- Use case builders ---
+
+
+def get_check_health(
+    database_health_check: Annotated[DatabaseHealthCheck, Depends(get_database_health_check)],
+) -> CheckHealth:
+    return CheckHealth(database_health_check, get_application_version())
 
 
 def get_login_user(

@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # The image's POSTGRES_USER is a superuser: the tests migrate with it and set role passwords.
+          POSTGRES_USER: staysync
+          POSTGRES_PASSWORD: staysync
+          POSTGRES_DB: staysync
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U staysync -d staysync"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync_app:staysync_app_dev@localhost:5432/staysync_test
+      STAYSYNC_PLATFORM_DATABASE_URL: postgresql+asyncpg://staysync_platform:staysync_platform_dev@localhost:5432/staysync_test
+      STAYSYNC_MIGRATIONS_DATABASE_URL: postgresql+asyncpg://staysync:staysync@localhost:5432/staysync_test
+      STAYSYNC_APP_DB_PASSWORD: staysync_app_dev
+      STAYSYNC_PLATFORM_DB_PASSWORD: staysync_platform_dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the test database
+        run: psql -h localhost -U staysync -d staysync -c "CREATE DATABASE staysync_test"
+        env:
+          PGPASSWORD: staysync
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Ruff (lint)
+        run: uv run ruff check
+
+      - name: Ruff (format)
+        run: uv run ruff format --check
+
+      - name: Mypy
+        run: uv run mypy src
+
+      - name: Pytest
+        run: uv run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Vitest
+        run: npm test
+      - name: Build
+        run: npm run build

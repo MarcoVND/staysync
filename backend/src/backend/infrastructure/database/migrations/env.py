@@ -20,7 +20,9 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    return config.get_main_option("sqlalchemy.url") or get_settings().require_migrations_database_url()
+    return (
+        config.get_main_option("sqlalchemy.url") or get_settings().require_migrations_database_url()
+    )
 
 
 # `alembic check` must report no drift after `upgrade head`. Types and server defaults are compared;

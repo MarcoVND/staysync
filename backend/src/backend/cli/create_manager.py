@@ -66,7 +66,9 @@ def create_manager(
     except HotelNotFoundError:
         raise _fail(f"No existe un hotel con el slug «{hotel}».") from None
     except WeakPasswordError:
-        raise _fail(f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.") from None
+        raise _fail(
+            f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres."
+        ) from None
     except EmailAlreadyRegisteredError:
         raise _fail("Ya existe un usuario con ese correo.") from None
     typer.echo(f"Gerente creado correctamente: {email.strip().lower()}")

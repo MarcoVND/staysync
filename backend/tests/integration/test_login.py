@@ -18,7 +18,9 @@ async def count_sessions(session_factory) -> int:
 async def test_login_with_valid_credentials(client: httpx.AsyncClient, create_user: CreateUser):
     user_id = await create_user()
 
-    response = await client.post("/auth/login", json={"email": "ana@hotel.mx", "password": PASSWORD})
+    response = await client.post(
+        "/api/auth/login", json={"email": "ana@hotel.mx", "password": PASSWORD}
+    )
 
     assert response.status_code == 200
     body = response.json()
@@ -44,10 +46,14 @@ async def test_login_with_valid_credentials(client: httpx.AsyncClient, create_us
     }
 
 
-async def test_login_ignores_email_case_and_spaces(client: httpx.AsyncClient, create_user: CreateUser):
+async def test_login_ignores_email_case_and_spaces(
+    client: httpx.AsyncClient, create_user: CreateUser
+):
     await create_user(email="ana@hotel.mx")
 
-    response = await client.post("/auth/login", json={"email": " Ana@Hotel.MX ", "password": PASSWORD})
+    response = await client.post(
+        "/api/auth/login", json={"email": " Ana@Hotel.MX ", "password": PASSWORD}
+    )
 
     assert response.status_code == 200
 
@@ -58,17 +64,21 @@ async def test_login_records_last_login_and_session_metadata(
     user_id = await create_user()
 
     await client.post(
-        "/auth/login",
+        "/api/auth/login",
         json={"email": "ana@hotel.mx", "password": PASSWORD},
         headers={"User-Agent": "pytest-agent"},
     )
 
     async with session_factory() as session:
         last_login = (
-            await session.execute(text("SELECT last_login_at FROM users WHERE id = :id"), {"id": user_id})
+            await session.execute(
+                text("SELECT last_login_at FROM users WHERE id = :id"), {"id": user_id}
+            )
         ).scalar_one()
         row = (
-            await session.execute(text("SELECT user_agent, ip_address, created_at, expires_at FROM user_sessions"))
+            await session.execute(
+                text("SELECT user_agent, ip_address, created_at, expires_at FROM user_sessions")
+            )
         ).one()
     assert last_login == clock.now()
     assert row.user_agent == "pytest-agent"
@@ -86,7 +96,7 @@ async def test_invalid_credentials_return_the_same_generic_error(
 ):
     await create_user()
 
-    response = await client.post("/auth/login", json={"email": email, "password": password})
+    response = await client.post("/api/auth/login", json={"email": email, "password": password})
 
     assert response.status_code == 401
     assert response.json() == INVALID_CREDENTIALS
@@ -98,7 +108,9 @@ async def test_inactive_user_cannot_log_in(
 ):
     await create_user(is_active=False)
 
-    response = await client.post("/auth/login", json={"email": "ana@hotel.mx", "password": PASSWORD})
+    response = await client.post(
+        "/api/auth/login", json={"email": "ana@hotel.mx", "password": PASSWORD}
+    )
 
     assert response.status_code == 401
     assert response.json() == INVALID_CREDENTIALS
@@ -110,7 +122,9 @@ async def test_user_without_password_cannot_log_in(
 ):
     await create_user(password=None)
 
-    response = await client.post("/auth/login", json={"email": "ana@hotel.mx", "password": PASSWORD})
+    response = await client.post(
+        "/api/auth/login", json={"email": "ana@hotel.mx", "password": PASSWORD}
+    )
 
     assert response.status_code == 401
     assert response.json() == INVALID_CREDENTIALS
@@ -121,16 +135,20 @@ async def test_user_without_password_cannot_log_in(
 async def test_incomplete_login_data_is_a_validation_error(
     client: httpx.AsyncClient, session_factory, payload
 ):
-    response = await client.post("/auth/login", json=payload)
+    response = await client.post("/api/auth/login", json=payload)
 
     assert response.status_code == 422
     assert await count_sessions(session_factory) == 0
 
 
-async def test_login_returns_role_data_for_receptionist(client: httpx.AsyncClient, create_user: CreateUser):
+async def test_login_returns_role_data_for_receptionist(
+    client: httpx.AsyncClient, create_user: CreateUser
+):
     await create_user(email="rosa@hotel.mx", role=UserRole.RECEPTIONIST)
 
-    response = await client.post("/auth/login", json={"email": "rosa@hotel.mx", "password": PASSWORD})
+    response = await client.post(
+        "/api/auth/login", json={"email": "rosa@hotel.mx", "password": PASSWORD}
+    )
 
     user = response.json()["user"]
     assert user["home_module"] == "reservations"
