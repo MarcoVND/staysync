@@ -39,6 +39,23 @@ class EmailAlreadyRegisteredError(DomainError):
     """Another user already uses that email."""
 
 
+class EmailUnavailableError(DomainError):
+    """The email belongs to some StaySync account. It must not reveal which hotel, nor that it is one."""
+
+
+class UserAlreadyActiveError(DomainError):
+    """The user already defined a password, so there is no pending invitation to resend."""
+
+
+class FieldValidationError(DomainError):
+    """A business rule on one field failed; the message (Spanish) is shown next to that field."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(field, message)
+        self.field = field
+        self.message = message
+
+
 class WeakPasswordError(DomainError):
     """The password does not meet the minimum requirements."""
 

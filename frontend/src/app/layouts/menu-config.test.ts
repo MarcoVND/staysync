@@ -19,15 +19,17 @@ describe('menu config', () => {
       'Mantenimiento',
       'Reportes',
       'Configuración',
+      'Usuarios',
     ])
   })
 
-  it('hides Reportes and Configuración from the receptionist', () => {
+  it('hides Reportes, Configuración and Usuarios from the receptionist', () => {
     const labels = labelsFor('receptionist')
 
     expect(labels).toContain('Caja')
     expect(labels).not.toContain('Reportes')
     expect(labels).not.toContain('Configuración')
+    expect(labels).not.toContain('Usuarios')
   })
 
   it('gives housekeeping its own four entries and none of the staff ones', () => {

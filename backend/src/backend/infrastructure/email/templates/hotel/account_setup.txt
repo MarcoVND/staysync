@@ -1,6 +1,6 @@
 {% extends "base.txt" %}
 {% block content %}
-Hola {{ full_name }}, se creó tu cuenta de StaySync con el rol de {{ role_name }}.
+Hola {{ full_name }}, se creó tu cuenta en {{ brand_name }} con el rol de {{ role_name }}.
 
 Abre este enlace para elegir tu contraseña y activar tu cuenta:
 {{ setup_link }}

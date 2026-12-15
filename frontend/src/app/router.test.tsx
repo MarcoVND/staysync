@@ -74,6 +74,8 @@ describe('private routes', () => {
   it.each([
     ['receptionist', '/reportes'],
     ['receptionist', '/configuracion'],
+    ['receptionist', '/config/usuarios'],
+    ['housekeeping', '/config/usuarios'],
     ['housekeeping', '/reportes'],
     ['housekeeping', '/caja'],
     ['housekeeping', '/reservaciones'],

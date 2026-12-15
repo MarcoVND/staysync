@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.api.schemas.locations import LocationResponse
 from backend.application.auth import CurrentUserData, SessionResult
 from backend.domain.access import Module
 from backend.domain.users import UserRole
@@ -10,11 +11,6 @@ from backend.domain.users import UserRole
 class LoginRequest(BaseModel):
     email: str = Field(max_length=320)
     password: str = Field(max_length=1024)
-
-
-class LocationResponse(BaseModel):
-    id: int
-    name: str
 
 
 class CurrentUserResponse(BaseModel):

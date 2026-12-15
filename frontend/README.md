@@ -112,6 +112,7 @@ Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de tok
 - `app/route-access.ts` (`PATH_MODULES`) dice qué módulos necesita cada ruta privada; lo leen el menú y el router (`handle.access`). `RouteAccessGate` muestra «403 Sin permiso» dentro del layout si el rol no puede abrir la página (sin redirecciones); una página sin declaración se niega.
 - Botones condicionales: `<Can module="reports">…</Can>` o `useCan()`.
 - Pantallas de sistema en `features/system/`: 403, 404, «Sin conexión» y «Algo salió mal» (con «Reintentar» y «Volver al inicio»); `RouteErrorBoundary` las elige según el error de la ruta. La sesión expirada y el hotel suspendido se explican en `/login`.
+- Usuarios (HU-03): `/config/usuarios` (solo gerente, módulo `users`; entrada «Usuarios» del menú junto a Configuración) vive en `features/users/`: tabla paginada con filtros de rol y estado, panel «Nuevo usuario» (la locación aparece y es obligatoria solo para Personal de limpieza) y «Reenviar invitación» con confirmación. `StatusBadge kind="user"` muestra Activo, Inactivo y «Pendiente de activar».
 - Tras el login: gerente y recepcionista a `/`, limpieza a `/mis-tareas` (`homePathFor`; el formulario es HU-01).
 
 ## Galería de componentes

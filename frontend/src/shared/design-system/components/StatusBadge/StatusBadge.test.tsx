@@ -6,6 +6,8 @@ import {
   RESERVATION_STATUSES,
   ROOM_STATUS_APPEARANCE,
   ROOM_STATUSES,
+  USER_STATUS_APPEARANCE,
+  USER_STATUSES,
 } from '../../status/status-map'
 import { StatusBadge } from './StatusBadge'
 
@@ -22,6 +24,12 @@ describe('StatusBadge', () => {
     expect(screen.getByText(RESERVATION_STATUS_APPEARANCE[status].label)).toBeVisible()
   })
 
+  it.each(USER_STATUSES)('shows the Spanish label of the user status %s', (status) => {
+    render(<StatusBadge kind="user" status={status} />)
+
+    expect(screen.getByText(USER_STATUS_APPEARANCE[status].label)).toBeVisible()
+  })
+
   it('uses the labels the product defines', () => {
     expect(Object.values(ROOM_STATUS_APPEARANCE).map(({ label }) => label)).toEqual([
       'Disponible',
@@ -29,6 +37,11 @@ describe('StatusBadge', () => {
       'Sucia',
       'En limpieza',
       'Fuera de servicio',
+    ])
+    expect(Object.values(USER_STATUS_APPEARANCE).map(({ label }) => label)).toEqual([
+      'Activo',
+      'Inactivo',
+      'Pendiente de activar',
     ])
     expect(Object.values(RESERVATION_STATUS_APPEARANCE).map(({ label }) => label)).toEqual([
       'Pendiente de anticipo',

@@ -3,19 +3,27 @@ import type { CSSProperties } from 'react'
 import {
   RESERVATION_STATUS_APPEARANCE,
   ROOM_STATUS_APPEARANCE,
+  USER_STATUS_APPEARANCE,
   type ReservationStatus,
   type RoomStatus,
+  type UserStatus,
 } from '../../status/status-map'
 import styles from './StatusBadge.module.css'
 
 export type StatusBadgeProps =
   | { kind: 'room'; status: RoomStatus }
   | { kind: 'reservation'; status: ReservationStatus }
+  | { kind: 'user'; status: UserStatus }
 
 function appearanceOf(props: StatusBadgeProps) {
-  return props.kind === 'room'
-    ? ROOM_STATUS_APPEARANCE[props.status]
-    : RESERVATION_STATUS_APPEARANCE[props.status]
+  switch (props.kind) {
+    case 'room':
+      return ROOM_STATUS_APPEARANCE[props.status]
+    case 'reservation':
+      return RESERVATION_STATUS_APPEARANCE[props.status]
+    case 'user':
+      return USER_STATUS_APPEARANCE[props.status]
+  }
 }
 
 /** Status of a room or a reservation. The label is always visible: color is never the only cue. */

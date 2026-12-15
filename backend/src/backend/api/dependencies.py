@@ -20,17 +20,27 @@ from backend.application.auth import (
     RefreshSession,
 )
 from backend.application.health import CheckHealth
+from backend.application.locations import ListActiveLocations
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
+from backend.application.users import CreateUser, ListUsers, ResendInvitation
+from backend.application.users.account_setup_invitation import (
+    AccountSetupInvitation,
+    AccountSetupPolicy,
+)
 from backend.domain.audit import AuditActor
 from backend.domain.errors import InvalidSessionError
 from backend.domain.ports import (
     AuditLog,
+    AuthTokenRepository,
     Clock,
     DatabaseHealthCheck,
+    EmailQueue,
     HotelProfileReader,
+    LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
     TenantContext,
+    TokenGenerator,
     TokenHasher,
     TokenService,
     UserRepository,
@@ -41,19 +51,27 @@ from backend.domain.users import User
 from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog
+from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.email_queue import SqlAlchemyEmailQueue
 from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
 )
 from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
 from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
+from backend.infrastructure.database.location_repository import SqlAlchemyLocationRepository
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
-from backend.infrastructure.security import JwtTokenService, PwdlibPasswordHasher, Sha256TokenHasher
+from backend.infrastructure.security import (
+    JwtTokenService,
+    PwdlibPasswordHasher,
+    SecretsTokenGenerator,
+    Sha256TokenHasher,
+)
 from backend.infrastructure.version import get_application_version
 
 MAX_USER_AGENT_LENGTH = 255
@@ -95,6 +113,11 @@ def get_token_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenService:
     return JwtTokenService(settings.require_token_secrets(), clock)
+
+
+@lru_cache
+def get_token_generator() -> TokenGenerator:
+    return SecretsTokenGenerator()
 
 
 @lru_cache
@@ -351,3 +374,67 @@ async def get_request_context(
 async def get_audit_log(session: HotelScopedSession) -> AuditLog:
     """Audit log of the authenticated user's hotel, written in the request's own transaction."""
     return SqlAlchemyAuditLog(session)
+
+
+# --- Hotel data of the authenticated user's hotel (built on the scoped session) ---
+
+
+def get_scoped_user_repository(session: HotelScopedSession) -> UserRepository:
+    return SqlAlchemyUserRepository(session)
+
+
+def get_location_repository(session: HotelScopedSession) -> LocationRepository:
+    return SqlAlchemyLocationRepository(session)
+
+
+def get_auth_token_repository(session: HotelScopedSession) -> AuthTokenRepository:
+    return SqlAlchemyAuthTokenRepository(session)
+
+
+def get_email_queue(session: HotelScopedSession) -> EmailQueue:
+    """Queue written in the request's transaction: if the request fails, the email is not queued."""
+    return SqlAlchemyEmailQueue(session)
+
+
+def get_account_setup_invitation(
+    tokens: Annotated[AuthTokenRepository, Depends(get_auth_token_repository)],
+    token_generator: Annotated[TokenGenerator, Depends(get_token_generator)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AccountSetupInvitation:
+    policy = AccountSetupPolicy(
+        public_app_url=settings.require_public_app_url(),
+        token_lifetime=settings.account_setup_token_lifetime,
+    )
+    return AccountSetupInvitation(tokens, token_generator, token_hasher, email_queue, clock, policy)
+
+
+def get_list_users(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+) -> ListUsers:
+    return ListUsers(users)
+
+
+def get_create_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateUser:
+    return CreateUser(users, locations, invitation, audit_log)
+
+
+def get_resend_invitation(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> ResendInvitation:
+    return ResendInvitation(users, invitation, audit_log)
+
+
+def get_list_active_locations(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+) -> ListActiveLocations:
+    return ListActiveLocations(locations)

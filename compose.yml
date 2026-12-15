@@ -48,6 +48,8 @@ services:
       STAYSYNC_SUPPORT_TOKEN_SECRET: ${STAYSYNC_SUPPORT_TOKEN_SECRET:-dev-only-support-token-secret-change-me-003}
       # The refresh cookie is Secure by default; local development runs over plain http.
       STAYSYNC_COOKIE_SECURE: ${STAYSYNC_COOKIE_SECURE:-false}
+      # Base of the links in the emails (invitations): the address of the `web` service.
+      STAYSYNC_PUBLIC_APP_URL: ${STAYSYNC_PUBLIC_APP_URL:-http://localhost:3000}
     depends_on:
       db:
         condition: service_healthy

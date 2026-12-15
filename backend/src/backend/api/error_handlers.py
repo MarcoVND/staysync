@@ -11,6 +11,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend.api.schemas.errors import ErrorResponse
 from backend.domain.errors import (
     EmailAlreadyRegisteredError,
+    EmailUnavailableError,
+    FieldValidationError,
     HotelNotFoundError,
     HotelSlugAlreadyExistsError,
     HotelUnavailableError,
@@ -20,6 +22,7 @@ from backend.domain.errors import (
     ModuleAccessDeniedError,
     ResourceNotFoundError,
     TooManyLoginAttemptsError,
+    UserAlreadyActiveError,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,6 +36,8 @@ FORBIDDEN = "forbidden"
 NOT_FOUND = "not_found"
 METHOD_NOT_ALLOWED = "method_not_allowed"
 CONFLICT = "conflict"
+EMAIL_UNAVAILABLE = "email_unavailable"
+USER_ALREADY_ACTIVE = "user_already_active"
 VALIDATION_ERROR = "validation_error"
 HTTP_ERROR = "http_error"
 INTERNAL_ERROR = "internal_error"
@@ -44,6 +49,9 @@ ACCESS_DENIED_MESSAGE = "No tienes permiso para realizar esta acción"
 NOT_FOUND_MESSAGE = "No se encontró el recurso solicitado"
 METHOD_NOT_ALLOWED_MESSAGE = "Método no permitido para este recurso"
 EMAIL_TAKEN_MESSAGE = "Ya existe un usuario con ese correo"
+# Same text for any hotel: it must not reveal that the account belongs to another one.
+EMAIL_UNAVAILABLE_MESSAGE = "Este correo ya está en uso. Usa otro correo."
+USER_ALREADY_ACTIVE_MESSAGE = "Este usuario ya definió su contraseña"
 SLUG_TAKEN_MESSAGE = "Ya existe un hotel con ese identificador"
 VALIDATION_MESSAGE = "Los datos enviados no son válidos"
 INVALID_REFERENCE_MESSAGE = "El registro indicado no existe"
@@ -162,6 +170,30 @@ async def _handle_email_taken(_request: Request, _error: Exception) -> JSONRespo
     return error_response(status.HTTP_409_CONFLICT, CONFLICT, EMAIL_TAKEN_MESSAGE)
 
 
+async def _handle_email_unavailable(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_409_CONFLICT,
+        EMAIL_UNAVAILABLE,
+        EMAIL_UNAVAILABLE_MESSAGE,
+        {"email": [EMAIL_UNAVAILABLE_MESSAGE]},
+    )
+
+
+async def _handle_user_already_active(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_409_CONFLICT, USER_ALREADY_ACTIVE, USER_ALREADY_ACTIVE_MESSAGE
+    )
+
+
+async def _handle_field_validation(_request: Request, error: FieldValidationError) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        VALIDATION_ERROR,
+        VALIDATION_MESSAGE,
+        {error.field: [error.message]},
+    )
+
+
 async def _handle_slug_taken(_request: Request, _error: Exception) -> JSONResponse:
     return error_response(status.HTTP_409_CONFLICT, CONFLICT, SLUG_TAKEN_MESSAGE)
 
@@ -215,6 +247,9 @@ def register_error_handlers(app: FastAPI) -> None:
         ResourceNotFoundError: _handle_not_found,
         HotelNotFoundError: _handle_hotel_not_found,
         EmailAlreadyRegisteredError: _handle_email_taken,
+        EmailUnavailableError: _handle_email_unavailable,
+        UserAlreadyActiveError: _handle_user_already_active,
+        FieldValidationError: _handle_field_validation,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,
         RequestValidationError: _handle_request_validation,

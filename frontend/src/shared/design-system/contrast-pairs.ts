@@ -1,4 +1,8 @@
-import { RESERVATION_STATUS_APPEARANCE, ROOM_STATUS_APPEARANCE } from './status/status-map'
+import {
+  RESERVATION_STATUS_APPEARANCE,
+  ROOM_STATUS_APPEARANCE,
+  USER_STATUS_APPEARANCE,
+} from './status/status-map'
 
 /**
  * The documented text/background pairs used by components. Each one is checked by contrast.test.ts.
@@ -14,6 +18,7 @@ export interface ContrastPair {
 const statusPairs: ContrastPair[] = [
   ...Object.values(ROOM_STATUS_APPEARANCE),
   ...Object.values(RESERVATION_STATUS_APPEARANCE),
+  ...Object.values(USER_STATUS_APPEARANCE),
 ].map(({ label, token }) => ({
   description: `Insignia «${label}»`,
   foreground: `${token}-fg`,

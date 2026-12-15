@@ -44,7 +44,8 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
 | `STAYSYNC_STORAGE_LOCAL_PATH` | — | (opcional) Carpeta del almacenamiento local |
 | `STAYSYNC_S3_BUCKET` / `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Bucket y endpoint del almacenamiento S3 |
-| `STAYSYNC_PUBLIC_APP_URL` | — | (opcional) URL pública de la aplicación web (enlaces en correos) |
+| `STAYSYNC_PUBLIC_APP_URL` | — | URL pública de la aplicación web (enlaces en correos). Obligatoria para dar de alta usuarios: sin ella la invitación fallaría. `compose.yml` usa `http://localhost:3000` |
+| `STAYSYNC_ACCOUNT_SETUP_TOKEN_LIFETIME_HOURS` | `72` | Vigencia del enlace con el que un usuario nuevo define su contraseña |
 
 ## API
 
@@ -67,7 +68,9 @@ recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retr
 | 403 | `forbidden` | El rol del usuario no incluye el módulo |
 | 404 | `not_found` | El recurso no existe **o pertenece a otro hotel**; ruta inexistente |
 | 405 | `method_not_allowed` | Método HTTP no permitido en la ruta |
-| 409 | `conflict` | Correo o identificador de hotel ya existentes |
+| 409 | `conflict` | Correo o identificador de hotel ya existentes (comandos de consola) |
+| 409 | `email_unavailable` | El correo ya lo usa una cuenta de StaySync, de este hotel o de otro; el mensaje no revela de cuál. `details: {"email": [mensaje]}` |
+| 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
 | 500 | `internal_error` | Error inesperado; mensaje genérico, sin detalles internos (se registran en el log) |
@@ -144,6 +147,22 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
 
+## Usuarios del hotel (HU-03)
+
+Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/usuarios` | Lista paginada (`page`, `page_size` hasta 100) ordenada por nombre y id. Filtros `role` y `status` (`active`, `inactive`, `pending`). Cada usuario trae `location` (solo limpieza), `last_login_at` y `pending_activation` (sin contraseña todavía) |
+| `POST /api/usuarios` | Crea el usuario (201). `full_name`, `email` (se guarda en minúsculas) y `role` son obligatorios. `location_id` es obligatorio para `housekeeping` (locación **activa** del hotel) y se **rechaza con 422** para los otros roles |
+| `POST /api/usuarios/{id}/reenviar-invitacion` | 202. Solo si el usuario no tiene contraseña (409 `user_already_active`); otro hotel: 404 |
+| `GET /api/locaciones` | Locaciones activas del hotel (`id`, `name`). HU-06 agrega el CRUD completo sobre este mismo router |
+
+- **Correo único en toda la plataforma.** Antes de insertar se consulta `auth_find_user_by_email()` (cruza hoteles a propósito); el índice único `users_email_lower_uq` cubre la carrera y devuelve el mismo 409 `email_unavailable`.
+- **Una sola transacción** (la de la petición): usuario sin contraseña, token `account_setup`, correo `account_setup` en la cola y entrada de bitácora (`user_created`). Si algo falla, no queda nada. El token se genera con `secrets` (256 bits), solo se guarda su SHA-256 y vence en 72 h (configurable). El enlace `{STAYSYNC_PUBLIC_APP_URL}/activar-cuenta?token=…` viaja en la variable secreta `setup_link`, que el worker borra al enviar; el nombre del hotel es la marca del correo (encabezado, pie y saludo).
+- **Reenviar** marca `used_at` en todos los tokens `account_setup` sin usar del usuario, emite uno nuevo, encola otro correo y registra `invitation_resent`.
+- Código: `application/users` (casos de uso), `application/locations`, `infrastructure/database/auth_tokens.py` y `location_repository.py`.
+
 ## Calidad de código
 
 ```bash
@@ -203,7 +222,7 @@ docker compose exec backend staysync-create-manager --hotel real-del-gorrion --n
 
 `staysync-create-hotel` acepta `--timezone` (por defecto `America/Mexico_City`) y llama a `provision_hotel()`,
 que también crea las políticas del hotel y los cuatro cargos extra iniciales. `staysync-create-manager` pide
-la contraseña (mínimo 8 caracteres); para uso no interactivo define `STAYSYNC_MANAGER_PASSWORD`.
+la contraseña (mínimo 10 caracteres); para uso no interactivo define `STAYSYNC_MANAGER_PASSWORD`.
 
 Para cargar datos de desarrollo (dos hoteles, gerente, recepcionista y limpieza en cada uno, y un
 `super_admin` de la plataforma; es idempotente y usa el rol dueño):

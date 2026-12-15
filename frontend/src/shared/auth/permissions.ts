@@ -5,6 +5,13 @@
  */
 export type HotelRole = 'manager' | 'receptionist' | 'housekeeping'
 
+/** How each role is called on screen. */
+export const ROLE_LABELS: Readonly<Record<HotelRole, string>> = {
+  manager: 'Gerente',
+  receptionist: 'Recepcionista',
+  housekeeping: 'Personal de limpieza',
+}
+
 export type HotelModule =
   | 'dashboard'
   | 'reservations'

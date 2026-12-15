@@ -7,6 +7,8 @@
 }
 
 .scroller {
+  /* Contains the absolutely positioned visually hidden caption/status, which would widen the page. */
+  position: relative;
   overflow-x: auto;
 }
 

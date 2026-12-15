@@ -9,8 +9,10 @@ from backend.domain.ports.emails import (
     HotelEmailScopeFactory,
 )
 from backend.domain.ports.repositories import (
+    AuthTokenRepository,
     HotelProfileReader,
     HotelRepository,
+    LocationRepository,
     LoginAttemptRepository,
     PlatformSessionRepository,
     SessionRepository,
@@ -22,6 +24,7 @@ from backend.domain.ports.services import (
     Clock,
     DatabaseHealthCheck,
     PasswordHasher,
+    TokenGenerator,
     TokenHasher,
     TokenService,
 )
@@ -29,6 +32,7 @@ from backend.domain.ports.services import (
 __all__ = [
     "ActiveHotelDirectory",
     "AuditLog",
+    "AuthTokenRepository",
     "Clock",
     "DatabaseHealthCheck",
     "EmailOutbox",
@@ -39,12 +43,14 @@ __all__ = [
     "HotelEmailScopeFactory",
     "HotelProfileReader",
     "HotelRepository",
+    "LocationRepository",
     "LoginAttemptRepository",
     "PasswordHasher",
     "PlatformAuditLog",
     "PlatformSessionRepository",
     "SessionRepository",
     "TenantContext",
+    "TokenGenerator",
     "TokenHasher",
     "TokenService",
     "UserRepository",

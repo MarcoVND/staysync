@@ -5,6 +5,7 @@ from backend.domain.auth import LoginAttemptWindow
 from backend.domain.enums import HotelStatus, LoginScope
 from backend.domain.errors import EmailAlreadyRegisteredError
 from backend.domain.hotels import HotelAccess, HotelProfile
+from backend.domain.pagination import Page, PageRequest
 from backend.domain.ports import (
     Clock,
     HotelProfileReader,
@@ -17,7 +18,7 @@ from backend.domain.ports import (
     UserSessionRepository,
 )
 from backend.domain.sessions import NewSession, Session
-from backend.domain.users import NewUser, User
+from backend.domain.users import NewUser, User, UserFilters
 
 DEFAULT_HOTEL_ID = 1
 
@@ -87,6 +88,22 @@ class InMemoryUserRepository(UserRepository):
         )
         self.users[user.id] = user
         return user
+
+    async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
+        matching = [
+            user
+            for user in sorted(
+                self.users.values(), key=lambda user: (user.full_name.lower(), user.id)
+            )
+            if filters.role in (None, user.role)
+        ]
+        start = page_request.offset
+        return Page(
+            items=tuple(matching[start : start + page_request.page_size]),
+            total=len(matching),
+            page=page_request.page,
+            page_size=page_request.page_size,
+        )
 
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None:
         self.users[user_id] = replace(self.users[user_id], last_login_at=logged_in_at)

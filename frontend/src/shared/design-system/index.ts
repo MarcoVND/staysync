@@ -37,7 +37,10 @@ export {
   RESERVATION_STATUSES,
   ROOM_STATUS_APPEARANCE,
   ROOM_STATUSES,
+  USER_STATUS_APPEARANCE,
+  USER_STATUSES,
   type ReservationStatus,
   type RoomStatus,
+  type UserStatus,
 } from './status/status-map'
 export { useIsDesktop, useMediaQuery } from './use-media-query'
