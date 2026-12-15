@@ -13,6 +13,7 @@ from backend.domain.errors import (
 )
 from backend.domain.users import NewUser, UserRole
 from tests.unit.conftest import MAX_LIFETIME, PASSWORD
+from tests.unit.fakes import DEFAULT_HOTEL_ID
 
 pytestmark = pytest.mark.usefixtures("manager")
 
@@ -248,3 +249,32 @@ async def test_create_initial_manager_rejects_short_password(create_initial_mana
 
 async def test_create_initial_manager_accepts_exactly_eight_characters(create_initial_manager):
     await create_initial_manager.execute("Luis", "luis@hotel.mx", "12345678")
+
+
+# --- Tenant context ---
+
+
+async def test_login_activates_the_hotel_of_the_user_before_reading_it(login_user, tenant_context):
+    await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
+
+    assert tenant_context.activated_hotel_ids == [DEFAULT_HOTEL_ID]
+
+
+async def test_login_with_unknown_email_activates_no_hotel(login_user, tenant_context):
+    with pytest.raises(InvalidCredentialsError):
+        await login_user.execute(LoginCommand("nadie@hotel.mx", PASSWORD))
+
+    assert tenant_context.activated_hotel_ids == []
+
+
+async def test_resolve_session_hotel_returns_the_hotel_of_the_token(
+    login_user, resolve_session_hotel
+):
+    result = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
+
+    assert await resolve_session_hotel.execute(result.token) == DEFAULT_HOTEL_ID
+
+
+async def test_resolve_session_hotel_rejects_unknown_token(resolve_session_hotel):
+    with pytest.raises(InvalidSessionError):
+        await resolve_session_hotel.execute("unknown")

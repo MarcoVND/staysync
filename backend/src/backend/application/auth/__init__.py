@@ -9,6 +9,7 @@ from backend.application.auth.dto import (
 from backend.application.auth.get_current_user import GetCurrentUser
 from backend.application.auth.login_user import LoginUser
 from backend.application.auth.logout_user import LogoutUser
+from backend.application.auth.resolve_session_hotel import ResolveSessionHotel
 
 __all__ = [
     "AuthenticateSession",
@@ -20,4 +21,5 @@ __all__ = [
     "LoginResult",
     "LoginUser",
     "LogoutUser",
+    "ResolveSessionHotel",
 ]

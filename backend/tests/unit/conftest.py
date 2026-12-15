@@ -7,12 +7,14 @@ from backend.application.auth import (
     CreateInitialManager,
     LoginUser,
     LogoutUser,
+    ResolveSessionHotel,
 )
 from backend.domain.users import NewUser, User, UserRole
 from tests.unit.fakes import (
     FakeClock,
     FakePasswordHasher,
     FakeSessionTokenService,
+    FakeTenantContext,
     InMemoryUserRepository,
     InMemoryUserSessionRepository,
 )
@@ -38,6 +40,11 @@ def token_service() -> FakeSessionTokenService:
 
 
 @pytest.fixture
+def tenant_context() -> FakeTenantContext:
+    return FakeTenantContext()
+
+
+@pytest.fixture
 def users() -> InMemoryUserRepository:
     return InMemoryUserRepository()
 
@@ -55,9 +62,16 @@ async def manager(users: InMemoryUserRepository, hasher: FakePasswordHasher) -> 
 
 
 @pytest.fixture
-def login_user(users, sessions, hasher, token_service, clock) -> LoginUser:
+def login_user(users, sessions, tenant_context, hasher, token_service, clock) -> LoginUser:
     return LoginUser(
-        users, sessions, hasher, token_service, clock, MAX_LIFETIME, hasher.hash("dummy")
+        users,
+        sessions,
+        tenant_context,
+        hasher,
+        token_service,
+        clock,
+        MAX_LIFETIME,
+        hasher.hash("dummy"),
     )
 
 
@@ -74,3 +88,8 @@ def logout_user(sessions, clock) -> LogoutUser:
 @pytest.fixture
 def create_initial_manager(users, hasher) -> CreateInitialManager:
     return CreateInitialManager(users, hasher)
+
+
+@pytest.fixture
+def resolve_session_hotel(sessions, token_service) -> ResolveSessionHotel:
+    return ResolveSessionHotel(sessions, token_service)

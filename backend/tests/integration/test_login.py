@@ -7,7 +7,11 @@ from sqlalchemy import text
 from backend.domain.users import UserRole
 from tests.integration.conftest import PASSWORD, CreateUser
 
-INVALID_CREDENTIALS = {"detail": "Correo o contraseña incorrectos"}
+INVALID_CREDENTIALS = {
+    "code": "invalid_credentials",
+    "message": "Correo o contraseña incorrectos",
+    "details": None,
+}
 
 
 async def count_sessions(session_factory) -> int:

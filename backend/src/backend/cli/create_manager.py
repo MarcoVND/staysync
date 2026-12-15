@@ -45,9 +45,7 @@ async def _create_manager(hotel_slug: str, full_name: str, email: str, password:
         use_case = CreateManagerForHotel(
             SqlAlchemyHotelRepository(session),
             tenant_context,
-            CreateInitialManager(
-                SqlAlchemyUserRepository(session, tenant_context), PwdlibPasswordHasher()
-            ),
+            CreateInitialManager(SqlAlchemyUserRepository(session), PwdlibPasswordHasher()),
         )
         await use_case.execute(hotel_slug, full_name, email, password)
 

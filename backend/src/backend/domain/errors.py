@@ -35,3 +35,23 @@ class InvalidHotelSlugError(DomainError):
 
 class HotelSlugAlreadyExistsError(DomainError):
     """Another hotel already uses that slug."""
+
+
+class ResourceNotFoundError(DomainError):
+    """The record does not exist for the current hotel.
+
+    Records of other hotels are hidden by row-level security, so they raise this very same error:
+    the API answers 404 (never 403) and does not reveal that the record exists elsewhere.
+    """
+
+    def __init__(self, resource: str) -> None:
+        super().__init__(resource)
+        self.resource = resource
+
+
+class InvalidReferenceError(DomainError):
+    """A field points to a record that does not exist for the current hotel (for example a location of another hotel)."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(field)
+        self.field = field
