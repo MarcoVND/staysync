@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.32.0",
     "fastapi-users[sqlalchemy]>=15.0.5",
     "fastapi[standard]>=0.168.0",
+    "pyjwt>=2.15.1",
     "sqlalchemy>=2.0.59",
 ]
 

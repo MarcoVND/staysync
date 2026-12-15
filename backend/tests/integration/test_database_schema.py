@@ -958,17 +958,59 @@ async def test_catalog_matches_the_data_dictionary(engine: AsyncEngine, hotel_a:
             "AND column_name = 'hotel_id' AND is_nullable = 'NO' "
             "AND column_default = 'app_current_hotel_id()'",
         )
-    assert len(tables) == 30
+    assert len(tables) == 31
     assert sorted(views) == ["v_cash_shift_summary", "v_reservation_account"]
-    assert len(enums) == 18
+    assert len(enums) == 19
     assert sorted(functions) == [
         "app_current_hotel_id", "auth_find_session", "auth_find_token", "auth_find_user_by_email",
         "jobs_active_hotels", "provision_hotel",
     ]  # fmt: skip
     platform_tables = {t for t in tables if t.startswith("platform_")}
     assert len(platform_tables) == 4
-    assert sorted(isolated_tables) == sorted(set(tables) - platform_tables - {"hotels"})
+    # `login_attempts` has neither `hotel_id` nor RLS: the hotel of an email is unknown at login.
+    assert sorted(isolated_tables) == sorted(
+        set(tables) - platform_tables - {"hotels", "login_attempts"}
+    )
     assert len(isolated_tables) == 25
     assert sorted(rls_tables) == sorted([*isolated_tables, "hotels"])
     assert sorted(invoker_views) == sorted(views)
     assert sorted(scoped_tables) == sorted(isolated_tables)
+
+
+async def test_login_attempts_is_a_global_table_the_two_app_roles_can_write(
+    app_engine: AsyncEngine, platform_engine: AsyncEngine, engine: AsyncEngine
+):
+    async with transaction(engine) as connection:
+        columns = await scalars(
+            connection,
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'login_attempts'",
+        )
+        rls = await scalar(
+            connection, "SELECT relrowsecurity FROM pg_class WHERE relname = 'login_attempts'"
+        )
+        index = await scalar(
+            connection,
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_login_attempts_key'",
+        )
+    assert sorted(columns) == ["attempted_at", "email", "id", "ip_address", "scope"]
+    assert rls is False
+    assert "lower((email)::text)" in index and "attempted_at" in index
+
+    for role_engine, scope in ((app_engine, "hotel"), (platform_engine, "platform")):
+        async with transaction(role_engine) as connection:
+            await connection.execute(
+                text(
+                    "INSERT INTO login_attempts (scope, email, ip_address) "
+                    "VALUES (CAST(:scope AS login_scope), 'a@b.mx', '10.0.0.1')"
+                ),
+                {"scope": scope},
+            )
+            assert await scalar(connection, "SELECT count(*) FROM login_attempts") >= 1
+            deleted = await connection.execute(
+                text("DELETE FROM login_attempts WHERE email = 'a@b.mx'")
+            )
+            assert deleted.rowcount >= 1
+        # Nothing else: the attempts are append and delete only.
+        async with transaction(role_engine) as connection:
+            with pytest.raises(DBAPIError, match="permission denied"):
+                await connection.execute(text("UPDATE login_attempts SET email = 'x'"))

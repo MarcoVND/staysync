@@ -3,23 +3,23 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from backend.domain.access import ROLE_ACCESS, Module
-from backend.domain.sessions import UserSession
+from backend.domain.sessions import Session
 from backend.domain.users import UserRole, normalize_email
 
 START = datetime(2026, 1, 1, 8, 0, tzinfo=UTC)
 IDLE = timedelta(minutes=30)
 
 
-def make_session(**overrides) -> UserSession:
+def make_session(**overrides) -> Session:
     values = {
         "id": 1,
-        "user_id": 1,
-        "token_hash": "h",
+        "owner_id": 1,
+        "refresh_token_hash": "h",
         "created_at": START,
         "last_activity_at": START,
         "expires_at": START + timedelta(hours=12),
     }
-    return UserSession(**{**values, **overrides})
+    return Session(**{**values, **overrides})
 
 
 def test_session_is_active_right_after_creation():

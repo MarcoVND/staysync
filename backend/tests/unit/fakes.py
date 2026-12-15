@@ -1,16 +1,22 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from backend.domain.auth import LoginAttemptWindow
+from backend.domain.enums import HotelStatus, LoginScope
 from backend.domain.errors import EmailAlreadyRegisteredError
+from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.ports import (
     Clock,
+    HotelProfileReader,
+    LoginAttemptRepository,
     PasswordHasher,
-    SessionTokenService,
+    PlatformSessionRepository,
+    SessionRepository,
     TenantContext,
     UserRepository,
     UserSessionRepository,
 )
-from backend.domain.sessions import NewUserSession, UserSession
+from backend.domain.sessions import NewSession, Session
 from backend.domain.users import NewUser, User
 
 DEFAULT_HOTEL_ID = 1
@@ -41,18 +47,6 @@ class FakePasswordHasher(PasswordHasher):
         return password_hash == self.hash(password)
 
 
-class FakeSessionTokenService(SessionTokenService):
-    def __init__(self) -> None:
-        self._counter = 0
-
-    def generate(self) -> str:
-        self._counter += 1
-        return f"token-{self._counter}"
-
-    def hash(self, token: str) -> str:
-        return f"hash-of-{token}"
-
-
 class FakeTenantContext(TenantContext):
     """Records the hotels activated, in order."""
 
@@ -66,6 +60,7 @@ class FakeTenantContext(TenantContext):
 class InMemoryUserRepository(UserRepository):
     def __init__(self) -> None:
         self.users: dict[int, User] = {}
+        self.hotel_status = HotelStatus.ACTIVE
 
     async def get_by_id(self, user_id: int) -> User | None:
         return self.users.get(user_id)
@@ -73,9 +68,9 @@ class InMemoryUserRepository(UserRepository):
     async def get_by_email(self, normalized_email: str) -> User | None:
         return next((u for u in self.users.values() if u.email.lower() == normalized_email), None)
 
-    async def find_hotel_id_by_email(self, normalized_email: str) -> int | None:
+    async def find_hotel_access_by_email(self, normalized_email: str) -> HotelAccess | None:
         user = await self.get_by_email(normalized_email)
-        return user.hotel_id if user is not None else None
+        return HotelAccess(user.hotel_id, self.hotel_status) if user is not None else None
 
     async def add(self, new_user: NewUser) -> User:
         if await self.get_by_email(new_user.email) is not None:
@@ -100,15 +95,15 @@ class InMemoryUserRepository(UserRepository):
         self.users[user_id] = replace(self.users[user_id], is_active=False)
 
 
-class InMemoryUserSessionRepository(UserSessionRepository):
+class InMemorySessionRepository(SessionRepository):
     def __init__(self) -> None:
-        self.sessions: dict[int, UserSession] = {}
+        self.sessions: dict[int, Session] = {}
 
-    async def add(self, new_session: NewUserSession) -> UserSession:
-        session = UserSession(
+    async def add(self, new_session: NewSession) -> Session:
+        session = Session(
             id=len(self.sessions) + 1,
-            user_id=new_session.user_id,
-            token_hash=new_session.token_hash,
+            owner_id=new_session.owner_id,
+            refresh_token_hash=new_session.refresh_token_hash,
             created_at=new_session.created_at,
             last_activity_at=new_session.created_at,
             expires_at=new_session.expires_at,
@@ -118,15 +113,82 @@ class InMemoryUserSessionRepository(UserSessionRepository):
         self.sessions[session.id] = session
         return session
 
-    async def get_by_token_hash(self, token_hash: str) -> UserSession | None:
-        return next((s for s in self.sessions.values() if s.token_hash == token_hash), None)
+    async def get_by_id(self, session_id: int) -> Session | None:
+        return self.sessions.get(session_id)
 
-    async def find_hotel_id_by_token_hash(self, token_hash: str) -> int | None:
-        session = await self.get_by_token_hash(token_hash)
-        return DEFAULT_HOTEL_ID if session is not None else None
+    async def rotate_refresh_token(
+        self, session_id: int, expected_hash: str, new_hash: str, activity_at: datetime
+    ) -> bool:
+        session = self.sessions[session_id]
+        if session.refresh_token_hash != expected_hash or session.revoked_at is not None:
+            return False
+        self.sessions[session_id] = replace(
+            session, refresh_token_hash=new_hash, last_activity_at=activity_at
+        )
+        return True
 
     async def update_last_activity(self, session_id: int, activity_at: datetime) -> None:
         self.sessions[session_id] = replace(self.sessions[session_id], last_activity_at=activity_at)
 
     async def revoke(self, session_id: int, revoked_at: datetime) -> None:
-        self.sessions[session_id] = replace(self.sessions[session_id], revoked_at=revoked_at)
+        session = self.sessions[session_id]
+        if session.revoked_at is None:
+            self.sessions[session_id] = replace(session, revoked_at=revoked_at)
+
+    async def revoke_all_for_owner(self, owner_id: int, revoked_at: datetime) -> int:
+        open_ids = [
+            s.id for s in self.sessions.values() if s.owner_id == owner_id and s.revoked_at is None
+        ]
+        for session_id in open_ids:
+            await self.revoke(session_id, revoked_at)
+        return len(open_ids)
+
+
+class InMemoryUserSessionRepository(InMemorySessionRepository, UserSessionRepository):
+    pass
+
+
+class InMemoryPlatformSessionRepository(InMemorySessionRepository, PlatformSessionRepository):
+    pass
+
+
+class FakeHotelProfileReader(HotelProfileReader):
+    def __init__(self, status: HotelStatus = HotelStatus.ACTIVE) -> None:
+        self.status = status
+
+    async def get_current(self) -> HotelProfile | None:
+        return HotelProfile(
+            id=DEFAULT_HOTEL_ID,
+            name="Hotel Real del Gorrión",
+            timezone="America/Mexico_City",
+            status=self.status,
+        )
+
+
+class InMemoryLoginAttemptRepository(LoginAttemptRepository):
+    def __init__(self) -> None:
+        self.attempts: list[tuple[LoginScope, str, str | None, datetime]] = []
+
+    async def window(
+        self, scope: LoginScope, email: str, ip_address: str | None, since: datetime
+    ) -> LoginAttemptWindow:
+        times = [
+            at
+            for (s, e, ip, at) in self.attempts
+            if (s, e, ip) == (scope, email, ip_address) and at > since
+        ]
+        return LoginAttemptWindow(count=len(times), oldest_attempt_at=min(times, default=None))
+
+    async def record_failure(
+        self,
+        scope: LoginScope,
+        email: str,
+        ip_address: str | None,
+        attempted_at: datetime,
+        purge_before: datetime,
+    ) -> None:
+        self.attempts = [a for a in self.attempts if a[3] >= purge_before]
+        self.attempts.append((scope, email, ip_address, attempted_at))
+
+    async def clear(self, scope: LoginScope, email: str, ip_address: str | None) -> None:
+        self.attempts = [a for a in self.attempts if a[:3] != (scope, email, ip_address)]

@@ -121,3 +121,10 @@ class StaffNotificationType(StrEnum):
     ROOM_DIRTY = "room_dirty"
     TASK_ASSIGNED = "task_assigned"
     MAINTENANCE_REPORTED = "maintenance_reported"
+
+
+class LoginScope(StrEnum):
+    """Which login a failed attempt belongs to: the hotels app or the StaySync admin panel."""
+
+    HOTEL = "hotel"
+    PLATFORM = "platform"

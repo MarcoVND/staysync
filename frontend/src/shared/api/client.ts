@@ -11,14 +11,39 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
-/** GET `path` (relative to the API base URL) and return the parsed JSON body typed as `T`. */
-export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+export interface ApiRequestInit {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** Sent as JSON. */
+  body?: unknown
+  headers?: Record<string, string>
+  /** `include` sends and stores the httpOnly session cookie (auth endpoints only). */
+  credentials?: RequestCredentials
+  signal?: AbortSignal
+}
+
+/** Request `path` (relative to the API base URL) and return the parsed JSON body typed as `T`. */
+export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+  const { body, headers, ...rest } = init
   const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    method: 'GET',
-    headers: { Accept: 'application/json', ...init?.headers },
+    ...rest,
+    method: init.method ?? 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
-  const body = await readBody(response)
-  if (!response.ok) throw new ApiError(response.status, body)
-  return body as T
+  const parsed = await readBody(response)
+  if (!response.ok) throw new ApiError(response.status, parsed)
+  return parsed as T
+}
+
+/** GET `path` (relative to the API base URL) and return the parsed JSON body typed as `T`. */
+export function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+  return apiRequest<T>(path, {
+    method: 'GET',
+    signal: init?.signal ?? undefined,
+    headers: init?.headers as Record<string, string> | undefined,
+  })
 }
