@@ -51,6 +51,10 @@ class CannotChangeOwnRoleError(DomainError):
     """A manager asked to change their own role, which could leave them locked out."""
 
 
+class CannotDeactivateSelfError(DomainError):
+    """A user asked to deactivate their own account."""
+
+
 class FieldValidationError(DomainError):
     """A business rule on one field failed; the message (Spanish) is shown next to that field."""
 

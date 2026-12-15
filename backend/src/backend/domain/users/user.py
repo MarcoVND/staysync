@@ -49,7 +49,7 @@ def is_valid_email(normalized_email: str) -> bool:
 
 
 # Actions of the audit log that change a user; the latest of them is the "last modification".
-USER_MODIFICATION_ACTIONS = ("user_updated",)
+USER_MODIFICATION_ACTIONS = ("user_updated", "user_deactivated", "user_reactivated")
 
 
 class Unset(Enum):

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, UserRoundX } from 'lucide-react'
+import { ArrowLeft, UserCheck, UserRoundX, UserX } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ApiError } from '../../shared/api'
@@ -14,10 +15,12 @@ import {
   useToast,
 } from '../../shared/design-system'
 import { formatDateTime } from '../../shared/format'
+import { DeactivateUserDialog } from './DeactivateUserDialog'
 import { UserForm } from './UserForm'
 import { isFieldError } from './user-form-errors'
 import { userToFormValues } from './user-form-schema'
 import { statusOf } from './user-status'
+import { useReactivateUser } from './use-reactivate-user'
 import { fetchUser, updateUser, usersQueryKeys, type UserDetail } from './users-api'
 import styles from './UserDetailPage.module.css'
 
@@ -36,13 +39,15 @@ function lastModificationText(user: UserDetail, timeZone: string): string {
   return `Última modificación: ${who}, ${formatDateTime(user.last_modified_at, timeZone)}`
 }
 
-/** `/config/usuarios/:id`: the shared user form with the saved values. */
+/** `/config/usuarios/:id`: the shared user form with the saved values, and the user's status actions. */
 export function Component() {
   const params = useParams()
   const userId = Number(params.id)
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
   const queryClient = useQueryClient()
+  const [isDeactivating, setIsDeactivating] = useState(false)
+  const reactivation = useReactivateUser()
   const { notify } = useToast()
 
   const user = useQuery({
@@ -106,6 +111,29 @@ export function Component() {
               actions={
                 <>
                   <StatusBadge kind="user" status={statusOf(detail)} />
+                  {!isOwnAccount &&
+                    (detail.is_active ? (
+                      <Button
+                        variant="secondary"
+                        icon={UserX}
+                        onClick={() => {
+                          setIsDeactivating(true)
+                        }}
+                      >
+                        Desactivar
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        icon={UserCheck}
+                        loading={reactivation.isPending}
+                        onClick={() => {
+                          reactivation.mutate(detail.id)
+                        }}
+                      >
+                        Reactivar
+                      </Button>
+                    ))}
                 </>
               }
             />
@@ -136,6 +164,12 @@ export function Component() {
                 </div>
               </Card>
             </div>
+            <DeactivateUserDialog
+              user={isDeactivating ? detail : null}
+              onClose={() => {
+                setIsDeactivating(false)
+              }}
+            />
           </>
         )}
       </PageState>

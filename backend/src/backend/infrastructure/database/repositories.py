@@ -134,6 +134,11 @@ class SqlAlchemyUserRepository(UserRepository):
             raise LookupError(f"User {user_id} disappeared during its update")
         return updated
 
+    async def set_active(self, user_id: int, is_active: bool) -> None:
+        await self._session.execute(
+            update(UserModel).where(UserModel.id == user_id).values(is_active=is_active)
+        )
+
     async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
         conditions = _user_conditions(filters)
         total = (

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { MailPlus, UserPlus, Users } from 'lucide-react'
+import { MailPlus, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -7,6 +7,7 @@ import { hotelSessionStore, ROLE_LABELS, useSession, type HotelRole } from '../.
 import {
   Button,
   FormField,
+  IconButton,
   PageHeader,
   PageState,
   Select,
@@ -16,9 +17,11 @@ import {
   type TableColumn,
 } from '../../shared/design-system'
 import { formatDateTime } from '../../shared/format'
+import { DeactivateUserDialog } from './DeactivateUserDialog'
 import { NewUserPanel } from './NewUserPanel'
 import { ResendInvitationDialog } from './ResendInvitationDialog'
 import { statusOf } from './user-status'
+import { useReactivateUser } from './use-reactivate-user'
 import {
   fetchUsers,
   usersQueryKeys,
@@ -48,7 +51,7 @@ const STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: 'pending', label: 'Pendientes de activar' },
 ]
 
-/** `/config/usuarios`: the manager's list of users: create, open and resend. */
+/** `/config/usuarios`: the manager's list of users: create, open, resend, deactivate and reactivate. */
 export function Component() {
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
@@ -60,6 +63,8 @@ export function Component() {
   })
   const [isCreating, setIsCreating] = useState(false)
   const [userToInvite, setUserToInvite] = useState<UserSummary | null>(null)
+  const [userToDeactivate, setUserToDeactivate] = useState<UserSummary | null>(null)
+  const reactivation = useReactivateUser()
 
   const users = useQuery({
     queryKey: usersQueryKeys.list(params),
@@ -67,6 +72,8 @@ export function Component() {
     placeholderData: keepPreviousData,
   })
 
+  const isReactivating = (user: UserSummary) =>
+    reactivation.isPending && reactivation.variables === user.id
   const hasFilters = params.role !== '' || params.status !== ''
 
   const columns: TableColumn<UserSummary>[] = [
@@ -79,7 +86,11 @@ export function Component() {
         </Link>
       ),
     },
-    { id: 'email', header: 'Correo', cell: (user) => user.email },
+    {
+      id: 'email',
+      header: 'Correo',
+      cell: (user) => <EmailAddress email={user.email} />,
+    },
     { id: 'role', header: 'Rol', cell: (user) => ROLE_LABELS[user.role] },
     {
       id: 'location',
@@ -98,22 +109,44 @@ export function Component() {
         user.last_login_at ? formatDateTime(user.last_login_at, timeZone) : NO_ACCESS_YET,
     },
     {
+      // Icon buttons keep the column narrow enough for 1280 px; each one carries its full accessible
+      // name («Desactivar a Ana López») and a tooltip with the action.
       id: 'actions',
       header: 'Acciones',
       cell: (user) => (
         <div className={styles.actions}>
-          {user.pending_activation && (
-            <Button
-              variant="ghost"
+          {user.pending_activation && user.is_active && (
+            <IconButton
               icon={MailPlus}
-              aria-label={`Reenviar invitación a ${user.full_name}`}
+              label={`Reenviar invitación a ${user.full_name}`}
+              title="Reenviar invitación"
               onClick={() => {
                 setUserToInvite(user)
               }}
-            >
-              Reenviar invitación
-            </Button>
+            />
           )}
+          {user.id !== session?.user.id &&
+            (user.is_active ? (
+              <IconButton
+                icon={UserX}
+                label={`Desactivar a ${user.full_name}`}
+                title="Desactivar"
+                onClick={() => {
+                  setUserToDeactivate(user)
+                }}
+              />
+            ) : (
+              <IconButton
+                icon={UserCheck}
+                label={`Reactivar a ${user.full_name}`}
+                title="Reactivar"
+                disabled={isReactivating(user)}
+                aria-busy={isReactivating(user)}
+                onClick={() => {
+                  reactivation.mutate(user.id)
+                }}
+              />
+            ))}
         </div>
       ),
     },
@@ -193,6 +226,7 @@ export function Component() {
           columns={columns}
           rows={users.data?.items ?? []}
           getRowId={(user) => user.id}
+          rowClassName={(user) => (user.is_active ? undefined : styles.inactiveRow)}
           pagination={{
             page: params.page,
             pageSize: params.pageSize,
@@ -208,6 +242,12 @@ export function Component() {
         />
       </PageState>
       <NewUserPanel open={isCreating} onOpenChange={setIsCreating} />
+      <DeactivateUserDialog
+        user={userToDeactivate}
+        onClose={() => {
+          setUserToDeactivate(null)
+        }}
+      />
       <ResendInvitationDialog
         user={userToInvite}
         onClose={() => {
@@ -215,5 +255,18 @@ export function Component() {
         }}
       />
     </>
+  )
+}
+
+/** Lets the address break after the «@» (domain on its own line) before cutting a word. */
+function EmailAddress({ email }: { email: string }) {
+  const at = email.indexOf('@')
+  if (at < 0) return <span className={styles.email}>{email}</span>
+  return (
+    <span className={styles.email}>
+      {email.slice(0, at + 1)}
+      <wbr />
+      {email.slice(at + 1)}
+    </span>
   )
 }

@@ -6,7 +6,9 @@ from backend.api.access_control import require_module
 from backend.api.dependencies import (
     RequestContext,
     get_create_user,
+    get_deactivate_user,
     get_list_users,
+    get_reactivate_user,
     get_request_context,
     get_resend_invitation,
     get_update_user,
@@ -22,8 +24,10 @@ from backend.api.schemas import (
 from backend.application.users import (
     CreateUser,
     CreateUserCommand,
+    DeactivateUser,
     GetUser,
     ListUsers,
+    ReactivateUser,
     ResendInvitation,
     UpdateUser,
     UpdateUserCommand,
@@ -101,3 +105,23 @@ async def update_user(
         **body.sent_changes(),  # type: ignore[arg-type]
     )
     return UserDetailResponse.from_detail(await update_user_use_case.execute(command))
+
+
+@router.post("/{user_id}/desactivar", response_model=UserDetailResponse)
+async def deactivate_user(
+    user_id: int,
+    deactivate_user_use_case: Annotated[DeactivateUser, Depends(get_deactivate_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> UserDetailResponse:
+    detail = await deactivate_user_use_case.execute(user_id, context.actor, context.ip_address)
+    return UserDetailResponse.from_detail(detail)
+
+
+@router.post("/{user_id}/reactivar", response_model=UserDetailResponse)
+async def reactivate_user(
+    user_id: int,
+    reactivate_user_use_case: Annotated[ReactivateUser, Depends(get_reactivate_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> UserDetailResponse:
+    detail = await reactivate_user_use_case.execute(user_id, context.actor, context.ip_address)
+    return UserDetailResponse.from_detail(detail)
