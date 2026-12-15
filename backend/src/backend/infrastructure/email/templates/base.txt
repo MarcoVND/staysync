@@ -1,0 +1,7 @@
+{{ brand_name }}
+{{ "=" * (brand_name | length) }}
+
+{% block content %}{% endblock %}
+
+--
+Este es un mensaje automático de {{ brand_name }}. Por favor, no respondas a este correo.

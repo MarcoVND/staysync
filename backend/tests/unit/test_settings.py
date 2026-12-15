@@ -58,3 +58,30 @@ def test_session_defaults_match_the_requirements():
     assert default.login_max_attempts == 5
     assert default.login_attempt_window == timedelta(minutes=15)
     assert Settings.model_fields["cookie_secure"].default is True  # the tests turn it off
+
+
+def test_email_defaults_and_the_console_fallback():
+    default = settings()
+
+    assert default.email_worker_interval_seconds == 15
+    assert default.email_retry_policy.base_delay == timedelta(minutes=1)
+    assert default.resend_api_key_value is None
+    assert default.require_email_from() == "noreply@staysync.local"
+
+
+def test_an_empty_resend_key_means_console_and_a_real_one_needs_a_sender_address():
+    assert settings(resend_api_key="  ").resend_api_key_value is None
+    configured = settings(resend_api_key="re_key")
+    assert configured.resend_api_key_value == "re_key"
+    with pytest.raises(MissingSettingError, match="STAYSYNC_EMAIL_FROM"):
+        configured.require_email_from()
+    assert (
+        settings(resend_api_key="re_key", email_from="avisos@staysync.mx").require_email_from()
+        == "avisos@staysync.mx"
+    )
+
+
+def test_the_retry_base_delay_is_configurable():
+    assert settings(email_retry_base_delay_seconds=10).email_retry_policy.base_delay == timedelta(
+        seconds=10
+    )

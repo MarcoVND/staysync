@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import paragraph, details, button %}
+{% block content %}
+{% call paragraph() %}Hola {{ guest_name }}, recibimos tu pago. Este es tu comprobante.{% endcall %}
+{{ details([("Folio", folio), ("Concepto", payment_concept), ("Monto", amount), ("Forma de pago", payment_method), ("Fecha", paid_at)]) }}
+{% call paragraph() %}Gracias por tu pago.{% endcall %}
+{% endblock %}

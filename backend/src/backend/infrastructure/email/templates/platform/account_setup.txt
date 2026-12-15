@@ -1,0 +1,9 @@
+{% extends "base.txt" %}
+{% block content %}
+Hola {{ full_name }}, se creó tu cuenta del panel de StaySync con el rol de {{ role_name }}.
+
+Abre este enlace para elegir tu contraseña y activar tu cuenta:
+{{ setup_link }}
+
+El enlace vence en {{ expires_in_hours }} horas y solo se puede usar una vez.
+{% endblock %}

@@ -1,6 +1,9 @@
 """Outgoing e-mails and in-app notifications for the staff."""
 
-from sqlalchemy import CheckConstraint, Index, String, Text, text
+from typing import Any
+
+from sqlalchemy import CheckConstraint, Index, SmallInteger, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.domain.enums import EmailStatus, EmailType, StaffNotificationType
@@ -27,7 +30,15 @@ class EmailNotificationModel(HotelScopedMixin, Base):
         tenant_foreign_key("payment_id", "payments"),
         tenant_foreign_key("user_id", "users"),
         CheckConstraint("status <> 'sent' OR sent_at IS NOT NULL", name="sent_requires_sent_at"),
+        CheckConstraint("attempt_count BETWEEN 0 AND 3", name="attempt_count_range"),
         Index("ix_email_notifications_reservation_id", "reservation_id"),
+        # The queue of the worker: due emails of a hotel, oldest first.
+        Index(
+            "ix_email_notifications_due",
+            "hotel_id",
+            func.coalesce(text("next_attempt_at"), text("scheduled_for"), text("created_at")),
+            postgresql_where=text("status = 'queued'"),
+        ),
     )
 
     id: Mapped[PrimaryKey]
@@ -38,6 +49,9 @@ class EmailNotificationModel(HotelScopedMixin, Base):
     user_id: Mapped[BigId | None]
     status: Mapped[EmailStatus] = mapped_column(EmailStatusType, server_default=text("'queued'"))
     scheduled_for: Mapped[Timestamp | None]
+    attempt_count: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    next_attempt_at: Mapped[Timestamp | None]
+    template_data: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
     provider_message_id: Mapped[str | None] = mapped_column(String(100))
     error_message: Mapped[str | None] = mapped_column(Text)
     sent_at: Mapped[Timestamp | None]

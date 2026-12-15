@@ -4,7 +4,15 @@ from pathlib import Path
 import pytest
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src" / "backend"
-FORBIDDEN_IN_INNER_LAYERS = {"fastapi", "starlette", "sqlalchemy", "pydantic_settings", "pydantic"}
+FORBIDDEN_IN_INNER_LAYERS = {
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "pydantic_settings",
+    "pydantic",
+    "httpx",
+    "jinja2",
+}
 
 
 def imported_top_level_modules(source_file: Path) -> set[str]:

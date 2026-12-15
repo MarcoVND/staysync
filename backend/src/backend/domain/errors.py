@@ -73,3 +73,32 @@ class InvalidReferenceError(DomainError):
     def __init__(self, field: str) -> None:
         super().__init__(field)
         self.field = field
+
+
+class InvalidEmailRecipientError(DomainError):
+    """The recipient is not a usable single email address."""
+
+
+class MissingTemplateVariablesError(DomainError):
+    """An email was built without some variables its template needs."""
+
+    def __init__(self, template_name: str, missing: frozenset[str]) -> None:
+        super().__init__(template_name, sorted(missing))
+        self.template_name = template_name
+        self.missing = missing
+
+
+class EmailRenderError(DomainError):
+    """The template of an email cannot be rendered. Retrying will not help."""
+
+
+class EmailDeliveryError(DomainError):
+    """The email provider did not accept the message."""
+
+
+class TransientEmailError(EmailDeliveryError):
+    """Worth retrying later: timeout, network failure, rate limit or a provider outage."""
+
+
+class PermanentEmailError(EmailDeliveryError):
+    """Retrying cannot succeed: the provider rejected the message itself."""

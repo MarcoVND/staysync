@@ -1,0 +1,10 @@
+{% extends "base.txt" %}
+{% block content %}
+Hola {{ guest_name }}, tu reservación fue cancelada.
+
+Folio: {{ folio }}
+Llegada: {{ check_in_date }}
+Salida: {{ check_out_date }}
+
+Si tienes dudas, comunícate con el hotel.
+{% endblock %}

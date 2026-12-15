@@ -37,3 +37,11 @@ class HotelAccess:
 
     hotel_id: int
     status: HotelStatus
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveHotel:
+    """A hotel that background jobs must serve."""
+
+    id: int
+    timezone: str

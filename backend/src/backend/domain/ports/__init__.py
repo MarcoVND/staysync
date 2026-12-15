@@ -1,4 +1,13 @@
 from backend.domain.ports.audit import AuditLog, PlatformAuditLog
+from backend.domain.ports.emails import (
+    ActiveHotelDirectory,
+    EmailOutbox,
+    EmailQueue,
+    EmailRenderer,
+    EmailSender,
+    HotelEmailScope,
+    HotelEmailScopeFactory,
+)
 from backend.domain.ports.repositories import (
     HotelProfileReader,
     HotelRepository,
@@ -18,9 +27,16 @@ from backend.domain.ports.services import (
 )
 
 __all__ = [
+    "ActiveHotelDirectory",
     "AuditLog",
     "Clock",
     "DatabaseHealthCheck",
+    "EmailOutbox",
+    "EmailQueue",
+    "EmailRenderer",
+    "EmailSender",
+    "HotelEmailScope",
+    "HotelEmailScopeFactory",
     "HotelProfileReader",
     "HotelRepository",
     "LoginAttemptRepository",
