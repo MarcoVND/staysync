@@ -5,7 +5,11 @@ from sqlalchemy import text
 
 from tests.integration.conftest import CreateUser, bearer, login
 
-INVALID_SESSION = {"detail": "Tu sesión no es válida o ha expirado"}
+INVALID_SESSION = {
+    "code": "unauthenticated",
+    "message": "Tu sesión no es válida o ha expirado",
+    "details": None,
+}
 
 
 def assert_invalid_session(response: httpx.Response) -> None:

@@ -10,7 +10,15 @@ class UserRepository(ABC):
     async def get_by_id(self, user_id: int) -> User | None: ...
 
     @abstractmethod
-    async def get_by_email(self, normalized_email: str) -> User | None: ...
+    async def get_by_email(self, normalized_email: str) -> User | None:
+        """Find a user of the hotel set in the tenant context."""
+
+    @abstractmethod
+    async def find_hotel_id_by_email(self, normalized_email: str) -> int | None:
+        """Hotel that owns the email, or None if it is unknown or the hotel cannot log in.
+
+        Not hotel-scoped: it is the lookup that tells which hotel to activate before logging in.
+        """
 
     @abstractmethod
     async def add(self, new_user: NewUser) -> User:
@@ -25,7 +33,15 @@ class UserSessionRepository(ABC):
     async def add(self, new_session: NewUserSession) -> UserSession: ...
 
     @abstractmethod
-    async def get_by_token_hash(self, token_hash: str) -> UserSession | None: ...
+    async def get_by_token_hash(self, token_hash: str) -> UserSession | None:
+        """Find a session of the hotel set in the tenant context."""
+
+    @abstractmethod
+    async def find_hotel_id_by_token_hash(self, token_hash: str) -> int | None:
+        """Hotel of the session, or None if the token is unknown.
+
+        Not hotel-scoped: it is the lookup that tells which hotel to activate for a request.
+        """
 
     @abstractmethod
     async def update_last_activity(self, session_id: int, activity_at: datetime) -> None: ...

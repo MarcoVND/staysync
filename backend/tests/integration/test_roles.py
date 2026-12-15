@@ -4,7 +4,11 @@ import pytest
 from backend.domain.users import UserRole
 from tests.integration.conftest import CreateLocation, CreateUser, bearer, login
 
-FORBIDDEN = {"detail": "No tienes permiso para realizar esta acción"}
+FORBIDDEN = {
+    "code": "forbidden",
+    "message": "No tienes permiso para realizar esta acción",
+    "details": None,
+}
 PROTECTED_ROUTES = ["/test-modules/reports", "/test-modules/configuration"]
 
 
@@ -38,7 +42,11 @@ async def test_missing_session_returns_401_before_403(client: httpx.AsyncClient,
     response = await client.get(route)
 
     assert response.status_code == 401
-    assert response.json() == {"detail": "Tu sesión no es válida o ha expirado"}
+    assert response.json() == {
+        "code": "unauthenticated",
+        "message": "Tu sesión no es válida o ha expirado",
+        "details": None,
+    }
 
 
 async def test_housekeeping_is_forbidden_from_reports(

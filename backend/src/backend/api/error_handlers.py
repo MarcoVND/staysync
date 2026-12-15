@@ -1,38 +1,188 @@
-from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse
+import logging
+from collections.abc import Awaitable, Callable
+from http import HTTPStatus
+from typing import Any
 
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from backend.api.schemas.errors import ErrorResponse
 from backend.domain.errors import (
+    EmailAlreadyRegisteredError,
+    HotelNotFoundError,
+    HotelSlugAlreadyExistsError,
     InvalidCredentialsError,
+    InvalidReferenceError,
     InvalidSessionError,
     ModuleAccessDeniedError,
+    ResourceNotFoundError,
 )
+
+logger = logging.getLogger(__name__)
+
+# Stable machine readable codes of the error envelope `{"code", "message", "details"}`.
+UNAUTHENTICATED = "unauthenticated"
+INVALID_CREDENTIALS = "invalid_credentials"
+FORBIDDEN = "forbidden"
+NOT_FOUND = "not_found"
+METHOD_NOT_ALLOWED = "method_not_allowed"
+CONFLICT = "conflict"
+VALIDATION_ERROR = "validation_error"
+HTTP_ERROR = "http_error"
+INTERNAL_ERROR = "internal_error"
 
 INVALID_CREDENTIALS_MESSAGE = "Correo o contraseña incorrectos"
 INVALID_SESSION_MESSAGE = "Tu sesión no es válida o ha expirado"
 ACCESS_DENIED_MESSAGE = "No tienes permiso para realizar esta acción"
+NOT_FOUND_MESSAGE = "No se encontró el recurso solicitado"
+METHOD_NOT_ALLOWED_MESSAGE = "Método no permitido para este recurso"
+EMAIL_TAKEN_MESSAGE = "Ya existe un usuario con ese correo"
+SLUG_TAKEN_MESSAGE = "Ya existe un hotel con ese identificador"
+VALIDATION_MESSAGE = "Los datos enviados no son válidos"
+INVALID_REFERENCE_MESSAGE = "El registro indicado no existe"
+INTERNAL_ERROR_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo más tarde"
+GENERIC_HTTP_ERROR_MESSAGE = "No se pudo procesar la solicitud"
+
+FIELD_ERROR_MESSAGES = {
+    "missing": "Este campo es obligatorio",
+    "string_too_long": "El texto es demasiado largo",
+    "string_too_short": "El texto es demasiado corto",
+    "string_type": "Debe ser un texto",
+    "int_type": "Debe ser un número entero",
+    "int_parsing": "Debe ser un número entero",
+    "bool_type": "Debe ser verdadero o falso",
+    "json_invalid": "El cuerpo de la solicitud no es un JSON válido",
+    "enum": "El valor no es una opción válida",
+    "greater_than": "El valor es demasiado pequeño",
+    "greater_than_equal": "El valor es demasiado pequeño",
+    "less_than": "El valor es demasiado grande",
+    "less_than_equal": "El valor es demasiado grande",
+}
+DEFAULT_FIELD_ERROR_MESSAGE = "El valor no es válido"
+# The first element of a validation error location says where the value came from.
+REQUEST_PARTS = {"body", "query", "path", "header", "cookie"}
+BODY_FIELD = "body"
+
+WWW_AUTHENTICATE_BEARER = {"WWW-Authenticate": "Bearer"}
+
+ExceptionHandler = Callable[[Request, Any], Awaitable[JSONResponse]]
 
 
-def _error_response(
-    status_code: int, message: str, headers: dict[str, str] | None = None
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-    return JSONResponse(status_code=status_code, content={"detail": message}, headers=headers)
+    envelope = ErrorResponse(code=code, message=message, details=details)
+    return JSONResponse(status_code=status_code, content=envelope.model_dump(), headers=headers)
+
+
+def validation_details(errors: list[Any]) -> dict[str, list[str]]:
+    """Map FastAPI validation errors to `{field: [messages in Spanish]}`."""
+    details: dict[str, list[str]] = {}
+    for error in errors:
+        location = [str(part) for part in error["loc"]]
+        if location and location[0] in REQUEST_PARTS:
+            location = location[1:]
+        field = ".".join(location) or BODY_FIELD
+        message = FIELD_ERROR_MESSAGES.get(error["type"], DEFAULT_FIELD_ERROR_MESSAGE)
+        details.setdefault(field, []).append(message)
+    return details
 
 
 async def _handle_invalid_credentials(_request: Request, _error: Exception) -> JSONResponse:
-    return _error_response(status.HTTP_401_UNAUTHORIZED, INVALID_CREDENTIALS_MESSAGE)
+    return error_response(
+        status.HTTP_401_UNAUTHORIZED, INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE
+    )
 
 
 async def _handle_invalid_session(_request: Request, _error: Exception) -> JSONResponse:
-    return _error_response(
-        status.HTTP_401_UNAUTHORIZED, INVALID_SESSION_MESSAGE, {"WWW-Authenticate": "Bearer"}
+    return error_response(
+        status.HTTP_401_UNAUTHORIZED,
+        UNAUTHENTICATED,
+        INVALID_SESSION_MESSAGE,
+        headers=WWW_AUTHENTICATE_BEARER,
     )
 
 
 async def _handle_access_denied(_request: Request, _error: Exception) -> JSONResponse:
-    return _error_response(status.HTTP_403_FORBIDDEN, ACCESS_DENIED_MESSAGE)
+    return error_response(status.HTTP_403_FORBIDDEN, FORBIDDEN, ACCESS_DENIED_MESSAGE)
+
+
+async def _handle_not_found(_request: Request, error: ResourceNotFoundError) -> JSONResponse:
+    return error_response(
+        status.HTTP_404_NOT_FOUND, NOT_FOUND, NOT_FOUND_MESSAGE, {"resource": error.resource}
+    )
+
+
+async def _handle_hotel_not_found(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_404_NOT_FOUND, NOT_FOUND, NOT_FOUND_MESSAGE)
+
+
+async def _handle_email_taken(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_409_CONFLICT, CONFLICT, EMAIL_TAKEN_MESSAGE)
+
+
+async def _handle_slug_taken(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_409_CONFLICT, CONFLICT, SLUG_TAKEN_MESSAGE)
+
+
+async def _handle_invalid_reference(
+    _request: Request, error: InvalidReferenceError
+) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        VALIDATION_ERROR,
+        VALIDATION_MESSAGE,
+        {error.field: [INVALID_REFERENCE_MESSAGE]},
+    )
+
+
+async def _handle_request_validation(
+    _request: Request, error: RequestValidationError
+) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        VALIDATION_ERROR,
+        VALIDATION_MESSAGE,
+        validation_details(list(error.errors())),
+    )
+
+
+async def _handle_http_exception(_request: Request, error: StarletteHTTPException) -> JSONResponse:
+    code, message = {
+        status.HTTP_401_UNAUTHORIZED: (UNAUTHENTICATED, INVALID_SESSION_MESSAGE),
+        status.HTTP_403_FORBIDDEN: (FORBIDDEN, ACCESS_DENIED_MESSAGE),
+        status.HTTP_404_NOT_FOUND: (NOT_FOUND, NOT_FOUND_MESSAGE),
+        status.HTTP_405_METHOD_NOT_ALLOWED: (METHOD_NOT_ALLOWED, METHOD_NOT_ALLOWED_MESSAGE),
+    }.get(error.status_code, (HTTP_ERROR, GENERIC_HTTP_ERROR_MESSAGE))
+    headers = dict(error.headers) if error.headers else None
+    return error_response(error.status_code, code, message, headers=headers)
+
+
+async def _handle_unexpected_error(_request: Request, error: Exception) -> JSONResponse:
+    # The details only go to the log: the client never receives a stack trace.
+    logger.error("Unhandled error", exc_info=error)
+    return error_response(HTTPStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE)
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(InvalidCredentialsError, _handle_invalid_credentials)
-    app.add_exception_handler(InvalidSessionError, _handle_invalid_session)
-    app.add_exception_handler(ModuleAccessDeniedError, _handle_access_denied)
+    handlers: dict[type[Exception], ExceptionHandler] = {
+        InvalidCredentialsError: _handle_invalid_credentials,
+        InvalidSessionError: _handle_invalid_session,
+        ModuleAccessDeniedError: _handle_access_denied,
+        ResourceNotFoundError: _handle_not_found,
+        HotelNotFoundError: _handle_hotel_not_found,
+        EmailAlreadyRegisteredError: _handle_email_taken,
+        HotelSlugAlreadyExistsError: _handle_slug_taken,
+        InvalidReferenceError: _handle_invalid_reference,
+        RequestValidationError: _handle_request_validation,
+        StarletteHTTPException: _handle_http_exception,
+        Exception: _handle_unexpected_error,
+    }
+    for exception_class, handler in handlers.items():
+        app.add_exception_handler(exception_class, handler)
