@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 
 from backend.api.error_handlers import register_error_handlers
-from backend.api.routers import auth, health
+from backend.api.routers import auth, health, locations, users
 from backend.infrastructure.config import get_settings
 from backend.infrastructure.version import get_application_version
 
@@ -16,6 +16,8 @@ def create_api_router() -> APIRouter:
     api_router = APIRouter(prefix=API_PREFIX)
     api_router.include_router(health.router)
     api_router.include_router(auth.router)
+    api_router.include_router(users.router)
+    api_router.include_router(locations.router)
     return api_router
 
 

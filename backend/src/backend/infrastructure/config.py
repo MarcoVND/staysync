@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     access_token_lifetime_minutes: int = 15
     # The refresh token cookie is only sent over HTTPS unless this is false (local development).
     cookie_secure: bool = True
+    # How long the link to define a password (new user invitation) works.
+    account_setup_token_lifetime_hours: int = 72
     # Failed logins allowed per (email, IP) in the window; then 429.
     login_max_attempts: int = 5
     login_attempt_window_minutes: int = 15
@@ -91,6 +93,10 @@ class Settings(BaseSettings):
         return timedelta(minutes=self.login_attempt_window_minutes)
 
     @property
+    def account_setup_token_lifetime(self) -> timedelta:
+        return timedelta(hours=self.account_setup_token_lifetime_hours)
+
+    @property
     def resend_api_key_value(self) -> str | None:
         """The Resend key, or None when it is unset or empty (then emails go to the console)."""
         if self.resend_api_key is None or not self.resend_api_key.get_secret_value().strip():
@@ -100,6 +106,12 @@ class Settings(BaseSettings):
     @property
     def email_retry_policy(self) -> RetryPolicy:
         return RetryPolicy(base_delay=timedelta(seconds=self.email_retry_base_delay_seconds))
+
+    def require_public_app_url(self) -> str:
+        """Base of the links inside emails. Without it an invitation would carry a broken link."""
+        if self.public_app_url and self.public_app_url.strip():
+            return self.public_app_url.strip()
+        raise MissingSettingError("Falta configurar STAYSYNC_PUBLIC_APP_URL.")
 
     def require_email_from(self) -> str:
         """Address that sends the emails. Only the console sender may fall back to a fake one."""

@@ -11,8 +11,9 @@ from backend.domain.errors import (
     InvalidReferenceError,
 )
 from backend.domain.hotels import HotelAccess
+from backend.domain.pagination import Page, PageRequest
 from backend.domain.ports import HotelRepository, UserRepository
-from backend.domain.users import NewUser, User
+from backend.domain.users import NewUser, User, UserFilters, UserStatus
 from backend.infrastructure.database.models import HotelModel, LocationModel, UserModel
 
 EMAIL_UNIQUE_INDEX_NAME = "users_email_lower_uq"
@@ -37,6 +38,20 @@ def _to_user(model: UserModel, location_name: str | None = None) -> User:
         last_login_at=model.last_login_at,
         location_name=location_name,
     )
+
+
+def _user_conditions(filters: UserFilters) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = []
+    if filters.role is not None:
+        conditions.append(UserModel.role == filters.role)
+    match filters.status:
+        case UserStatus.ACTIVE:
+            conditions += [UserModel.is_active.is_(True), UserModel.password_hash.is_not(None)]
+        case UserStatus.INACTIVE:
+            conditions.append(UserModel.is_active.is_(False))
+        case UserStatus.PENDING:
+            conditions += [UserModel.is_active.is_(True), UserModel.password_hash.is_(None)]
+    return conditions
 
 
 class SqlAlchemyUserRepository(UserRepository):
@@ -95,6 +110,26 @@ class SqlAlchemyUserRepository(UserRepository):
             raise
         await self._session.refresh(model)
         return _to_user(model)
+
+    async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
+        conditions = _user_conditions(filters)
+        total = (
+            await self._session.execute(select(func.count(UserModel.id)).where(*conditions))
+        ).scalar_one()
+        rows = await self._session.execute(
+            select(UserModel, LocationModel.name)
+            .outerjoin(LocationModel, LocationModel.id == UserModel.location_id)
+            .where(*conditions)
+            .order_by(func.lower(UserModel.full_name), UserModel.id)
+            .limit(page_request.page_size)
+            .offset(page_request.offset)
+        )
+        return Page(
+            items=tuple(_to_user(row[0], row[1]) for row in rows),
+            total=total,
+            page=page_request.page,
+            page_size=page_request.page_size,
+        )
 
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None:
         await self._session.execute(

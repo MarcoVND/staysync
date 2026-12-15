@@ -145,6 +145,13 @@
   --status-reservation-cancelled-fg: var(--color-danger-800);
   --status-reservation-no-show-bg: var(--color-danger-700);
   --status-reservation-no-show-fg: var(--color-white);
+  /* Users */
+  --status-user-active-bg: var(--color-success-100);
+  --status-user-active-fg: var(--color-success-800);
+  --status-user-inactive-bg: var(--color-base-100);
+  --status-user-inactive-fg: var(--color-base-800);
+  --status-user-pending-activation-bg: var(--color-secondary-200);
+  --status-user-pending-activation-fg: var(--color-secondary-900);
 
   /* ---- Feedback (toasts, alerts) ---- */
   --feedback-success-bg: var(--color-success-50);

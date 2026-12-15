@@ -19,6 +19,7 @@ export {
   can,
   canAny,
   homePathFor,
+  ROLE_LABELS,
   type HotelModule,
   type HotelRole,
 } from './permissions'

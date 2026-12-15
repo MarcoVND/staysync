@@ -9,15 +9,17 @@ import {
   House,
   Settings,
   Sparkles,
+  Users,
   TriangleAlert,
   Wallet,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
 
-import { canAny, type HotelRole } from '../../shared/auth'
+import { canAny, ROLE_LABELS, type HotelRole } from '../../shared/auth'
 import { PATH_MODULES, type PrivatePath } from '../route-access'
 
+export { ROLE_LABELS }
 export type { HotelRole }
 
 export interface MenuItem {
@@ -43,6 +45,7 @@ export const STAFF_MENU: readonly MenuItem[] = [
   { id: 'maintenance', label: 'Mantenimiento', path: '/mantenimiento', icon: Wrench },
   { id: 'reports', label: 'Reportes', path: '/reportes', icon: ChartColumn },
   { id: 'settings', label: 'Configuración', path: '/configuracion', icon: Settings },
+  { id: 'users', label: 'Usuarios', path: '/config/usuarios', icon: Users },
 ]
 
 export const HOUSEKEEPING_MENU: readonly MenuItem[] = [
@@ -51,12 +54,6 @@ export const HOUSEKEEPING_MENU: readonly MenuItem[] = [
   { id: 'report-issue', label: 'Reportar falla', path: '/reportar-falla', icon: TriangleAlert, inBottomBar: true },
   { id: 'notifications', label: 'Notificaciones', path: '/notificaciones', icon: Bell, inBottomBar: true },
 ]
-
-export const ROLE_LABELS: Record<HotelRole, string> = {
-  manager: 'Gerente',
-  receptionist: 'Recepcionista',
-  housekeeping: 'Personal de limpieza',
-}
 
 export function menuItemsForRole(menu: readonly MenuItem[], role: HotelRole): MenuItem[] {
   return menu.filter((item) => canAny(role, PATH_MODULES[item.path]))

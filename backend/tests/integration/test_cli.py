@@ -66,7 +66,7 @@ async def test_create_manager_rejects_short_password(engine, session_factory, ho
     result = await run_create_manager("corta12")
 
     assert result.exit_code != 0
-    assert "al menos 8 caracteres" in result.output
+    assert "al menos 10 caracteres" in result.output
     assert await count_users(session_factory) == 0
 
 

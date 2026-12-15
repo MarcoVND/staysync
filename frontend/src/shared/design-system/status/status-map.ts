@@ -14,6 +14,8 @@ export type ReservationStatus =
   | 'cancelled'
   | 'no_show'
 
+export type UserStatus = 'active' | 'inactive' | 'pending_activation'
+
 export interface StatusAppearance {
   /** Text shown to the user, in Spanish. */
   label: string
@@ -38,5 +40,12 @@ export const RESERVATION_STATUS_APPEARANCE: Record<ReservationStatus, StatusAppe
   no_show: { label: 'No-show', token: '--status-reservation-no-show' },
 }
 
+export const USER_STATUS_APPEARANCE: Record<UserStatus, StatusAppearance> = {
+  active: { label: 'Activo', token: '--status-user-active' },
+  inactive: { label: 'Inactivo', token: '--status-user-inactive' },
+  pending_activation: { label: 'Pendiente de activar', token: '--status-user-pending-activation' },
+}
+
 export const ROOM_STATUSES = Object.keys(ROOM_STATUS_APPEARANCE) as RoomStatus[]
 export const RESERVATION_STATUSES = Object.keys(RESERVATION_STATUS_APPEARANCE) as ReservationStatus[]
+export const USER_STATUSES = Object.keys(USER_STATUS_APPEARANCE) as UserStatus[]

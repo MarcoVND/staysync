@@ -18,6 +18,12 @@ class TokenHasher(ABC):
         """Deterministic hash of a token, safe to store and index."""
 
 
+class TokenGenerator(ABC):
+    @abstractmethod
+    def generate(self) -> str:
+        """A new unguessable token for a link sent by email. Store only its hash."""
+
+
 class TokenService(ABC):
     """Issues and validates the signed tokens. Expiry is checked against the application `Clock`."""
 

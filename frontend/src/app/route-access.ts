@@ -11,6 +11,7 @@ export const PATH_MODULES = {
   '/mantenimiento': ['front_desk'],
   '/reportes': ['reports'],
   '/configuracion': ['configuration'],
+  '/config/usuarios': ['users'],
   '/mis-tareas': ['housekeeping'],
   '/pendientes': ['housekeeping'],
   '/reportar-falla': ['housekeeping'],

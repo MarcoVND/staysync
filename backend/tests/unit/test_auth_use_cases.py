@@ -333,8 +333,8 @@ async def test_create_initial_manager_rejects_short_password(create_initial_mana
     assert len(users.users) == 1
 
 
-async def test_create_initial_manager_accepts_exactly_eight_characters(create_initial_manager):
-    await create_initial_manager.execute("Luis", "luis@hotel.mx", "12345678")
+async def test_create_initial_manager_accepts_exactly_ten_characters(create_initial_manager):
+    await create_initial_manager.execute("Luis", "luis@hotel.mx", "1234567890")
 
 
 # --- Tenant context ---

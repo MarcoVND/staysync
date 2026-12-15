@@ -2,10 +2,13 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 
 from backend.domain.auth import LoginAttemptWindow
-from backend.domain.enums import LoginScope
+from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.hotels import HotelAccess, HotelProfile
+from backend.domain.locations import Location
+from backend.domain.pagination import Page, PageRequest
 from backend.domain.sessions import NewSession, Session
-from backend.domain.users import NewUser, User
+from backend.domain.tokens import NewAuthToken
+from backend.domain.users import NewUser, User, UserFilters
 
 
 class UserRepository(ABC):
@@ -28,7 +31,36 @@ class UserRepository(ABC):
         """Persist a user. Raises EmailAlreadyRegisteredError if the email is taken."""
 
     @abstractmethod
+    async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
+        """Users of the hotel in the tenant context, ordered by name (then id) so pages are stable."""
+
+    @abstractmethod
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None: ...
+
+
+class AuthTokenRepository(ABC):
+    """Single-use links (`auth_tokens`) of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def add(self, new_token: NewAuthToken) -> None: ...
+
+    @abstractmethod
+    async def mark_unused_as_used(
+        self, user_id: int, purpose: AuthTokenPurpose, used_at: datetime
+    ) -> int:
+        """Set `used_at` on every unused token of the user and purpose; returns how many there were."""
+
+
+class LocationRepository(ABC):
+    """Locations of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_active(self) -> list[Location]:
+        """Active locations ordered by name."""
+
+    @abstractmethod
+    async def get_active(self, location_id: int) -> Location | None:
+        """The location if it is active and belongs to the hotel; None otherwise."""
 
 
 class SessionRepository(ABC):
