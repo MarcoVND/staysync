@@ -142,6 +142,20 @@ describe('UsersPage list', () => {
     expect(screen.getByRole('combobox', { name: 'Rol' })).toBeInTheDocument()
   })
 
+  it('links every name to the detail page of the user', async () => {
+    mockApi(() => userPage([ACTIVE_RECEPTIONIST, HOUSEKEEPER]))
+    renderWithProviders(<UsersPage />)
+
+    expect(await screen.findByRole('link', { name: 'Bea Ramírez' })).toHaveAttribute(
+      'href',
+      '/config/usuarios/2',
+    )
+    expect(screen.getByRole('link', { name: 'Rosa Limpia' })).toHaveAttribute(
+      'href',
+      '/config/usuarios/3',
+    )
+  })
+
   it('shows the error state with «Reintentar» and recovers', async () => {
     let fails = true
     mockApi(() => {

@@ -361,3 +361,9 @@ async def two_hotels(
     hotel_a = await _create_tenant_hotel(session_factory, clock, "Alfa")
     hotel_b = await _create_tenant_hotel(session_factory, clock, "Beta")
     return TwoHotels(a=hotel_a, b=hotel_b)
+
+
+@pytest.fixture
+async def manager_headers(create_user: CreateUser, client: httpx.AsyncClient) -> dict[str, str]:
+    await create_user(email="gerente@hotel.mx", role=UserRole.MANAGER, full_name="Gerente Uno")
+    return bearer(await login(client, "gerente@hotel.mx"))

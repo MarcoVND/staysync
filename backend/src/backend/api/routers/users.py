@@ -9,9 +9,25 @@ from backend.api.dependencies import (
     get_list_users,
     get_request_context,
     get_resend_invitation,
+    get_update_user,
+    get_user_detail,
 )
-from backend.api.schemas import CreateUserRequest, UserPageResponse, UserResponse
-from backend.application.users import CreateUser, CreateUserCommand, ListUsers, ResendInvitation
+from backend.api.schemas import (
+    CreateUserRequest,
+    UpdateUserRequest,
+    UserDetailResponse,
+    UserPageResponse,
+    UserResponse,
+)
+from backend.application.users import (
+    CreateUser,
+    CreateUserCommand,
+    GetUser,
+    ListUsers,
+    ResendInvitation,
+    UpdateUser,
+    UpdateUserCommand,
+)
 from backend.domain.access import Module
 from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
 from backend.domain.users import UserFilters, UserRole, UserStatus
@@ -62,3 +78,26 @@ async def resend_invitation(
 ) -> Response:
     await resend_invitation_use_case.execute(user_id, context.actor, context.ip_address)
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.get("/{user_id}", response_model=UserDetailResponse)
+async def get_user(
+    user_id: int, get_user_use_case: Annotated[GetUser, Depends(get_user_detail)]
+) -> UserDetailResponse:
+    return UserDetailResponse.from_detail(await get_user_use_case.execute(user_id))
+
+
+@router.patch("/{user_id}", response_model=UserDetailResponse)
+async def update_user(
+    user_id: int,
+    body: UpdateUserRequest,
+    update_user_use_case: Annotated[UpdateUser, Depends(get_update_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> UserDetailResponse:
+    command = UpdateUserCommand(
+        user_id=user_id,
+        actor=context.actor,
+        ip_address=context.ip_address,
+        **body.sent_changes(),  # type: ignore[arg-type]
+    )
+    return UserDetailResponse.from_detail(await update_user_use_case.execute(command))

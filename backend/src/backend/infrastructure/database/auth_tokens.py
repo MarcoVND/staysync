@@ -74,3 +74,12 @@ class SqlAlchemyAuthTokenRepository(AuthTokenRepository):
             .returning(AuthTokenModel.id)
         )
         return len(result.all())
+
+    async def mark_all_unused_as_used(self, user_id: int, used_at: datetime) -> int:
+        result = await self._session.execute(
+            update(AuthTokenModel)
+            .where(AuthTokenModel.user_id == user_id, AuthTokenModel.used_at.is_(None))
+            .values(used_at=used_at)
+            .returning(AuthTokenModel.id)
+        )
+        return len(result.all())

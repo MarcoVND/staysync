@@ -13,7 +13,7 @@ from backend.domain.errors import (
 from backend.domain.hotels import HotelAccess
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.ports import HotelRepository, UserRepository
-from backend.domain.users import NewUser, User, UserFilters, UserStatus
+from backend.domain.users import NewUser, User, UserFilters, UserStatus, UserUpdate
 from backend.infrastructure.database.models import HotelModel, LocationModel, UserModel
 
 EMAIL_UNIQUE_INDEX_NAME = "users_email_lower_uq"
@@ -110,6 +110,29 @@ class SqlAlchemyUserRepository(UserRepository):
             raise
         await self._session.refresh(model)
         return _to_user(model)
+
+    async def update(self, user_id: int, new_values: UserUpdate) -> User:
+        try:
+            await self._session.execute(
+                update(UserModel)
+                .where(UserModel.id == user_id)
+                .values(
+                    full_name=new_values.full_name,
+                    email=new_values.email,
+                    role=new_values.role,
+                    location_id=new_values.location_id,
+                )
+            )
+        except IntegrityError as error:
+            if EMAIL_UNIQUE_INDEX_NAME in str(error.orig):
+                raise EmailAlreadyRegisteredError from error
+            if is_foreign_key_violation(error):
+                raise InvalidReferenceError("location_id") from error
+            raise
+        updated = await self.get_by_id(user_id)
+        if updated is None:  # the caller loaded the user in this same transaction
+            raise LookupError(f"User {user_id} disappeared during its update")
+        return updated
 
     async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
         conditions = _user_conditions(filters)

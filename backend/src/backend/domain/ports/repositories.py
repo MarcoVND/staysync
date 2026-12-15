@@ -8,7 +8,7 @@ from backend.domain.locations import Location
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.sessions import NewSession, Session
 from backend.domain.tokens import AuthToken, NewAuthToken
-from backend.domain.users import NewUser, User, UserFilters
+from backend.domain.users import NewUser, User, UserFilters, UserUpdate
 
 
 class UserRepository(ABC):
@@ -33,6 +33,10 @@ class UserRepository(ABC):
     @abstractmethod
     async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
         """Users of the hotel in the tenant context, ordered by name (then id) so pages are stable."""
+
+    @abstractmethod
+    async def update(self, user_id: int, new_values: UserUpdate) -> User:
+        """Save the editable fields and return the user. Raises EmailAlreadyRegisteredError if the email is taken."""
 
     @abstractmethod
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None: ...
@@ -68,6 +72,10 @@ class AuthTokenRepository(ABC):
         self, user_id: int, purpose: AuthTokenPurpose, used_at: datetime
     ) -> int:
         """Set `used_at` on every unused token of the user and purpose; returns how many there were."""
+
+    @abstractmethod
+    async def mark_all_unused_as_used(self, user_id: int, used_at: datetime) -> int:
+        """Like `mark_unused_as_used` for every purpose: no pending link of the user stays valid."""
 
 
 class LocationRepository(ABC):

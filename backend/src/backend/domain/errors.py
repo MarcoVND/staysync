@@ -47,6 +47,10 @@ class UserAlreadyActiveError(DomainError):
     """The user already defined a password, so there is no pending invitation to resend."""
 
 
+class CannotChangeOwnRoleError(DomainError):
+    """A manager asked to change their own role, which could leave them locked out."""
+
+
 class FieldValidationError(DomainError):
     """A business rule on one field failed; the message (Spanish) is shown next to that field."""
 

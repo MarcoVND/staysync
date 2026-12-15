@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { MailPlus, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { hotelSessionStore, ROLE_LABELS, useSession, type HotelRole } from '../../shared/auth'
 import {
@@ -13,11 +14,11 @@ import {
   Table,
   type SelectOption,
   type TableColumn,
-  type UserStatus,
 } from '../../shared/design-system'
 import { formatDateTime } from '../../shared/format'
 import { NewUserPanel } from './NewUserPanel'
 import { ResendInvitationDialog } from './ResendInvitationDialog'
+import { statusOf } from './user-status'
 import {
   fetchUsers,
   usersQueryKeys,
@@ -47,13 +48,7 @@ const STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: 'pending', label: 'Pendientes de activar' },
 ]
 
-/** A user who has not defined a password is «pendiente»; otherwise the active flag decides. */
-function statusOf(user: UserSummary): UserStatus {
-  if (!user.is_active) return 'inactive'
-  return user.pending_activation ? 'pending_activation' : 'active'
-}
-
-/** `/config/usuarios`: the manager's list of users, with the creation form and the resend action. */
+/** `/config/usuarios`: the manager's list of users: create, open and resend. */
 export function Component() {
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
@@ -75,10 +70,22 @@ export function Component() {
   const hasFilters = params.role !== '' || params.status !== ''
 
   const columns: TableColumn<UserSummary>[] = [
-    { id: 'name', header: 'Nombre', cell: (user) => user.full_name },
+    {
+      id: 'name',
+      header: 'Nombre',
+      cell: (user) => (
+        <Link to={`/config/usuarios/${user.id}`} className={styles.nameLink}>
+          {user.full_name}
+        </Link>
+      ),
+    },
     { id: 'email', header: 'Correo', cell: (user) => user.email },
     { id: 'role', header: 'Rol', cell: (user) => ROLE_LABELS[user.role] },
-    { id: 'location', header: 'Locación', cell: (user) => user.location?.name ?? NO_LOCATION },
+    {
+      id: 'location',
+      header: 'Locación',
+      cell: (user) => user.location?.name ?? NO_LOCATION,
+    },
     {
       id: 'status',
       header: 'Estado',
@@ -93,19 +100,22 @@ export function Component() {
     {
       id: 'actions',
       header: 'Acciones',
-      cell: (user) =>
-        user.pending_activation ? (
-          <Button
-            variant="ghost"
-            icon={MailPlus}
-            aria-label={`Reenviar invitación a ${user.full_name}`}
-            onClick={() => {
-              setUserToInvite(user)
-            }}
-          >
-            Reenviar invitación
-          </Button>
-        ) : null,
+      cell: (user) => (
+        <div className={styles.actions}>
+          {user.pending_activation && (
+            <Button
+              variant="ghost"
+              icon={MailPlus}
+              aria-label={`Reenviar invitación a ${user.full_name}`}
+              onClick={() => {
+                setUserToInvite(user)
+              }}
+            >
+              Reenviar invitación
+            </Button>
+          )}
+        </div>
+      ),
     },
   ]
 
@@ -129,22 +139,30 @@ export function Component() {
         <div className={styles.filter}>
           <FormField label="Rol">
             <Select
-            options={ROLE_FILTER_OPTIONS}
-            value={params.role}
-            onChange={(event) => {
-              setParams({ ...params, page: 1, role: event.target.value as HotelRole | '' })
-            }}
+              options={ROLE_FILTER_OPTIONS}
+              value={params.role}
+              onChange={(event) => {
+                setParams({
+                  ...params,
+                  page: 1,
+                  role: event.target.value as HotelRole | '',
+                })
+              }}
             />
           </FormField>
         </div>
         <div className={styles.filter}>
           <FormField label="Estado">
             <Select
-            options={STATUS_FILTER_OPTIONS}
-            value={params.status}
-            onChange={(event) => {
-              setParams({ ...params, page: 1, status: event.target.value as UserStatusFilter | '' })
-            }}
+              options={STATUS_FILTER_OPTIONS}
+              value={params.status}
+              onChange={(event) => {
+                setParams({
+                  ...params,
+                  page: 1,
+                  status: event.target.value as UserStatusFilter | '',
+                })
+              }}
             />
           </FormField>
         </div>

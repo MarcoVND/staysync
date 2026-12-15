@@ -71,6 +71,7 @@ recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retr
 | 405 | `method_not_allowed` | Método HTTP no permitido en la ruta |
 | 409 | `conflict` | Correo o identificador de hotel ya existentes (comandos de consola) |
 | 409 | `email_unavailable` | El correo ya lo usa una cuenta de StaySync, de este hotel o de otro; el mensaje no revela de cuál. `details: {"email": [mensaje]}` |
+| 422 | `cannot_change_own_role` | Un gerente intentó cambiar su propio rol. `details: {"role": [mensaje]}` |
 | 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
@@ -148,7 +149,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
 
-## Usuarios del hotel (HU-03)
+## Usuarios del hotel (HU-03, HU-04)
 
 Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
 
@@ -157,11 +158,18 @@ Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
 | `GET /api/usuarios` | Lista paginada (`page`, `page_size` hasta 100) ordenada por nombre y id. Filtros `role` y `status` (`active`, `inactive`, `pending`). Cada usuario trae `location` (solo limpieza), `last_login_at` y `pending_activation` (sin contraseña todavía) |
 | `POST /api/usuarios` | Crea el usuario (201). `full_name`, `email` (se guarda en minúsculas) y `role` son obligatorios. `location_id` es obligatorio para `housekeeping` (locación **activa** del hotel) y se **rechaza con 422** para los otros roles |
 | `POST /api/usuarios/{id}/reenviar-invitacion` | 202. Solo si el usuario no tiene contraseña (409 `user_already_active`); otro hotel: 404 |
+| `GET /api/usuarios/{id}` | Detalle: lo mismo que la lista más `last_modified_by` (`{id, full_name}`) y `last_modified_at`, tomados de la última entrada de bitácora `user_updated` del usuario; `null` si nunca se modificó (el alta y el reenvío de invitación no cuentan). Otro hotel: 404 |
+| `PATCH /api/usuarios/{id}` | Edición parcial (200 con el detalle): `full_name`, `email`, `role`, `location_id`; solo cambia lo que se envía (`location_id: null` limpia la locación). Mismas reglas que el alta |
 | `GET /api/locaciones` | Locaciones activas del hotel (`id`, `name`). HU-06 agrega el CRUD completo sobre este mismo router |
 
 - **Correo único en toda la plataforma.** Antes de insertar se consulta `auth_find_user_by_email()` (cruza hoteles a propósito); el índice único `users_email_lower_uq` cubre la carrera y devuelve el mismo 409 `email_unavailable`.
 - **Una sola transacción** (la de la petición): usuario sin contraseña, token `account_setup`, correo `account_setup` en la cola y entrada de bitácora (`user_created`). Si algo falla, no queda nada. El token se genera con `secrets` (256 bits), solo se guarda su SHA-256 y vence en 72 h (configurable). El enlace `{STAYSYNC_PUBLIC_APP_URL}/activar-cuenta?token=…` viaja en la variable secreta `setup_link`, que el worker borra al enviar; el nombre del hotel es la marca del correo (encabezado, pie y saludo).
 - **Reenviar** marca `used_at` en todos los tokens `account_setup` sin usar del usuario, emite uno nuevo, encola otro correo y registra `invitation_resent`.
+- **Editar (HU-04).** `UserFieldRules` (`application/users`) es la única fuente de las reglas de campos: la usan el alta y la edición. La locación solo existe para `housekeeping`: si el rol deja de serlo se limpia, y si pasa a serlo es obligatoria; una locación sin cambio no se vuelve a validar (pudo cerrarse después). Todo en una transacción:
+  - Sin cambios reales (PATCH que repite los valores): 200 con el usuario tal cual, sin escribir ni registrar bitácora.
+  - Cambio de correo: debe ser único en StaySync (mismo 409 `email_unavailable` que el alta; el índice único cubre la carrera), se invalidan todos los enlaces sin usar del usuario (cualquier propósito) y, si sigue pendiente de activar, se emite un `account_setup` nuevo y la invitación sale al correo **nuevo**.
+  - Cambio de rol: se revocan **todas** las sesiones del usuario (`RevokeAllSessions`). Un gerente no puede cambiar **su propio** rol (422 `cannot_change_own_role`, `details: {role: [...]}`) para no quedarse sin acceso; sí puede editar sus demás datos.
+  - Bitácora: una entrada `user_updated` con solo los campos que cambiaron, `{antes}` en `old_values` y `{después}` en `new_values`.
 - Código: `application/users` (casos de uso), `application/locations`, `infrastructure/database/auth_tokens.py` y `location_repository.py`.
 
 ## Recuperar contraseña y activar cuenta (HU-02)

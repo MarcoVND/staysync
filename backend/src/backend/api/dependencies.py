@@ -30,7 +30,15 @@ from backend.application.passwords import (
     ResetPassword,
 )
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
-from backend.application.users import CreateUser, ListUsers, ResendInvitation
+from backend.application.users import (
+    CreateUser,
+    GetUser,
+    ListUsers,
+    ResendInvitation,
+    UpdateUser,
+    UserDetailLoader,
+    UserFieldRules,
+)
 from backend.application.users.account_setup_invitation import (
     AccountSetupInvitation,
     AccountSetupPolicy,
@@ -51,6 +59,7 @@ from backend.domain.ports import (
     TokenGenerator,
     TokenHasher,
     TokenService,
+    UserAuditTrail,
     UserRepository,
     UserSessionRepository,
 )
@@ -58,7 +67,7 @@ from backend.domain.tokens import TokenClaims, TokenType
 from backend.domain.users import User
 from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
-from backend.infrastructure.database.audit import SqlAlchemyAuditLog
+from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
 from backend.infrastructure.database.email_queue import SqlAlchemyEmailQueue
 from backend.infrastructure.database.engine import (
@@ -507,13 +516,52 @@ def get_list_users(
     return ListUsers(users)
 
 
-def get_create_user(
+def get_user_field_rules(
     users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
     locations: Annotated[LocationRepository, Depends(get_location_repository)],
+) -> UserFieldRules:
+    return UserFieldRules(users, locations)
+
+
+def get_user_audit_trail(session: HotelScopedSession) -> UserAuditTrail:
+    return SqlAlchemyUserAuditTrail(session)
+
+
+def get_user_detail_loader(
+    audit_trail: Annotated[UserAuditTrail, Depends(get_user_audit_trail)],
+) -> UserDetailLoader:
+    return UserDetailLoader(audit_trail)
+
+
+def get_user_detail(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+) -> GetUser:
+    return GetUser(users, detail_loader)
+
+
+def get_create_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    rules: Annotated[UserFieldRules, Depends(get_user_field_rules)],
     invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> CreateUser:
-    return CreateUser(users, locations, invitation, audit_log)
+    return CreateUser(users, rules, invitation, audit_log)
+
+
+def get_update_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    rules: Annotated[UserFieldRules, Depends(get_user_field_rules)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_auth_token_repository)],
+    invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> UpdateUser:
+    return UpdateUser(
+        users, rules, tokens, invitation, revoke_all_sessions, audit_log, detail_loader, clock
+    )
 
 
 def get_resend_invitation(

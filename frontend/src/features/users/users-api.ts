@@ -19,6 +19,13 @@ export interface UserSummary {
   pending_activation: boolean
 }
 
+/** `GET /api/usuarios/{id}` (and what editing, deactivating and reactivating answer). */
+export interface UserDetail extends UserSummary {
+  /** Who changed the user last; `null` if nobody has. */
+  last_modified_by: { id: number | null; full_name: string | null } | null
+  last_modified_at: string | null
+}
+
 export interface UserPage {
   items: UserSummary[]
   total: number
@@ -43,8 +50,12 @@ export interface NewUserInput {
   location_id: number | null
 }
 
+/** The editable fields, as `PATCH /api/usuarios/{id}` takes them. */
+export type UserUpdateInput = NewUserInput
+
 export const usersQueryKeys = {
   all: ['users'] as const,
+  detail: (userId: number) => ['users', 'detail', userId] as const,
   list: (params: UserListParams) => ['users', 'list', params] as const,
   locations: ['locations', 'active'] as const,
 }
@@ -60,7 +71,21 @@ export function fetchUsers(params: UserListParams): Promise<UserPage> {
 }
 
 export function createUser(input: NewUserInput): Promise<UserSummary> {
-  return hotelClient.request<UserSummary>('/usuarios', { method: 'POST', body: input })
+  return hotelClient.request<UserSummary>('/usuarios', {
+    method: 'POST',
+    body: input,
+  })
+}
+
+export function fetchUser(userId: number): Promise<UserDetail> {
+  return hotelClient.request<UserDetail>(`/usuarios/${userId}`)
+}
+
+export function updateUser(userId: number, input: UserUpdateInput): Promise<UserDetail> {
+  return hotelClient.request<UserDetail>(`/usuarios/${userId}`, {
+    method: 'PATCH',
+    body: input,
+  })
 }
 
 export function resendInvitation(userId: number): Promise<undefined> {

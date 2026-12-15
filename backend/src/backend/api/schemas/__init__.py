@@ -7,7 +7,13 @@ from backend.api.schemas.passwords import (
     ForgotPasswordResponse,
     ResetPasswordRequest,
 )
-from backend.api.schemas.users import CreateUserRequest, UserPageResponse, UserResponse
+from backend.api.schemas.users import (
+    CreateUserRequest,
+    UpdateUserRequest,
+    UserDetailResponse,
+    UserPageResponse,
+    UserResponse,
+)
 
 __all__ = [
     "AuthTokenSummaryResponse",
@@ -20,6 +26,8 @@ __all__ = [
     "LoginRequest",
     "ResetPasswordRequest",
     "SessionResponse",
+    "UpdateUserRequest",
+    "UserDetailResponse",
     "UserPageResponse",
     "UserResponse",
 ]

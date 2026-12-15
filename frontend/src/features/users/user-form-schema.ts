@@ -6,7 +6,7 @@ const ROLES = ['manager', 'receptionist', 'housekeeping'] as const satisfies rea
 const MAX_NAME_LENGTH = 120
 const MAX_EMAIL_LENGTH = 160
 
-export const newUserSchema = z
+export const userFormSchema = z
   .object({
     full_name: z
       .string()
@@ -34,4 +34,26 @@ export const newUserSchema = z
     }
   })
 
-export type NewUserFormValues = z.input<typeof newUserSchema>
+export type UserFormValues = z.input<typeof userFormSchema>
+
+export const EMPTY_USER_FORM_VALUES: UserFormValues = {
+  full_name: '',
+  email: '',
+  role: '',
+  location_id: '',
+}
+
+/** The values of a saved user, as the form holds them (selects hold text). */
+export function userToFormValues(user: {
+  full_name: string
+  email: string
+  role: HotelRole
+  location: { id: number } | null
+}): UserFormValues {
+  return {
+    full_name: user.full_name,
+    email: user.email,
+    role: user.role,
+    location_id: user.location ? String(user.location.id) : '',
+  }
+}

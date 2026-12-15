@@ -8,3 +8,14 @@
 .filter {
   min-width: 12rem;
 }
+
+.nameLink {
+  color: var(--text-link);
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
