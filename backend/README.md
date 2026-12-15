@@ -17,30 +17,65 @@ Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-mi
 
 | Variable | Valor por defecto | Descripción |
 | --- | --- | --- |
-| `STAYSYNC_DATABASE_URL` | (obligatoria) | URL de PostgreSQL con el driver `postgresql+asyncpg` |
+| `STAYSYNC_DATABASE_URL` | (obligatoria) | PostgreSQL de la API de los hoteles, con el rol `staysync_app` (driver `postgresql+asyncpg`) |
+| `STAYSYNC_PLATFORM_DATABASE_URL` | — | PostgreSQL del panel de StaySync y sus comandos, con el rol `staysync_platform` |
+| `STAYSYNC_MIGRATIONS_DATABASE_URL` | — | PostgreSQL con el rol **dueño** del esquema; solo lo usan las migraciones y `staysync-seed-dev` |
+| `STAYSYNC_APP_DB_PASSWORD` | — | Contraseña que `staysync-migrate` asigna a `staysync_app` |
+| `STAYSYNC_PLATFORM_DB_PASSWORD` | — | Contraseña que `staysync-migrate` asigna a `staysync_platform` |
 | `STAYSYNC_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Minutos de inactividad antes de que expire la sesión |
 | `STAYSYNC_SESSION_MAX_LIFETIME_HOURS` | `12` | Duración máxima de una sesión |
 
-## Crear el gerente inicial
+## Base de datos multi-tenant
 
-Mientras no exista la gestión de usuarios, el primer gerente se crea desde la consola:
+El esquema (30 tablas, 18 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md` y lo crea
+la migración `0001_initial_schema`. Los modelos SQLAlchemy están en
+`src/backend/infrastructure/database/models/` (un módulo por área).
+
+- **Tres roles de PostgreSQL.** El dueño del esquema (`staysync`) solo migra. La API de los hoteles se
+  conecta como `staysync_app` y el panel de StaySync como `staysync_platform`; ninguno es dueño de nada ni
+  superusuario, y `staysync_app` no tiene ningún permiso sobre las tablas `platform_*`. La API mantiene dos
+  pools de conexiones, uno por rol (`get_session_factory` y `get_platform_session_factory`).
+- **Contraseñas.** La migración crea los roles sin contraseña (`NOLOGIN`). `staysync-migrate` los habilita
+  con `STAYSYNC_APP_DB_PASSWORD` y `STAYSYNC_PLATFORM_DB_PASSWORD` después de migrar. Los roles son
+  globales del clúster; el usuario que migra necesita `CREATEROLE` (en desarrollo es el superusuario `staysync`).
+- **Aislamiento por hotel.** Cada transacción de la API fija el hotel con
+  `SELECT set_config('app.hotel_id', '<id>', true)` (`PostgresTenantContext`); las políticas RLS
+  (`tenant_isolation`) y las llaves foráneas compuestas hacen el resto. Nunca se filtra por `hotel_id` a mano.
+  El login encuentra el hotel con `auth_find_user_by_email()` y la sesión con `auth_find_session()`.
 
 ```bash
-docker compose exec backend staysync-create-manager --name "Ana López" --email ana@hotel.mx
+uv run alembic upgrade head    # o staysync-migrate
+uv run alembic check           # los modelos y la base no deben diferir
+uv run alembic downgrade base
 ```
 
-El comando pide la contraseña (mínimo 8 caracteres). Para uso no interactivo:
+## Hoteles, gerentes y datos de desarrollo
+
+Los comandos de alta usan el rol `staysync_platform`:
 
 ```bash
-docker compose exec -e STAYSYNC_MANAGER_PASSWORD=Secreta123 backend \
-  staysync-create-manager --name "Ana López" --email ana@hotel.mx
+docker compose exec backend staysync-create-hotel --name "Hotel Real del Gorrión" --slug real-del-gorrion
+docker compose exec backend staysync-create-manager --hotel real-del-gorrion --name "Ana López" --email ana@hotel.mx
 ```
+
+`staysync-create-hotel` acepta `--timezone` (por defecto `America/Mexico_City`) y llama a `provision_hotel()`,
+que también crea las políticas del hotel y los cuatro cargos extra iniciales. `staysync-create-manager` pide
+la contraseña (mínimo 8 caracteres); para uso no interactivo define `STAYSYNC_MANAGER_PASSWORD`.
+
+Para cargar datos de desarrollo (dos hoteles, gerente, recepcionista y limpieza en cada uno, y un
+`super_admin` de la plataforma; es idempotente y usa el rol dueño):
+
+```bash
+docker compose exec backend staysync-seed-dev --yes
+```
+
+Imprime las cuentas y la contraseña de desarrollo. Nunca lo ejecutes en producción.
 
 Luego se puede iniciar sesión:
 
 ```bash
 curl -X POST http://localhost:8000/auth/login -H 'Content-Type: application/json' \
-  -d '{"email": "ana@hotel.mx", "password": "Secreta123"}'
+  -d '{"email": "recepcion@gorrion.staysync.dev", "password": "StaySync-Dev-2026"}'
 curl http://localhost:8000/auth/me -H "Authorization: Bearer <access_token>"
 curl -X POST http://localhost:8000/auth/logout -H "Authorization: Bearer <access_token>"
 ```
@@ -61,8 +96,10 @@ uv run pytest tests/unit
 ```
 
 Los tests de integración vacían todas las tablas, por eso solo se ejecutan contra una base cuyo nombre
-termina en `_test`. Para correrlos fuera de Docker: `docker compose up -d db`, y luego
-`STAYSYNC_DATABASE_URL=postgresql+asyncpg://staysync:staysync@localhost:5432/staysync_test uv run pytest`.
+termina en `_test`. Las pruebas migran con el rol dueño, asignan las contraseñas de los roles y ejecutan la
+aplicación como `staysync_app` (la preparación y la limpieza usan el dueño, que sí puede saltarse el RLS).
+Para correrlos fuera de Docker: `docker compose up -d db` y `uv run pytest`; por defecto se conectan a
+`localhost:5432/staysync_test` con las contraseñas de desarrollo de `compose.yml`.
 
 > La base `staysync_test` se crea al inicializar el volumen de PostgreSQL por primera vez. Si el volumen
 > ya existía, créala con `docker compose exec db createdb -U staysync staysync_test`.
@@ -72,3 +109,7 @@ termina en `_test`. Para correrlos fuera de Docker: `docker compose up -d db`, y
 Las migraciones están en `src/backend/infrastructure/database/migrations`. En Docker se aplican solas al
 arrancar. En desarrollo: `uv run staysync-migrate`, o con Alembic directamente
 (`uv run alembic upgrade head`, `uv run alembic downgrade base`) usando `alembic.ini`.
+
+> La migración inicial (`0001_initial_schema`) reemplazó a la anterior (solo `users`, `user_sessions` y
+> `locations`). Si tu volumen de desarrollo tiene el esquema viejo, recréalo (se pierden solo datos de
+> desarrollo): `docker compose down -v && docker compose up --build`.

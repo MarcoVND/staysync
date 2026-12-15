@@ -7,15 +7,20 @@ import typer
 
 from backend.application.auth import CreateInitialManager
 from backend.application.auth.create_initial_manager import MIN_PASSWORD_LENGTH
-from backend.domain.errors import EmailAlreadyRegisteredError, WeakPasswordError
-from backend.infrastructure.config import get_settings
-from backend.infrastructure.database.engine import create_engine, create_session_factory
-from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.application.hotels import CreateManagerForHotel
+from backend.domain.errors import EmailAlreadyRegisteredError, HotelNotFoundError, WeakPasswordError
+from backend.infrastructure.config import MissingSettingError, get_settings
+from backend.infrastructure.database.engine import command_session
+from backend.infrastructure.database.repositories import (
+    SqlAlchemyHotelRepository,
+    SqlAlchemyUserRepository,
+)
+from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from backend.infrastructure.security import PwdlibPasswordHasher
 
 PASSWORD_ENV_VARIABLE = "STAYSYNC_MANAGER_PASSWORD"
 
-app = typer.Typer(add_completion=False, help="Crea el usuario gerente inicial.")
+app = typer.Typer(add_completion=False, help="Crea el gerente inicial de un hotel.")
 
 
 def _fail(message: str) -> typer.Exit:
@@ -33,24 +38,33 @@ def _read_password() -> str:
     return password
 
 
-async def _create_manager(full_name: str, email: str, password: str) -> None:
-    engine = create_engine(get_settings().database_url)
-    try:
-        async with create_session_factory(engine)() as session, session.begin():
-            use_case = CreateInitialManager(SqlAlchemyUserRepository(session), PwdlibPasswordHasher())
-            await use_case.execute(full_name, email, password)
-    finally:
-        await engine.dispose()
+async def _create_manager(hotel_slug: str, full_name: str, email: str, password: str) -> None:
+    """Runs as the admin panel role (`staysync_platform`), the only one allowed to invite a manager."""
+    async with command_session(get_settings().require_platform_database_url()) as session:
+        tenant_context = PostgresTenantContext(session)
+        use_case = CreateManagerForHotel(
+            SqlAlchemyHotelRepository(session),
+            tenant_context,
+            CreateInitialManager(
+                SqlAlchemyUserRepository(session, tenant_context), PwdlibPasswordHasher()
+            ),
+        )
+        await use_case.execute(hotel_slug, full_name, email, password)
 
 
 @app.command()
 def create_manager(
+    hotel: Annotated[str, typer.Option(help="Slug del hotel al que pertenece el gerente.")],
     name: Annotated[str, typer.Option(help="Nombre completo del gerente.")],
     email: Annotated[str, typer.Option(help="Correo con el que iniciará sesión.")],
 ) -> None:
     password = _read_password()
     try:
-        asyncio.run(_create_manager(name, email, password))
+        asyncio.run(_create_manager(hotel, name, email, password))
+    except MissingSettingError as error:
+        raise _fail(str(error)) from None
+    except HotelNotFoundError:
+        raise _fail(f"No existe un hotel con el slug «{hotel}».") from None
     except WeakPasswordError:
         raise _fail(f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.") from None
     except EmailAlreadyRegisteredError:

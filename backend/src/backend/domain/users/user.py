@@ -26,6 +26,7 @@ class NewUser:
 @dataclass(frozen=True, slots=True)
 class User:
     id: int
+    hotel_id: int
     full_name: str
     email: str
     password_hash: str | None

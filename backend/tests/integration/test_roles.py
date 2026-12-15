@@ -1,9 +1,8 @@
 import httpx
 import pytest
-from sqlalchemy import text
 
 from backend.domain.users import UserRole
-from tests.integration.conftest import CreateUser, bearer, login
+from tests.integration.conftest import CreateLocation, CreateUser, bearer, login
 
 FORBIDDEN = {"detail": "No tienes permiso para realizar esta acción"}
 PROTECTED_ROUTES = ["/test-modules/reports", "/test-modules/configuration"]
@@ -43,14 +42,9 @@ async def test_missing_session_returns_401_before_403(client: httpx.AsyncClient,
 
 
 async def test_housekeeping_is_forbidden_from_reports(
-    client: httpx.AsyncClient, create_user: CreateUser, session_factory
+    client: httpx.AsyncClient, create_user: CreateUser, create_location: CreateLocation
 ):
-    async with session_factory() as session, session.begin():
-        location_id = (
-            await session.execute(
-                text("INSERT INTO locations (name, address) VALUES ('Centro', 'Calle 1') RETURNING id")
-            )
-        ).scalar_one()
+    location_id = await create_location()
     await create_user(email="luz@hotel.mx", role=UserRole.HOUSEKEEPING, location_id=location_id)
     token = await login(client, "luz@hotel.mx")
 

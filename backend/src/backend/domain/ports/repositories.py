@@ -32,3 +32,21 @@ class UserSessionRepository(ABC):
 
     @abstractmethod
     async def revoke(self, session_id: int, revoked_at: datetime) -> None: ...
+
+
+class HotelRepository(ABC):
+    @abstractmethod
+    async def find_id_by_slug(self, slug: str) -> int | None: ...
+
+    @abstractmethod
+    async def provision(self, name: str, slug: str, timezone: str) -> int:
+        """Create a hotel with its settings and extra charge catalog.
+
+        Raises HotelSlugAlreadyExistsError if the slug is taken.
+        """
+
+
+class TenantContext(ABC):
+    @abstractmethod
+    async def activate(self, hotel_id: int) -> None:
+        """Scope every following statement of the current transaction to one hotel."""
