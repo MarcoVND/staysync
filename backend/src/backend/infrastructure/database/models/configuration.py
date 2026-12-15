@@ -61,9 +61,7 @@ class RoomTypeModel(HotelScopedMixin, TimestampsMixin, Base):
 
     id: Mapped[PrimaryKey]
     name: Mapped[str] = mapped_column(String(80))
-    category: Mapped[RoomCategory] = mapped_column(
-        RoomCategoryType, server_default=text("'room'")
-    )
+    category: Mapped[RoomCategory] = mapped_column(RoomCategoryType, server_default=text("'room'"))
     description: Mapped[str | None] = mapped_column(Text)
     included_capacity: Mapped[int] = mapped_column(SmallInteger)
     max_capacity: Mapped[int] = mapped_column(SmallInteger)

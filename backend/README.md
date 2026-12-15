@@ -12,7 +12,7 @@ docker compose up --build
 ```
 
 Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-migrate`) y sirve la API en
-<http://localhost:8000> (documentación en `/docs`). Las variables de configuración tienen el prefijo
+<http://localhost:8000> (documentación OpenAPI en <http://localhost:8000/api/docs>, esquema en `/api/openapi.json`). Las variables de configuración tienen el prefijo
 `STAYSYNC_`; copia `backend/.env.example` a `backend/.env` para cambiarlas:
 
 | Variable | Valor por defecto | Descripción |
@@ -24,6 +24,48 @@ Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-mi
 | `STAYSYNC_PLATFORM_DB_PASSWORD` | — | Contraseña que `staysync-migrate` asigna a `staysync_platform` |
 | `STAYSYNC_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Minutos de inactividad antes de que expire la sesión |
 | `STAYSYNC_SESSION_MAX_LIFETIME_HOURS` | `12` | Duración máxima de una sesión |
+| `STAYSYNC_HOTEL_TOKEN_SECRET` | — | (opcional, historias futuras) Secreto que firma los tokens del panel de los hoteles |
+| `STAYSYNC_PLATFORM_TOKEN_SECRET` | — | (opcional) Secreto de los tokens del panel de StaySync |
+| `STAYSYNC_SUPPORT_TOKEN_SECRET` | — | (opcional) Secreto de los tokens de acceso de soporte |
+| `STAYSYNC_RESEND_API_KEY` / `STAYSYNC_EMAIL_FROM` | — | (opcional) Clave de Resend y remitente de los correos |
+| `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
+| `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
+| `STAYSYNC_STORAGE_LOCAL_PATH` | — | (opcional) Carpeta del almacenamiento local |
+| `STAYSYNC_S3_BUCKET` / `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Bucket y endpoint del almacenamiento S3 |
+| `STAYSYNC_PUBLIC_APP_URL` | — | (opcional) URL pública de la aplicación web (enlaces en correos) |
+
+## API
+
+La API de los hoteles vive bajo `/api/...` y la del panel de StaySync vivirá bajo `/api/plataforma/...`.
+`GET /api/health` responde `{"status": "ok", "version": "...", "database": "ok"}`; si la base de datos no
+contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error", ...}`.
+
+### Formato de errores
+
+Toda respuesta de error es JSON `{"code": str, "message": str, "details": object | null}`; los mensajes
+están en español. El `code` es estable (el frontend se basa en él) y `details` solo se llena en 404 de
+recursos (`{"resource": ...}`) y en 422 (`{campo: [mensajes]}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
+`/api/health` conserva su propio cuerpo.
+
+| Estado | `code` | Cuándo |
+| --- | --- | --- |
+| 401 | `invalid_credentials` | Correo o contraseña incorrectos en el login |
+| 401 | `unauthenticated` | Sin token, token desconocido, sesión expirada o revocada |
+| 403 | `forbidden` | El rol del usuario no incluye el módulo |
+| 404 | `not_found` | El recurso no existe **o pertenece a otro hotel**; ruta inexistente |
+| 405 | `method_not_allowed` | Método HTTP no permitido en la ruta |
+| 409 | `conflict` | Correo o identificador de hotel ya existentes |
+| 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
+| 500 | `internal_error` | Error inesperado; mensaje genérico, sin detalles internos (se registran en el log) |
+| otros | `http_error` | Otro error HTTP sin código propio |
+
+## Calidad de código
+
+```bash
+cd backend
+uv run ruff check && uv run ruff format --check   # lint y formato
+uv run mypy src                                   # tipos (estricto)
+```
 
 ## Base de datos multi-tenant
 
@@ -42,6 +84,21 @@ la migración `0001_initial_schema`. Los modelos SQLAlchemy están en
   `SELECT set_config('app.hotel_id', '<id>', true)` (`PostgresTenantContext`); las políticas RLS
   (`tenant_isolation`) y las llaves foráneas compuestas hacen el resto. Nunca se filtra por `hotel_id` a mano.
   El login encuentra el hotel con `auth_find_user_by_email()` y la sesión con `auth_find_session()`.
+- **Alcance de hotel por petición (`HotelScope`).** Un solo lugar fija `app.hotel_id`: la dependencia
+  `get_hotel_scope` (`api/dependencies.py`). Resuelve el hotel del token (`ResolveSessionHotel`, con
+  `auth_find_session()`), lo activa con `set_config(..., true)` y solo después se autentica la sesión. Toda
+  ruta que toque datos de un hotel depende de ella (a través de `get_authenticated_session`); para
+  repositorios de datos del hotel usa `HotelScopedSession`. Un test recorre las rutas y falla si una (salvo
+  `/api/health` y `/api/auth/login`) no la usa. El login activa el hotel dentro de `LoginUser`, después de
+  encontrarlo por correo. Para las sesiones de soporte, `get_hotel_scope` es el punto de extensión: resolver
+  ahí el hotel del token de soporte y activarlo igual.
+- **Sin filtros manuales.** Un test estático falla si el código de `infrastructure/database` (salvo
+  migraciones, `tenant_context.py` y `dev_seed.py`) filtra por `hotel_id` con `==` o `.where(...)`.
+- **Registros de otro hotel: 404, nunca 403.** El RLS oculta la fila, el repositorio devuelve `None` y el
+  caso de uso usa `require_found("recurso", registro)` (`application/shared`), que lanza
+  `ResourceNotFoundError` (404 `not_found`). Crear un registro que apunta a un ID de otro hotel (por ejemplo
+  una sucursal) viola la llave foránea compuesta; el repositorio lo traduce a `InvalidReferenceError`
+  (422 `validation_error` con el campo en `details`), sin revelar nada del otro hotel.
 
 ```bash
 uv run alembic upgrade head    # o staysync-migrate
@@ -74,10 +131,10 @@ Imprime las cuentas y la contraseña de desarrollo. Nunca lo ejecutes en producc
 Luego se puede iniciar sesión:
 
 ```bash
-curl -X POST http://localhost:8000/auth/login -H 'Content-Type: application/json' \
+curl -X POST http://localhost:8000/api/auth/login -H 'Content-Type: application/json' \
   -d '{"email": "recepcion@gorrion.staysync.dev", "password": "StaySync-Dev-2026"}'
-curl http://localhost:8000/auth/me -H "Authorization: Bearer <access_token>"
-curl -X POST http://localhost:8000/auth/logout -H "Authorization: Bearer <access_token>"
+curl http://localhost:8000/api/auth/me -H "Authorization: Bearer <access_token>"
+curl -X POST http://localhost:8000/api/auth/logout -H "Authorization: Bearer <access_token>"
 ```
 
 ## Ejecutar los tests

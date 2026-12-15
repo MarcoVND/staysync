@@ -28,9 +28,7 @@ class CashShiftModel(HotelScopedMixin, Base):
         tenant_foreign_key("location_id", "locations"),
         CheckConstraint("opening_float >= 0", name="opening_float_non_negative"),
         CheckConstraint("counted_cash >= 0", name="counted_cash_non_negative"),
-        CheckConstraint(
-            "(counted_cash IS NULL) = (closed_at IS NULL)", name="close_data_complete"
-        ),
+        CheckConstraint("(counted_cash IS NULL) = (closed_at IS NULL)", name="close_data_complete"),
         # At most one open shift per user.
         Index(
             "cash_shifts_one_open_per_user",

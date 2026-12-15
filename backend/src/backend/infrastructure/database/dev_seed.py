@@ -14,7 +14,6 @@ from backend.domain.hotels import DEFAULT_HOTEL_TIMEZONE
 from backend.domain.ports import PasswordHasher
 from backend.domain.users import UserRole
 from backend.infrastructure.database.models import (
-    HotelModel,
     LocationModel,
     PlatformUserModel,
     UserModel,
@@ -110,7 +109,9 @@ async def _seed_hotel(
 
 async def _seed_platform_super_admin(session: AsyncSession, password_hash: str) -> DevAccount:
     existing = await session.execute(
-        select(PlatformUserModel.id).where(func.lower(PlatformUserModel.email) == PLATFORM_SUPER_ADMIN_EMAIL)
+        select(PlatformUserModel.id).where(
+            func.lower(PlatformUserModel.email) == PLATFORM_SUPER_ADMIN_EMAIL
+        )
     )
     if existing.first() is None:
         session.add(
@@ -122,7 +123,9 @@ async def _seed_platform_super_admin(session: AsyncSession, password_hash: str) 
             )
         )
         await session.flush()
-    return DevAccount(email=PLATFORM_SUPER_ADMIN_EMAIL, role=PlatformRole.SUPER_ADMIN.value, scope="plataforma")
+    return DevAccount(
+        email=PLATFORM_SUPER_ADMIN_EMAIL, role=PlatformRole.SUPER_ADMIN.value, scope="plataforma"
+    )
 
 
 async def seed_development_data(

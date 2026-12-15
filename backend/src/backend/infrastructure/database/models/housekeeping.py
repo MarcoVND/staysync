@@ -62,7 +62,9 @@ class MaintenanceReportModel(HotelScopedMixin, Base):
         tenant_foreign_key("room_id", "rooms"),
         tenant_foreign_key("reported_by", "users"),
         tenant_foreign_key("closed_by", "users"),
-        CheckConstraint("(status = 'closed') = (closed_at IS NOT NULL)", name="closed_at_matches_status"),
+        CheckConstraint(
+            "(status = 'closed') = (closed_at IS NOT NULL)", name="closed_at_matches_status"
+        ),
         Index("ix_maintenance_reports_room_id", "room_id"),
     )
 

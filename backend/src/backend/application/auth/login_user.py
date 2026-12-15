@@ -7,6 +7,7 @@ from backend.domain.ports import (
     Clock,
     PasswordHasher,
     SessionTokenService,
+    TenantContext,
     UserRepository,
     UserSessionRepository,
 )
@@ -19,6 +20,7 @@ class LoginUser:
         self,
         users: UserRepository,
         sessions: UserSessionRepository,
+        tenant_context: TenantContext,
         password_hasher: PasswordHasher,
         token_service: SessionTokenService,
         clock: Clock,
@@ -27,6 +29,7 @@ class LoginUser:
     ) -> None:
         self._users = users
         self._sessions = sessions
+        self._tenant_context = tenant_context
         self._password_hasher = password_hasher
         self._token_service = token_service
         self._clock = clock
@@ -35,7 +38,13 @@ class LoginUser:
         self._dummy_password_hash = dummy_password_hash
 
     async def execute(self, command: LoginCommand) -> LoginResult:
-        user = await self._users.get_by_email(normalize_email(command.email))
+        normalized_email = normalize_email(command.email)
+        # The hotel of the user is unknown before logging in: find it, then scope the transaction to it.
+        hotel_id = await self._users.find_hotel_id_by_email(normalized_email)
+        user = None
+        if hotel_id is not None:
+            await self._tenant_context.activate(hotel_id)
+            user = await self._users.get_by_email(normalized_email)
 
         stored_hash = user.password_hash if user is not None else None
         password_is_valid = self._password_hasher.verify(

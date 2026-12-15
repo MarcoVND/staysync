@@ -6,11 +6,14 @@ from backend.domain.ports import (
     Clock,
     PasswordHasher,
     SessionTokenService,
+    TenantContext,
     UserRepository,
     UserSessionRepository,
 )
 from backend.domain.sessions import NewUserSession, UserSession
 from backend.domain.users import NewUser, User
+
+DEFAULT_HOTEL_ID = 1
 
 
 class FakeClock(Clock):
@@ -50,6 +53,16 @@ class FakeSessionTokenService(SessionTokenService):
         return f"hash-of-{token}"
 
 
+class FakeTenantContext(TenantContext):
+    """Records the hotels activated, in order."""
+
+    def __init__(self) -> None:
+        self.activated_hotel_ids: list[int] = []
+
+    async def activate(self, hotel_id: int) -> None:
+        self.activated_hotel_ids.append(hotel_id)
+
+
 class InMemoryUserRepository(UserRepository):
     def __init__(self) -> None:
         self.users: dict[int, User] = {}
@@ -60,12 +73,16 @@ class InMemoryUserRepository(UserRepository):
     async def get_by_email(self, normalized_email: str) -> User | None:
         return next((u for u in self.users.values() if u.email.lower() == normalized_email), None)
 
+    async def find_hotel_id_by_email(self, normalized_email: str) -> int | None:
+        user = await self.get_by_email(normalized_email)
+        return user.hotel_id if user is not None else None
+
     async def add(self, new_user: NewUser) -> User:
         if await self.get_by_email(new_user.email) is not None:
             raise EmailAlreadyRegisteredError
         user = User(
             id=len(self.users) + 1,
-            hotel_id=1,
+            hotel_id=DEFAULT_HOTEL_ID,
             full_name=new_user.full_name,
             email=new_user.email,
             password_hash=new_user.password_hash,
@@ -103,6 +120,10 @@ class InMemoryUserSessionRepository(UserSessionRepository):
 
     async def get_by_token_hash(self, token_hash: str) -> UserSession | None:
         return next((s for s in self.sessions.values() if s.token_hash == token_hash), None)
+
+    async def find_hotel_id_by_token_hash(self, token_hash: str) -> int | None:
+        session = await self.get_by_token_hash(token_hash)
+        return DEFAULT_HOTEL_ID if session is not None else None
 
     async def update_last_activity(self, session_id: int, activity_at: datetime) -> None:
         self.sessions[session_id] = replace(self.sessions[session_id], last_activity_at=activity_at)

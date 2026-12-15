@@ -4,7 +4,11 @@ import pytest
 from backend.domain.users import UserRole
 from tests.integration.conftest import CreateLocation, CreateUser, bearer, login
 
-FORBIDDEN = {"detail": "No tienes permiso para realizar esta acción"}
+FORBIDDEN = {
+    "code": "forbidden",
+    "message": "No tienes permiso para realizar esta acción",
+    "details": None,
+}
 PROTECTED_ROUTES = ["/test-modules/reports", "/test-modules/configuration"]
 
 
@@ -38,7 +42,11 @@ async def test_missing_session_returns_401_before_403(client: httpx.AsyncClient,
     response = await client.get(route)
 
     assert response.status_code == 401
-    assert response.json() == {"detail": "Tu sesión no es válida o ha expirado"}
+    assert response.json() == {
+        "code": "unauthenticated",
+        "message": "Tu sesión no es válida o ha expirado",
+        "details": None,
+    }
 
 
 async def test_housekeeping_is_forbidden_from_reports(
@@ -56,7 +64,11 @@ async def test_housekeeping_is_forbidden_from_reports(
 @pytest.mark.parametrize(
     ("role", "home_module", "modules"),
     [
-        (UserRole.RECEPTIONIST, "reservations", ["reservations", "front_desk", "cash_register", "housekeeping"]),
+        (
+            UserRole.RECEPTIONIST,
+            "reservations",
+            ["reservations", "front_desk", "cash_register", "housekeeping"],
+        ),
         (UserRole.MANAGER, "dashboard", None),
     ],
 )
@@ -66,7 +78,7 @@ async def test_me_returns_home_module_and_modules_by_role(
     await create_user(email="usuario@hotel.mx", role=role)
     token = await login(client, "usuario@hotel.mx")
 
-    response = await client.get("/auth/me", headers=bearer(token))
+    response = await client.get("/api/auth/me", headers=bearer(token))
 
     body = response.json()
     assert response.status_code == 200
@@ -84,7 +96,7 @@ async def test_me_for_receptionist_has_no_reports_or_configuration(
     await create_user(email="rosa@hotel.mx", role=UserRole.RECEPTIONIST)
     token = await login(client, "rosa@hotel.mx")
 
-    modules = (await client.get("/auth/me", headers=bearer(token))).json()["modules"]
+    modules = (await client.get("/api/auth/me", headers=bearer(token))).json()["modules"]
 
     assert "reports" not in modules
     assert "configuration" not in modules

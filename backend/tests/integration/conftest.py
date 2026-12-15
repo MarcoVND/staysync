@@ -1,17 +1,24 @@
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from backend.domain.access import Module
 from backend.domain.users import UserRole
+from tests.integration.tenancy import TenantHotel, TenantUser, TwoHotels
+from tests.integration.tenant_test_router import build_tenant_test_router
 from tests.unit.fakes import FakeClock
 
 TEST_DATABASE_NAME = "staysync_test"
@@ -54,7 +61,7 @@ from backend.api import dependencies  # noqa: E402
 from backend.api.main import create_app  # noqa: E402
 from backend.infrastructure.config import get_settings  # noqa: E402
 from backend.infrastructure.database.migrator import set_role_passwords, upgrade_to_head  # noqa: E402
-from backend.infrastructure.security import PwdlibPasswordHasher  # noqa: E402
+from backend.infrastructure.security import PwdlibPasswordHasher, Sha256SessionTokenService  # noqa: E402
 
 get_settings.cache_clear()
 
@@ -162,6 +169,7 @@ def build_protected_test_router() -> APIRouter:
 def app(app_session_factory: async_sessionmaker[AsyncSession], clock: FakeClock) -> FastAPI:
     application = create_app()
     application.include_router(build_protected_test_router())
+    application.include_router(build_tenant_test_router())
     application.dependency_overrides[dependencies.get_session_factory] = lambda: app_session_factory
     application.dependency_overrides[dependencies.get_clock] = lambda: clock
     return application
@@ -227,11 +235,92 @@ def create_user(session_factory: async_sessionmaker[AsyncSession], hotel_id: int
     return _create_user
 
 
-async def login(client: httpx.AsyncClient, email: str = "ana@hotel.mx", password: str = PASSWORD) -> str:
-    response = await client.post("/auth/login", json={"email": email, "password": password})
+async def login(
+    client: httpx.AsyncClient, email: str = "ana@hotel.mx", password: str = PASSWORD
+) -> str:
+    response = await client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+async def _create_tenant_hotel(
+    session_factory: async_sessionmaker[AsyncSession],
+    clock: FakeClock,
+    label: str,
+) -> TenantHotel:
+    """Provision a hotel, its location and one user per role, each with an open session.
+
+    Sessions are inserted directly (not through the login) so the fixture stays fast.
+    """
+    token_service = Sha256SessionTokenService()
+    name = f"Hotel {label}"
+    slug = f"hotel-{label.lower()}"
+    location_name = f"Sucursal {label}"
+    async with session_factory() as session, session.begin():
+        hotel_id = (
+            await session.execute(
+                text("SELECT provision_hotel(:name, :slug, 'America/Mexico_City')"),
+                {"name": name, "slug": slug},
+            )
+        ).scalar_one()
+        location_id = (
+            await session.execute(
+                text(
+                    "INSERT INTO locations (hotel_id, name, address) "
+                    "VALUES (:hotel_id, :name, 'Calle 1') RETURNING id"
+                ),
+                {"hotel_id": hotel_id, "name": location_name},
+            )
+        ).scalar_one()
+        user_ids: dict[UserRole, int] = {}
+        for role in UserRole:
+            user_ids[role] = (
+                await session.execute(
+                    text(
+                        "INSERT INTO users (hotel_id, full_name, email, password_hash, role, "
+                        "location_id) VALUES (:hotel_id, :full_name, :email, :password_hash, "
+                        "CAST(:role AS user_role), :location_id) RETURNING id"
+                    ),
+                    {
+                        "hotel_id": hotel_id,
+                        "full_name": f"{role.value.title()} {label}",
+                        "email": f"{role.value}@{slug}.mx",
+                        "password_hash": None,
+                        "role": role.value,
+                        "location_id": location_id if role is UserRole.HOUSEKEEPING else None,
+                    },
+                )
+            ).scalar_one()
+        users = {}
+        for role, user_id in user_ids.items():
+            token = token_service.generate()
+            await session.execute(
+                text(
+                    "INSERT INTO user_sessions (hotel_id, user_id, refresh_token_hash, "
+                    "created_at, last_activity_at, expires_at) "
+                    "VALUES (:hotel_id, :user_id, :token_hash, :now, :now, :expires_at)"
+                ),
+                {
+                    "hotel_id": hotel_id,
+                    "user_id": user_id,
+                    "token_hash": token_service.hash(token),
+                    "now": clock.now(),
+                    "expires_at": clock.now() + timedelta(hours=12),
+                },
+            )
+            users[role] = TenantUser(user_id, f"{role.value}@{slug}.mx", role, token)
+    return TenantHotel(hotel_id, name, slug, location_id, location_name, users)
+
+
+@pytest.fixture
+async def two_hotels(
+    session_factory: async_sessionmaker[AsyncSession], clock: FakeClock
+) -> TwoHotels:
+    """Hotels A and B, each with a location and a logged-in user per role. Reuse it to prove isolation."""
+    hotel_a = await _create_tenant_hotel(session_factory, clock, "Alfa")
+    hotel_b = await _create_tenant_hotel(session_factory, clock, "Beta")
+    return TwoHotels(a=hotel_a, b=hotel_b)

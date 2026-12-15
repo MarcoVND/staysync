@@ -1,5 +1,6 @@
 from datetime import timedelta
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,26 @@ class Settings(BaseSettings):
     session_idle_timeout_minutes: int = 30
     session_max_lifetime_hours: int = 12
 
+    # Placeholders for later stories; all optional so the API starts without them.
+    # Token signing secrets (hotel panel, StaySync panel, support access).
+    hotel_token_secret: SecretStr | None = None
+    platform_token_secret: SecretStr | None = None
+    support_token_secret: SecretStr | None = None
+    # Transactional email (Resend).
+    resend_api_key: SecretStr | None = None
+    email_from: str | None = None
+    # Web push (VAPID).
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None
+    # File storage.
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_local_path: str | None = None
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None
+    # Public URL of the web app (links in emails).
+    public_app_url: str | None = None
+
     @property
     def session_idle_timeout(self) -> timedelta:
         return timedelta(minutes=self.session_idle_timeout_minutes)
@@ -45,4 +66,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # database_url comes from the environment
+    return Settings()

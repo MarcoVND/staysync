@@ -44,9 +44,7 @@ class HotelData:
     reservation_id: int
 
 
-async def create_hotel_data(
-    connection: AsyncConnection, hotel_id: int, label: str
-) -> HotelData:
+async def create_hotel_data(connection: AsyncConnection, hotel_id: int, label: str) -> HotelData:
     """Insert (as the owner, with explicit hotel_id) a location, room, guest, manager and reservation."""
     params = {"hotel_id": hotel_id, "label": label}
     location_id = await scalar(

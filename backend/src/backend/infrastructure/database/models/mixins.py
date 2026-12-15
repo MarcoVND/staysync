@@ -21,9 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 PrimaryKey = Annotated[int, mapped_column(BigInteger, Identity(), primary_key=True)]
 BigId = Annotated[int, mapped_column(BigInteger)]
 Timestamp = Annotated[datetime, mapped_column(DateTime(timezone=True))]
-CreatedAt = Annotated[
-    datetime, mapped_column(DateTime(timezone=True), server_default=func.now())
-]
+CreatedAt = Annotated[datetime, mapped_column(DateTime(timezone=True), server_default=func.now())]
 UpdatedAt = Annotated[
     datetime,
     mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now()),

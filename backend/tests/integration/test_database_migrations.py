@@ -2,15 +2,14 @@
 
 import asyncio
 
-from alembic.util.exc import CommandError
 import pytest
+from alembic.util.exc import CommandError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from backend.infrastructure.database.migrator import (
     check_models_match_database,
     downgrade_to_base,
-    upgrade_to_head,
 )
 from tests.integration.conftest import OWNER_DATABASE_URL, prepare_database
 from tests.integration.database_helpers import scalar, scalars, transaction
@@ -29,7 +28,9 @@ async def test_check_detects_drift(engine: AsyncEngine):
             await asyncio.to_thread(check_models_match_database, OWNER_DATABASE_URL)
     finally:
         async with transaction(engine) as connection:
-            await connection.execute(text("ALTER TABLE hotels ALTER COLUMN status SET DEFAULT 'active'"))
+            await connection.execute(
+                text("ALTER TABLE hotels ALTER COLUMN status SET DEFAULT 'active'")
+            )
 
 
 async def test_downgrade_to_base_and_upgrade_again(engine: AsyncEngine):
@@ -44,10 +45,14 @@ async def test_downgrade_to_base_and_upgrade_again(engine: AsyncEngine):
             connection,
             "SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace",
         )
-        enums = await scalars(connection, "SELECT typname FROM pg_type WHERE typtype = 'e' AND typnamespace = 'public'::regnamespace")
+        enums = await scalars(
+            connection,
+            "SELECT typname FROM pg_type WHERE typtype = 'e' AND typnamespace = 'public'::regnamespace",
+        )
         # The cluster-wide roles survive: other databases may use them.
         roles = await scalar(
-            connection, "SELECT count(*) FROM pg_roles WHERE rolname IN ('staysync_app', 'staysync_platform')"
+            connection,
+            "SELECT count(*) FROM pg_roles WHERE rolname IN ('staysync_app', 'staysync_platform')",
         )
     assert leftovers == [] and functions == [] and enums == []
     assert roles == 2
@@ -56,4 +61,9 @@ async def test_downgrade_to_base_and_upgrade_again(engine: AsyncEngine):
     await asyncio.to_thread(prepare_database)
     await asyncio.to_thread(check_models_match_database, OWNER_DATABASE_URL)
     async with transaction(engine) as connection:
-        assert await scalar(connection, "SELECT count(*) FROM pg_policies WHERE policyname = 'tenant_isolation'") == 25
+        assert (
+            await scalar(
+                connection, "SELECT count(*) FROM pg_policies WHERE policyname = 'tenant_isolation'"
+            )
+            == 25
+        )

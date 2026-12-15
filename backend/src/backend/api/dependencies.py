@@ -1,5 +1,6 @@
 import ipaddress
 from collections.abc import AsyncIterator, Callable, Coroutine
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated, Any
 
@@ -13,13 +14,17 @@ from backend.application.auth import (
     GetCurrentUser,
     LoginUser,
     LogoutUser,
+    ResolveSessionHotel,
 )
+from backend.application.health import CheckHealth
 from backend.domain.access import ROLE_ACCESS, Module
 from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
 from backend.domain.ports import (
     Clock,
+    DatabaseHealthCheck,
     PasswordHasher,
     SessionTokenService,
+    TenantContext,
     UserRepository,
     UserSessionRepository,
 )
@@ -30,11 +35,14 @@ from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
 )
+from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
 from backend.infrastructure.database.repositories import (
     SqlAlchemyUserRepository,
     SqlAlchemyUserSessionRepository,
 )
+from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from backend.infrastructure.security import PwdlibPasswordHasher, Sha256SessionTokenService
+from backend.infrastructure.version import get_application_version
 
 MAX_USER_AGENT_LENGTH = 255
 
@@ -96,12 +104,29 @@ def get_user_session_repository(session: DbSession) -> UserSessionRepository:
     return SqlAlchemyUserSessionRepository(session)
 
 
+def get_tenant_context(session: DbSession) -> TenantContext:
+    return PostgresTenantContext(session)
+
+
+def get_database_health_check(
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> DatabaseHealthCheck:
+    return SqlAlchemyDatabaseHealthCheck(session_factory)
+
+
 # --- Use case builders ---
+
+
+def get_check_health(
+    database_health_check: Annotated[DatabaseHealthCheck, Depends(get_database_health_check)],
+) -> CheckHealth:
+    return CheckHealth(database_health_check, get_application_version())
 
 
 def get_login_user(
     users: Annotated[UserRepository, Depends(get_user_repository)],
     sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
     password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
     token_service: Annotated[SessionTokenService, Depends(get_session_token_service)],
     clock: Annotated[Clock, Depends(get_clock)],
@@ -111,6 +136,7 @@ def get_login_user(
     return LoginUser(
         users,
         sessions,
+        tenant_context,
         password_hasher,
         token_service,
         clock,
@@ -140,16 +166,67 @@ def get_current_user_reader() -> GetCurrentUser:
     return GetCurrentUser()
 
 
+# --- Hotel scope (tenant context) ---
+
+
+@dataclass(frozen=True, slots=True)
+class HotelScope:
+    """The hotel the current request (transaction) is scoped to."""
+
+    hotel_id: int
+
+
+def get_resolve_session_hotel(
+    sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
+    token_service: Annotated[SessionTokenService, Depends(get_session_token_service)],
+) -> ResolveSessionHotel:
+    return ResolveSessionHotel(sessions, token_service)
+
+
+async def get_hotel_scope(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    resolve_session_hotel: Annotated[ResolveSessionHotel, Depends(get_resolve_session_hotel)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> HotelScope:
+    """Single place that sets `app.hotel_id` for a request, before any hotel-scoped query.
+
+    EXTENSION POINT (support sessions): a support token will not belong to a hotel user session;
+    resolve its hotel here (by token kind) and activate it the same way, so every route keeps
+    working unchanged. Nothing else may call `TenantContext.activate` for a request.
+    """
+    if credentials is None:
+        raise InvalidSessionError
+    hotel_id = await resolve_session_hotel.execute(credentials.credentials)
+    await tenant_context.activate(hotel_id)
+    return HotelScope(hotel_id)
+
+
 # --- Authentication and authorization ---
 
 
 async def get_authenticated_session(
+    _scope: Annotated[HotelScope, Depends(get_hotel_scope)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     authenticate_session: Annotated[AuthenticateSession, Depends(get_authenticate_session)],
 ) -> AuthenticatedSession:
     if credentials is None:
         raise InvalidSessionError
     return await authenticate_session.execute(credentials.credentials)
+
+
+async def get_hotel_scoped_session(
+    _authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
+    session: DbSession,
+) -> AsyncSession:
+    """The request's transaction, already scoped to the hotel of an authenticated user.
+
+    Repositories of hotel data must be built from this session (`HotelScopedSession`): row-level
+    security and the `hotel_id` column default do the filtering, never a hand written WHERE.
+    """
+    return session
+
+
+HotelScopedSession = Annotated[AsyncSession, Depends(get_hotel_scoped_session, scope="function")]
 
 
 async def get_current_user(

@@ -45,9 +45,7 @@ async def _create_manager(hotel_slug: str, full_name: str, email: str, password:
         use_case = CreateManagerForHotel(
             SqlAlchemyHotelRepository(session),
             tenant_context,
-            CreateInitialManager(
-                SqlAlchemyUserRepository(session, tenant_context), PwdlibPasswordHasher()
-            ),
+            CreateInitialManager(SqlAlchemyUserRepository(session), PwdlibPasswordHasher()),
         )
         await use_case.execute(hotel_slug, full_name, email, password)
 
@@ -66,7 +64,9 @@ def create_manager(
     except HotelNotFoundError:
         raise _fail(f"No existe un hotel con el slug «{hotel}».") from None
     except WeakPasswordError:
-        raise _fail(f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.") from None
+        raise _fail(
+            f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres."
+        ) from None
     except EmailAlreadyRegisteredError:
         raise _fail("Ya existe un usuario con ese correo.") from None
     typer.echo(f"Gerente creado correctamente: {email.strip().lower()}")

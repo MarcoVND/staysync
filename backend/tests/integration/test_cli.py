@@ -40,7 +40,9 @@ async def test_create_manager_creates_a_manager_who_can_log_in(
 
     assert result.exit_code == 0, result.output
     assert "Gerente creado correctamente" in result.output
-    response = await client.post("/auth/login", json={"email": "ana@hotel.mx", "password": "Secreta123"})
+    response = await client.post(
+        "/api/auth/login", json={"email": "ana@hotel.mx", "password": "Secreta123"}
+    )
     assert response.status_code == 200
     assert response.json()["user"]["role"] == "manager"
     async with session_factory() as session:
@@ -112,8 +114,10 @@ async def test_create_hotel_provisions_settings_and_extra_charges(engine, sessio
     async with session_factory() as session:
         timezone = (await session.execute(text("SELECT timezone FROM hotel_settings"))).scalar_one()
         charges = (
-            await session.execute(text("SELECT system_code FROM extra_charge_types ORDER BY id"))
-        ).scalars().all()
+            (await session.execute(text("SELECT system_code FROM extra_charge_types ORDER BY id")))
+            .scalars()
+            .all()
+        )
     assert timezone == "America/Mexico_City"
     assert charges == ["additional_person", "late_checkout", "pet", "damages"]
 
@@ -144,7 +148,13 @@ async def test_seed_dev_requires_confirmation_and_is_idempotent(engine, session_
             for table in ("hotels", "locations", "users", "platform_users")
         }
         housekeeping_locations = (
-            await session.execute(text("SELECT location_id FROM users WHERE role = 'housekeeping'"))
-        ).scalars().all()
+            (
+                await session.execute(
+                    text("SELECT location_id FROM users WHERE role = 'housekeeping'")
+                )
+            )
+            .scalars()
+            .all()
+        )
     assert counts == {"hotels": 2, "locations": 3, "users": 6, "platform_users": 1}
     assert None not in housekeeping_locations
