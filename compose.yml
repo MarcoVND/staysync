@@ -57,7 +57,7 @@ services:
       context: ./frontend
     image: staysync-web
     ports:
-      - "8080:80"
+      - "${STAYSYNC_WEB_PORT:-3000}:80"
     depends_on:
       backend:
         condition: service_healthy

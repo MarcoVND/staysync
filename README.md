@@ -21,7 +21,7 @@ docker compose up --build
 
 | Servicio | URL |
 | --- | --- |
-| Aplicación web (nginx, proxy de `/api`) | <http://localhost:8080> |
+| Aplicación web (nginx, proxy de `/api`) | <http://localhost:3000> (cambia el puerto con `STAYSYNC_WEB_PORT`) |
 | API | <http://localhost:8000/api/health> |
 | Documentación OpenAPI | <http://localhost:8000/api/docs> |
 | PostgreSQL | `localhost:5432` |
