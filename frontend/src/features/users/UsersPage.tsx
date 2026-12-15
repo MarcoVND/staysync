@@ -7,6 +7,7 @@ import { hotelSessionStore, ROLE_LABELS, useSession, type HotelRole } from '../.
 import {
   Button,
   FormField,
+  IconButton,
   PageHeader,
   PageState,
   Select,
@@ -71,6 +72,8 @@ export function Component() {
     placeholderData: keepPreviousData,
   })
 
+  const isReactivating = (user: UserSummary) =>
+    reactivation.isPending && reactivation.variables === user.id
   const hasFilters = params.role !== '' || params.status !== ''
 
   const columns: TableColumn<UserSummary>[] = [
@@ -83,7 +86,11 @@ export function Component() {
         </Link>
       ),
     },
-    { id: 'email', header: 'Correo', cell: (user) => user.email },
+    {
+      id: 'email',
+      header: 'Correo',
+      cell: (user) => <EmailAddress email={user.email} />,
+    },
     { id: 'role', header: 'Rol', cell: (user) => ROLE_LABELS[user.role] },
     {
       id: 'location',
@@ -102,46 +109,43 @@ export function Component() {
         user.last_login_at ? formatDateTime(user.last_login_at, timeZone) : NO_ACCESS_YET,
     },
     {
+      // Icon buttons keep the column narrow enough for 1280 px; each one carries its full accessible
+      // name («Desactivar a Ana López») and a tooltip with the action.
       id: 'actions',
       header: 'Acciones',
       cell: (user) => (
         <div className={styles.actions}>
           {user.pending_activation && user.is_active && (
-            <Button
-              variant="ghost"
+            <IconButton
               icon={MailPlus}
-              aria-label={`Reenviar invitación a ${user.full_name}`}
+              label={`Reenviar invitación a ${user.full_name}`}
+              title="Reenviar invitación"
               onClick={() => {
                 setUserToInvite(user)
               }}
-            >
-              Reenviar invitación
-            </Button>
+            />
           )}
           {user.id !== session?.user.id &&
             (user.is_active ? (
-              <Button
-                variant="ghost"
+              <IconButton
                 icon={UserX}
-                aria-label={`Desactivar a ${user.full_name}`}
+                label={`Desactivar a ${user.full_name}`}
+                title="Desactivar"
                 onClick={() => {
                   setUserToDeactivate(user)
                 }}
-              >
-                Desactivar
-              </Button>
+              />
             ) : (
-              <Button
-                variant="ghost"
+              <IconButton
                 icon={UserCheck}
-                aria-label={`Reactivar a ${user.full_name}`}
-                loading={reactivation.isPending && reactivation.variables === user.id}
+                label={`Reactivar a ${user.full_name}`}
+                title="Reactivar"
+                disabled={isReactivating(user)}
+                aria-busy={isReactivating(user)}
                 onClick={() => {
                   reactivation.mutate(user.id)
                 }}
-              >
-                Reactivar
-              </Button>
+              />
             ))}
         </div>
       ),
@@ -251,5 +255,18 @@ export function Component() {
         }}
       />
     </>
+  )
+}
+
+/** Lets the address break after the «@» (domain on its own line) before cutting a word. */
+function EmailAddress({ email }: { email: string }) {
+  const at = email.indexOf('@')
+  if (at < 0) return <span className={styles.email}>{email}</span>
+  return (
+    <span className={styles.email}>
+      {email.slice(0, at + 1)}
+      <wbr />
+      {email.slice(at + 1)}
+    </span>
   )
 }

@@ -16,8 +16,12 @@
 
 .actions {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/* Long addresses break (after the «@» first) instead of pushing the actions out of view. */
+.email {
+  overflow-wrap: break-word;
 }
 
 /* Deactivated users: dimmed text (their «Inactivo» badge says it too, color is never the only cue). */
