@@ -1,4 +1,5 @@
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './components/Button/Button'
+export { ButtonLink, type ButtonLinkProps } from './components/ButtonLink/ButtonLink'
 export { Card, CardHeader, type CardHeaderProps, type CardProps } from './components/Card/Card'
 export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox'
 export { DatePicker, type DatePickerProps } from './components/DatePicker/DatePicker'

@@ -1,0 +1,102 @@
+"""The permission matrix and the rule that every route declares its permission (TEC-05)."""
+
+import json
+from pathlib import Path
+
+from fastapi.dependencies.models import Dependant
+
+from backend.api.access_control import AccessGuard
+from backend.api.main import create_app
+from backend.domain.access import PLATFORM_ROLE_ACCESS, ROLE_ACCESS, Module, PlatformModule
+from backend.domain.enums import PlatformRole
+from backend.domain.users import UserRole
+from tests.route_helpers import api_routes
+from tests.unit.test_tenant_scope_rules import PUBLIC_ROUTES
+
+# The frontend (`permissions.test.ts`) checks its own matrix against this same file.
+ROLE_ACCESS_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "role-access.json"
+
+
+def _fixture() -> dict[str, dict[str, list[str]]]:
+    return json.loads(ROLE_ACCESS_FIXTURE.read_text(encoding="utf-8"))
+
+
+def _guards(dependant: Dependant) -> list[AccessGuard]:
+    found = [child.call for child in dependant.dependencies if isinstance(child.call, AccessGuard)]
+    for child in dependant.dependencies:
+        found.extend(_guards(child))
+    return found
+
+
+def test_hotel_matrix_matches_the_shared_fixture():
+    matrix = {
+        role.value: [module.value for module in ROLE_ACCESS[role].modules] for role in ROLE_ACCESS
+    }
+
+    assert matrix == _fixture()["hotel"]
+
+
+def test_platform_matrix_matches_the_shared_fixture():
+    matrix = {
+        role.value: [module.value for module in PLATFORM_ROLE_ACCESS[role].modules]
+        for role in PLATFORM_ROLE_ACCESS
+    }
+
+    assert matrix == _fixture()["platform"]
+
+
+def test_every_role_has_an_entry_in_its_matrix():
+    assert set(ROLE_ACCESS) == set(UserRole)
+    assert set(PLATFORM_ROLE_ACCESS) == set(PlatformRole)
+
+
+def test_manager_has_every_module_and_every_permission_of_the_receptionist():
+    manager = set(ROLE_ACCESS[UserRole.MANAGER].modules)
+
+    assert manager == set(Module)
+    assert set(ROLE_ACCESS[UserRole.RECEPTIONIST].modules) <= manager
+
+
+def test_only_the_manager_reaches_reports_and_configuration():
+    for module in (Module.REPORTS, Module.CONFIGURATION):
+        allowed = {role for role in UserRole if ROLE_ACCESS[role].allows(module)}
+        assert allowed == {UserRole.MANAGER}
+
+
+def test_every_home_module_is_allowed_for_its_role():
+    for access in ROLE_ACCESS.values():
+        assert access.allows(access.home_module)
+
+
+def test_super_admin_can_do_everything_support_can():
+    super_admin = set(PLATFORM_ROLE_ACCESS[PlatformRole.SUPER_ADMIN].modules)
+
+    assert super_admin == set(PlatformModule)
+    assert set(PLATFORM_ROLE_ACCESS[PlatformRole.SUPPORT].modules) < super_admin
+
+
+def test_platform_and_hotel_roles_and_modules_never_mix():
+    assert {role.value for role in UserRole}.isdisjoint({role.value for role in PlatformRole})
+    assert {module.value for module in Module}.isdisjoint(
+        {module.value for module in PlatformModule}
+    )
+
+
+def test_every_hotel_route_that_is_not_public_declares_its_permission():
+    routes = [route for route in api_routes(create_app()) if route.path.startswith("/api")]
+    assert routes
+
+    undeclared = [
+        f"{sorted(route.methods)} {route.path}"
+        for route in routes
+        if route.path not in PUBLIC_ROUTES and not _guards(route.dependant)
+    ]
+
+    assert undeclared == [], "Add `require_module(...)` or `require_authenticated_role()`"
+
+
+def test_public_routes_declare_no_permission():
+    routes = [route for route in api_routes(create_app()) if route.path in PUBLIC_ROUTES]
+
+    assert {route.path for route in routes} == PUBLIC_ROUTES
+    assert all(not _guards(route.dependant) for route in routes)

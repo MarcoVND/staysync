@@ -126,6 +126,19 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   intento debe quedar guardado. Un login correcto borra los intentos de esa llave y cada intento nuevo borra los de
   más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usará también HU-34.
 
+## Permisos por rol (TEC-05)
+
+- **Matriz única.** `domain/access/role_access.py` (`ROLE_ACCESS`: módulos y módulo de inicio de `manager`, `receptionist` y
+  `housekeeping`; el gerente incluye todo lo de la recepcionista) y `domain/access/platform_access.py`
+  (`PLATFORM_ROLE_ACCESS`: `super_admin` y `support`, con sus propios módulos; nunca se mezcla con la de los hoteles).
+- **Proteger una ruta.** Cada ruta no pública declara su permiso con `dependencies=[Depends(require_module(Module.REPORTS))]`
+  o, si es de cualquier rol autenticado, `Depends(require_authenticated_role())` (`api/access_control.py`). Sin sesión: 401;
+  rol sin el módulo: 403 `forbidden` «No tienes permiso para realizar esta acción».
+- **Pruebas.** `tests/unit/test_access_matrix.py` recorre todas las rutas y falla si alguna no pública no declara su permiso;
+  `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
+  `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
+  cambia el JSON y la otra mitad.
+
 ## Calidad de código
 
 ```bash

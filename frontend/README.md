@@ -103,8 +103,16 @@ Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de tok
 
 - `StaffLayout` (gerente y recepcionista): navegación lateral en escritorio (>= 1024 px) y barra inferior con «Más» en celular; barra superior con hotel, selector de locación (solo si hay más de una), turno de caja, campana y menú de usuario.
 - `HousekeepingLayout` (limpieza): encabezado con su locación y barra inferior Mis tareas · Pendientes · Reportar falla · Notificaciones, con áreas táctiles de 48 px.
-- `PrivateLayout` elige uno u otro según el rol de la sesión. Los menús salen de `src/app/layouts/menu-config.ts` (cada ítem declara sus roles; la matriz completa de permisos es TEC-05).
+- `PrivateLayout` elige uno u otro según el rol de la sesión. Los menús salen de `src/app/layouts/menu-config.ts` (cada ítem se muestra solo si el rol puede abrir su ruta).
 - Los datos de módulos aún inexistentes (locaciones, turno de caja, notificaciones) entran por `ShellDataContext` (`shell-data.ts`), hoy con valores por defecto.
+
+## Permisos (TEC-05)
+
+- `shared/auth/permissions.ts` es la única matriz de roles (`can(role, module)`, `canAny`, `homePathFor`); su prueba la compara con `backend/tests/fixtures/role-access.json`, la misma que verifica la API.
+- `app/route-access.ts` (`PATH_MODULES`) dice qué módulos necesita cada ruta privada; lo leen el menú y el router (`handle.access`). `RouteAccessGate` muestra «403 Sin permiso» dentro del layout si el rol no puede abrir la página (sin redirecciones); una página sin declaración se niega.
+- Botones condicionales: `<Can module="reports">…</Can>` o `useCan()`.
+- Pantallas de sistema en `features/system/`: 403, 404, «Sin conexión» y «Algo salió mal» (con «Reintentar» y «Volver al inicio»); `RouteErrorBoundary` las elige según el error de la ruta. La sesión expirada y el hotel suspendido se explican en `/login`.
+- Tras el login: gerente y recepcionista a `/`, limpieza a `/mis-tareas` (`homePathFor`; el formulario es HU-01).
 
 ## Galería de componentes
 

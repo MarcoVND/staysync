@@ -1,8 +1,8 @@
 import ipaddress
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -21,9 +21,8 @@ from backend.application.auth import (
 )
 from backend.application.health import CheckHealth
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
-from backend.domain.access import ROLE_ACCESS, Module
 from backend.domain.audit import AuditActor
-from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
+from backend.domain.errors import InvalidSessionError
 from backend.domain.ports import (
     AuditLog,
     Clock,
@@ -316,17 +315,6 @@ async def get_current_user(
     authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
 ) -> User:
     return authenticated.user
-
-
-def require_module(module: Module) -> Callable[..., Coroutine[Any, Any, User]]:
-    """Dependency factory: 401 without a valid session, 403 if the user's role lacks the module."""
-
-    async def check_module_access(user: Annotated[User, Depends(get_current_user)]) -> User:
-        if not ROLE_ACCESS[user.role].allows(module):
-            raise ModuleAccessDeniedError
-        return user
-
-    return check_module_access
 
 
 # --- Request metadata ---
