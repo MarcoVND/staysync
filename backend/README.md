@@ -71,6 +71,7 @@ recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retr
 | 405 | `method_not_allowed` | Método HTTP no permitido en la ruta |
 | 409 | `conflict` | Correo o identificador de hotel ya existentes (comandos de consola) |
 | 409 | `email_unavailable` | El correo ya lo usa una cuenta de StaySync, de este hotel o de otro; el mensaje no revela de cuál. `details: {"email": [mensaje]}` |
+| 422 | `cannot_deactivate_self` | Un usuario intentó desactivar su propia cuenta |
 | 422 | `cannot_change_own_role` | Un gerente intentó cambiar su propio rol. `details: {"role": [mensaje]}` |
 | 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
@@ -149,7 +150,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
 
-## Usuarios del hotel (HU-03, HU-04)
+## Usuarios del hotel (HU-03, HU-04, HU-05)
 
 Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
 
@@ -160,6 +161,8 @@ Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
 | `POST /api/usuarios/{id}/reenviar-invitacion` | 202. Solo si el usuario no tiene contraseña (409 `user_already_active`); otro hotel: 404 |
 | `GET /api/usuarios/{id}` | Detalle: lo mismo que la lista más `last_modified_by` (`{id, full_name}`) y `last_modified_at`, tomados de la última entrada de bitácora `user_updated` del usuario; `null` si nunca se modificó (el alta y el reenvío de invitación no cuentan). Otro hotel: 404 |
 | `PATCH /api/usuarios/{id}` | Edición parcial (200 con el detalle): `full_name`, `email`, `role`, `location_id`; solo cambia lo que se envía (`location_id: null` limpia la locación). Mismas reglas que el alta |
+| `POST /api/usuarios/{id}/desactivar` | 200 con el detalle. `is_active = false`, **todas** las sesiones revocadas (cada petición valida su sesión: el access token vigente falla en la siguiente), enlaces sin usar invalidados y entrada `user_deactivated`, en una transacción. Su cuenta propia: 422 `cannot_deactivate_self`. Ya inactivo: **idempotente** (200, sin escribir ni registrar bitácora) |
+| `POST /api/usuarios/{id}/reactivar` | 200 con el detalle. `is_active = true` y entrada `user_reactivated`. Sus sesiones siguen cerradas (vuelve a iniciar sesión). Ya activo: idempotente. Un usuario que nunca activó su cuenta necesita que se le reenvíe la invitación (el enlace se invalidó al desactivarlo) |
 | `GET /api/locaciones` | Locaciones activas del hotel (`id`, `name`). HU-06 agrega el CRUD completo sobre este mismo router |
 
 - **Correo único en toda la plataforma.** Antes de insertar se consulta `auth_find_user_by_email()` (cruza hoteles a propósito); el índice único `users_email_lower_uq` cubre la carrera y devuelve el mismo 409 `email_unavailable`.
@@ -170,6 +173,7 @@ Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
   - Cambio de correo: debe ser único en StaySync (mismo 409 `email_unavailable` que el alta; el índice único cubre la carrera), se invalidan todos los enlaces sin usar del usuario (cualquier propósito) y, si sigue pendiente de activar, se emite un `account_setup` nuevo y la invitación sale al correo **nuevo**.
   - Cambio de rol: se revocan **todas** las sesiones del usuario (`RevokeAllSessions`). Un gerente no puede cambiar **su propio** rol (422 `cannot_change_own_role`, `details: {role: [...]}`) para no quedarse sin acceso; sí puede editar sus demás datos.
   - Bitácora: una entrada `user_updated` con solo los campos que cambiaron, `{antes}` en `old_values` y `{después}` en `new_values`.
+- **Desactivar (HU-05).** No borra nada: el usuario, sus sesiones (revocadas), sus tokens y las filas de bitácora quedan; las reservaciones, pagos y cortes que lo referencian siguen apuntando a él. Un usuario inactivo no puede iniciar sesión (401 `invalid_credentials`, el mismo de un correo desconocido), no recibe enlace de recuperación (202 igual que siempre, sin token ni correo) y no puede refrescar. La «última modificación» del detalle también cuenta desactivar y reactivar. Si el hotel se queda sin gerente activo, StaySync le da uno nuevo (`staysync-create-manager`; el panel es HU-41): no hay regla que lo impida.
 - Código: `application/users` (casos de uso), `application/locations`, `infrastructure/database/auth_tokens.py` y `location_repository.py`.
 
 ## Recuperar contraseña y activar cuenta (HU-02)

@@ -88,6 +88,14 @@ export function updateUser(userId: number, input: UserUpdateInput): Promise<User
   })
 }
 
+export function deactivateUser(userId: number): Promise<UserDetail> {
+  return hotelClient.request<UserDetail>(`/usuarios/${userId}/desactivar`, { method: 'POST' })
+}
+
+export function reactivateUser(userId: number): Promise<UserDetail> {
+  return hotelClient.request<UserDetail>(`/usuarios/${userId}/reactivar`, { method: 'POST' })
+}
+
 export function resendInvitation(userId: number): Promise<undefined> {
   return hotelClient.request<undefined>(`/usuarios/${userId}/reenviar-invitacion`, {
     method: 'POST',

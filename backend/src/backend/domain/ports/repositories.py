@@ -39,6 +39,9 @@ class UserRepository(ABC):
         """Save the editable fields and return the user. Raises EmailAlreadyRegisteredError if the email is taken."""
 
     @abstractmethod
+    async def set_active(self, user_id: int, is_active: bool) -> None: ...
+
+    @abstractmethod
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None: ...
 
     @abstractmethod

@@ -118,6 +118,9 @@ class InMemoryUserRepository(UserRepository):
         )
         return self.users[user_id]
 
+    async def set_active(self, user_id: int, is_active: bool) -> None:
+        self.users[user_id] = replace(self.users[user_id], is_active=is_active)
+
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None:
         self.users[user_id] = replace(self.users[user_id], last_login_at=logged_in_at)
 

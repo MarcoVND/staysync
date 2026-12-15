@@ -33,6 +33,21 @@ describe('Table', () => {
     expect(within(table).getByRole('cell', { name: '$1,350.00' })).toBeInTheDocument()
   })
 
+  it('adds the class of each row when asked, for example to dim inactive records', () => {
+    render(
+      <Table
+        caption="Habitaciones"
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.id}
+        rowClassName={(row) => (row.code === '102' ? 'muted' : undefined)}
+      />,
+    )
+
+    expect(screen.getByRole('row', { name: /102/ })).toHaveClass('muted')
+    expect(screen.getByRole('row', { name: /101/ })).not.toHaveClass('muted')
+  })
+
   it('shows skeleton rows and announces loading instead of the data', () => {
     render(
       <Table caption="Habitaciones" columns={COLUMNS} rows={ROWS} getRowId={(row) => row.id} isLoading loadingRows={3} />,

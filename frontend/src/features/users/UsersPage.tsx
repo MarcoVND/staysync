@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { MailPlus, UserPlus, Users } from 'lucide-react'
+import { MailPlus, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -16,9 +16,11 @@ import {
   type TableColumn,
 } from '../../shared/design-system'
 import { formatDateTime } from '../../shared/format'
+import { DeactivateUserDialog } from './DeactivateUserDialog'
 import { NewUserPanel } from './NewUserPanel'
 import { ResendInvitationDialog } from './ResendInvitationDialog'
 import { statusOf } from './user-status'
+import { useReactivateUser } from './use-reactivate-user'
 import {
   fetchUsers,
   usersQueryKeys,
@@ -48,7 +50,7 @@ const STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: 'pending', label: 'Pendientes de activar' },
 ]
 
-/** `/config/usuarios`: the manager's list of users: create, open and resend. */
+/** `/config/usuarios`: the manager's list of users: create, open, resend, deactivate and reactivate. */
 export function Component() {
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
@@ -60,6 +62,8 @@ export function Component() {
   })
   const [isCreating, setIsCreating] = useState(false)
   const [userToInvite, setUserToInvite] = useState<UserSummary | null>(null)
+  const [userToDeactivate, setUserToDeactivate] = useState<UserSummary | null>(null)
+  const reactivation = useReactivateUser()
 
   const users = useQuery({
     queryKey: usersQueryKeys.list(params),
@@ -102,7 +106,7 @@ export function Component() {
       header: 'Acciones',
       cell: (user) => (
         <div className={styles.actions}>
-          {user.pending_activation && (
+          {user.pending_activation && user.is_active && (
             <Button
               variant="ghost"
               icon={MailPlus}
@@ -114,6 +118,31 @@ export function Component() {
               Reenviar invitación
             </Button>
           )}
+          {user.id !== session?.user.id &&
+            (user.is_active ? (
+              <Button
+                variant="ghost"
+                icon={UserX}
+                aria-label={`Desactivar a ${user.full_name}`}
+                onClick={() => {
+                  setUserToDeactivate(user)
+                }}
+              >
+                Desactivar
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                icon={UserCheck}
+                aria-label={`Reactivar a ${user.full_name}`}
+                loading={reactivation.isPending && reactivation.variables === user.id}
+                onClick={() => {
+                  reactivation.mutate(user.id)
+                }}
+              >
+                Reactivar
+              </Button>
+            ))}
         </div>
       ),
     },
@@ -193,6 +222,7 @@ export function Component() {
           columns={columns}
           rows={users.data?.items ?? []}
           getRowId={(user) => user.id}
+          rowClassName={(user) => (user.is_active ? undefined : styles.inactiveRow)}
           pagination={{
             page: params.page,
             pageSize: params.pageSize,
@@ -208,6 +238,12 @@ export function Component() {
         />
       </PageState>
       <NewUserPanel open={isCreating} onOpenChange={setIsCreating} />
+      <DeactivateUserDialog
+        user={userToDeactivate}
+        onClose={() => {
+          setUserToDeactivate(null)
+        }}
+      />
       <ResendInvitationDialog
         user={userToInvite}
         onClose={() => {

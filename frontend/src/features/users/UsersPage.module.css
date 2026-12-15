@@ -19,3 +19,13 @@
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+
+/* Deactivated users: dimmed text (their «Inactivo» badge says it too, color is never the only cue). */
+.inactiveRow td {
+  color: var(--text-tertiary);
+}
+
+.inactiveRow .nameLink {
+  color: var(--text-tertiary);
+  font-weight: var(--weight-regular);
+}

@@ -32,8 +32,10 @@ from backend.application.passwords import (
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
 from backend.application.users import (
     CreateUser,
+    DeactivateUser,
     GetUser,
     ListUsers,
+    ReactivateUser,
     ResendInvitation,
     UpdateUser,
     UserDetailLoader,
@@ -562,6 +564,25 @@ def get_update_user(
     return UpdateUser(
         users, rules, tokens, invitation, revoke_all_sessions, audit_log, detail_loader, clock
     )
+
+
+def get_deactivate_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_auth_token_repository)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> DeactivateUser:
+    return DeactivateUser(users, tokens, revoke_all_sessions, audit_log, detail_loader, clock)
+
+
+def get_reactivate_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+) -> ReactivateUser:
+    return ReactivateUser(users, audit_log, detail_loader)
 
 
 def get_resend_invitation(

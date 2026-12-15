@@ -29,6 +29,8 @@ export interface TableProps<TRow> {
   emptyState?: ReactNode
   /** Without it, the table is not paginated. `page` starts at 1. */
   pagination?: TablePaginationProps
+  /** Extra class of a row (for example, to dim the rows of inactive records). */
+  rowClassName?: (row: TRow) => string | undefined
   /** Number of skeleton rows while loading. */
   loadingRows?: number
 }
@@ -45,6 +47,7 @@ export function Table<TRow>({
   isLoading = false,
   emptyState,
   pagination,
+  rowClassName,
   loadingRows = 5,
 }: TableProps<TRow>) {
   const isEmpty = !isLoading && rows.length === 0
@@ -79,7 +82,7 @@ export function Table<TRow>({
               ))}
             {!isLoading &&
               rows.map((row) => (
-                <tr key={getRowId(row)}>
+                <tr key={getRowId(row)} className={rowClassName?.(row)}>
                   {columns.map((column) => (
                     <td key={column.id} className={classNames(styles.cell, alignment(column))}>
                       {column.cell(row)}
