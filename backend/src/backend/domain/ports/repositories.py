@@ -7,7 +7,7 @@ from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.sessions import NewSession, Session
-from backend.domain.tokens import NewAuthToken
+from backend.domain.tokens import AuthToken, NewAuthToken
 from backend.domain.users import NewUser, User, UserFilters
 
 
@@ -37,12 +37,31 @@ class UserRepository(ABC):
     @abstractmethod
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None: ...
 
+    @abstractmethod
+    async def set_password_hash(self, user_id: int, password_hash: str) -> None: ...
+
 
 class AuthTokenRepository(ABC):
     """Single-use links (`auth_tokens`) of the hotel in the tenant context."""
 
     @abstractmethod
     async def add(self, new_token: NewAuthToken) -> None: ...
+
+    @abstractmethod
+    async def find_hotel_id_by_hash(self, token_hash: str) -> int | None:
+        """Hotel that owns the token, or None if unknown.
+
+        Not hotel-scoped: it tells which hotel to activate before opening a link. It does not set
+        the tenant context; the caller does that explicitly.
+        """
+
+    @abstractmethod
+    async def get_by_hash(self, token_hash: str) -> AuthToken | None:
+        """The token of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def mark_as_used(self, token_id: int, used_at: datetime) -> bool:
+        """Set `used_at` only if it was still unused; False means someone else used it first."""
 
     @abstractmethod
     async def mark_unused_as_used(

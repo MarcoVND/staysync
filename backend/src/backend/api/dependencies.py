@@ -21,6 +21,13 @@ from backend.application.auth import (
 )
 from backend.application.health import CheckHealth
 from backend.application.locations import ListActiveLocations
+from backend.application.passwords import (
+    AuthTokenResolver,
+    DescribeAuthToken,
+    PasswordResetPolicy,
+    RequestPasswordReset,
+    ResetPassword,
+)
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
 from backend.application.users import CreateUser, ListUsers, ResendInvitation
 from backend.application.users.account_setup_invitation import (
@@ -260,6 +267,88 @@ def get_current_user_reader() -> GetCurrentUser:
 
 def get_refresh_cookie(settings: Annotated[Settings, Depends(get_settings)]) -> RefreshCookie:
     return hotel_refresh_cookie(settings.cookie_secure)
+
+
+# --- Password recovery and activation (public routes: the hotel comes from the email or the link) ---
+
+
+def get_public_auth_token_repository(session: DbSession) -> AuthTokenRepository:
+    return SqlAlchemyAuthTokenRepository(session)
+
+
+def get_public_email_queue(session: DbSession) -> EmailQueue:
+    return SqlAlchemyEmailQueue(session)
+
+
+def get_public_audit_log(session: DbSession) -> AuditLog:
+    return SqlAlchemyAuditLog(session)
+
+
+def get_request_password_reset(
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_public_auth_token_repository)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
+    email_queue: Annotated[EmailQueue, Depends(get_public_email_queue)],
+    token_generator: Annotated[TokenGenerator, Depends(get_token_generator)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    limiter: Annotated[LoginAttemptLimiter, Depends(get_login_attempt_limiter)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RequestPasswordReset:
+    policy = PasswordResetPolicy(
+        public_app_url=settings.require_public_app_url(),
+        token_lifetime=settings.password_reset_token_lifetime,
+    )
+    return RequestPasswordReset(
+        users,
+        tokens,
+        tenant_context,
+        email_queue,
+        token_generator,
+        token_hasher,
+        limiter,
+        clock,
+        policy,
+    )
+
+
+def get_auth_token_resolver(
+    tokens: Annotated[AuthTokenRepository, Depends(get_public_auth_token_repository)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> AuthTokenResolver:
+    return AuthTokenResolver(tokens, users, hotels, tenant_context, token_hasher, clock)
+
+
+def get_describe_auth_token(
+    resolver: Annotated[AuthTokenResolver, Depends(get_auth_token_resolver)],
+) -> DescribeAuthToken:
+    return DescribeAuthToken(resolver)
+
+
+def get_reset_password(
+    resolver: Annotated[AuthTokenResolver, Depends(get_auth_token_resolver)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_public_auth_token_repository)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    email_queue: Annotated[EmailQueue, Depends(get_public_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_public_audit_log)],
+    password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ResetPassword:
+    return ResetPassword(
+        resolver,
+        users,
+        tokens,
+        revoke_all_sessions,
+        email_queue,
+        audit_log,
+        password_hasher,
+        clock,
+    )
 
 
 # --- Hotel scope (tenant context) ---

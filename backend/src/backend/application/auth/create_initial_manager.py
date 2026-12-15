@@ -1,8 +1,6 @@
 from backend.domain.errors import EmailAlreadyRegisteredError, WeakPasswordError
 from backend.domain.ports import PasswordHasher, UserRepository
-from backend.domain.users import NewUser, User, UserRole, normalize_email
-
-MIN_PASSWORD_LENGTH = 10
+from backend.domain.users import MIN_PASSWORD_LENGTH, NewUser, User, UserRole, normalize_email
 
 
 class CreateInitialManager:

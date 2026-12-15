@@ -1,6 +1,7 @@
 from backend.domain.users.user import (
     MAX_EMAIL_LENGTH,
     MAX_FULL_NAME_LENGTH,
+    MIN_PASSWORD_LENGTH,
     ROLE_DISPLAY_NAMES,
     NewUser,
     User,
@@ -14,6 +15,7 @@ from backend.domain.users.user import (
 __all__ = [
     "MAX_EMAIL_LENGTH",
     "MAX_FULL_NAME_LENGTH",
+    "MIN_PASSWORD_LENGTH",
     "ROLE_DISPLAY_NAMES",
     "NewUser",
     "User",

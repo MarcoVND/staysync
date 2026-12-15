@@ -33,6 +33,22 @@ export const routes: RouteObject[] = [
     lazy: () => import('../features/login/LoginPage'),
     ErrorBoundary: StandaloneRouteErrorBoundary,
   },
+  // Public: the person arrives from an email (or from the login) without a session.
+  {
+    path: '/recuperar',
+    lazy: () => import('../features/password/ForgotPasswordPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  {
+    path: '/restablecer',
+    lazy: () => import('../features/password/SetPasswordPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  {
+    path: '/activar-cuenta',
+    lazy: () => import('../features/password/SetPasswordPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
   {
     // Everything under this route is private: the session is restored (or the user is sent to the
     // login) in the loader, before any of the pages renders. The layout (staff or housekeeping)

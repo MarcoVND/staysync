@@ -46,6 +46,7 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_S3_BUCKET` / `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Bucket y endpoint del almacenamiento S3 |
 | `STAYSYNC_PUBLIC_APP_URL` | — | URL pública de la aplicación web (enlaces en correos). Obligatoria para dar de alta usuarios: sin ella la invitación fallaría. `compose.yml` usa `http://localhost:3000` |
 | `STAYSYNC_ACCOUNT_SETUP_TOKEN_LIFETIME_HOURS` | `72` | Vigencia del enlace con el que un usuario nuevo define su contraseña |
+| `STAYSYNC_PASSWORD_RESET_TOKEN_LIFETIME_MINUTES` | `60` | Vigencia del enlace de recuperación de contraseña |
 
 ## API
 
@@ -163,6 +164,23 @@ Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
 - **Reenviar** marca `used_at` en todos los tokens `account_setup` sin usar del usuario, emite uno nuevo, encola otro correo y registra `invitation_resent`.
 - Código: `application/users` (casos de uso), `application/locations`, `infrastructure/database/auth_tokens.py` y `location_repository.py`.
 
+## Recuperar contraseña y activar cuenta (HU-02)
+
+Tres rutas públicas (sin sesión; el hotel sale del correo o del enlace). Una sola pantalla del frontend atiende los dos enlaces: el de recuperación (`/restablecer`) y el de alta de HU-03 (`/activar-cuenta`).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `POST /api/auth/password/forgot` `{email}` | **Siempre 202** con el mismo cuerpo, exista o no la cuenta. Solo si el usuario existe, está activo y su hotel está en `trial` o `active`: invalida los enlaces `password_reset` sin usar, crea uno nuevo (1 h) y encola el correo `password_reset` (enlace `{STAYSYNC_PUBLIC_APP_URL}/restablecer?token=…` en la variable secreta `reset_link`; el hotel es la marca del correo) |
+| `GET /api/auth/password/token/{token}` | 200 `{purpose, hotel_name, user_full_name, email}`. Token desconocido: 404 `token_invalid`. Vencido, usado, usuario desactivado u hotel suspendido o cancelado: 410 `token_expired` («El enlace venció o ya se usó»), sin distinguir la causa |
+| `POST /api/auth/password/reset` `{token, password}` | 204. Contraseña de 10 caracteres o más (`MIN_PASSWORD_LENGTH`, la misma del CLI; si no, 422 con mensaje en `password`). 404 / 410 igual que el GET |
+
+- **Hotel antes del contexto.** El token se busca por su hash con `auth_find_token()` y el correo con `auth_find_user_by_email()` (`SECURITY DEFINER`); después se activa el hotel y todo lo demás son consultas normales con RLS (`AuthTokenResolver`, `RequestPasswordReset`).
+- **Una sola transacción** al restablecer: marca `used_at` del token con un `UPDATE ... WHERE used_at IS NULL` (atómico: de dos envíos simultáneos solo uno gana), invalida los demás enlaces sin usar del usuario (de ambos propósitos), guarda el hash de la contraseña, cierra **todas** las sesiones (`RevokeAllSessions`), encola `password_changed` (fecha en la zona horaria del hotel) y registra `password_reset` o `account_activated` en la bitácora (sin token ni contraseña). Si algo falla, no queda nada.
+- **Usuario pendiente de activar** que pide recuperar: recibe un enlace de recuperación. Al fijar la contraseña con él, la cuenta queda activada igual que con la invitación (sirve la misma operación), y los enlaces `account_setup` que tuviera dejan de servir.
+- **Límite de solicitudes** (desviación menor de TEC-04): `forgot` reutiliza `LoginAttemptLimiter` con `scope = hotel` y una llave que no choca con ningún inicio de sesión (`forgot-password:` + SHA-256 del correo) en lugar de agregar un valor al enum `login_scope` (eso exigiría una migración). Cuenta **cada** solicitud, exista o no el correo: 5 por correo e IP cada 15 minutos y la sexta recibe 429. No bloquea el inicio de sesión de la cuenta.
+- **Tiempo de respuesta.** Siempre se genera y se hashea un token y se consulta el correo; el caso positivo hace además unas escrituras en la base. No se equipara el tiempo exacto: el hash es SHA-256 (microsegundos) y no hay un costo caro que se omita.
+- Código: `application/passwords`, `api/routers/passwords.py`, `infrastructure/database/auth_tokens.py`.
+
 ## Calidad de código
 
 ```bash
@@ -194,7 +212,7 @@ la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `logi
   datos pero este flujo ya no la usa. Toda
   ruta que toque datos de un hotel depende de ella (a través de `get_authenticated_session`); para
   repositorios de datos del hotel usa `HotelScopedSession`. Un test recorre las rutas y falla si una (salvo
-  `/api/health`, `/api/auth/login` y `/api/auth/refresh`) no la usa. El login activa el hotel dentro de
+  `/api/health`, `/api/auth/login`, `/api/auth/refresh` y las tres rutas de `/api/auth/password`) no la usa. El login activa el hotel dentro de
   `LoginUser`, después de encontrarlo por correo, y el refresh dentro de `RefreshSession`, con el `hid` firmado. Para las sesiones de soporte, `get_hotel_scope` es el punto de extensión: resolver
   ahí el hotel del token de soporte y activarlo igual.
 - **Sin filtros manuales.** Un test estático falla si el código de `infrastructure/database` (salvo

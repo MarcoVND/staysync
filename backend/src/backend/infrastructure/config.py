@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     # How long the link to define a password (new user invitation) works.
     account_setup_token_lifetime_hours: int = 72
+    # How long the link to recover a forgotten password works.
+    password_reset_token_lifetime_minutes: int = 60
     # Failed logins allowed per (email, IP) in the window; then 429.
     login_max_attempts: int = 5
     login_attempt_window_minutes: int = 15
@@ -95,6 +97,10 @@ class Settings(BaseSettings):
     @property
     def account_setup_token_lifetime(self) -> timedelta:
         return timedelta(hours=self.account_setup_token_lifetime_hours)
+
+    @property
+    def password_reset_token_lifetime(self) -> timedelta:
+        return timedelta(minutes=self.password_reset_token_lifetime_minutes)
 
     @property
     def resend_api_key_value(self) -> str | None:

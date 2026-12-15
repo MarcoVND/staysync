@@ -1,0 +1,30 @@
+.page {
+  display: grid;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  place-items: start center;
+  padding: var(--space-6) var(--space-4);
+  background: var(--surface-page);
+}
+
+.column {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  max-width: 26rem;
+}
+
+@media (min-width: 48rem) {
+  .page {
+    place-items: center;
+    padding: var(--space-8);
+  }
+}
+
+.brand {
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}

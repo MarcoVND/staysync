@@ -6,9 +6,9 @@ from typing import Annotated
 import typer
 
 from backend.application.auth import CreateInitialManager
-from backend.application.auth.create_initial_manager import MIN_PASSWORD_LENGTH
 from backend.application.hotels import CreateManagerForHotel
 from backend.domain.errors import EmailAlreadyRegisteredError, HotelNotFoundError, WeakPasswordError
+from backend.domain.users import MIN_PASSWORD_LENGTH
 from backend.infrastructure.config import MissingSettingError, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog
 from backend.infrastructure.database.engine import command_session

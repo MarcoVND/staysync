@@ -12,10 +12,12 @@ from backend.api.schemas.errors import ErrorResponse
 from backend.domain.errors import (
     EmailAlreadyRegisteredError,
     EmailUnavailableError,
+    ExpiredAuthTokenError,
     FieldValidationError,
     HotelNotFoundError,
     HotelSlugAlreadyExistsError,
     HotelUnavailableError,
+    InvalidAuthTokenError,
     InvalidCredentialsError,
     InvalidReferenceError,
     InvalidSessionError,
@@ -38,6 +40,8 @@ METHOD_NOT_ALLOWED = "method_not_allowed"
 CONFLICT = "conflict"
 EMAIL_UNAVAILABLE = "email_unavailable"
 USER_ALREADY_ACTIVE = "user_already_active"
+TOKEN_INVALID = "token_invalid"
+TOKEN_EXPIRED = "token_expired"
 VALIDATION_ERROR = "validation_error"
 HTTP_ERROR = "http_error"
 INTERNAL_ERROR = "internal_error"
@@ -52,6 +56,8 @@ EMAIL_TAKEN_MESSAGE = "Ya existe un usuario con ese correo"
 # Same text for any hotel: it must not reveal that the account belongs to another one.
 EMAIL_UNAVAILABLE_MESSAGE = "Este correo ya está en uso. Usa otro correo."
 USER_ALREADY_ACTIVE_MESSAGE = "Este usuario ya definió su contraseña"
+TOKEN_INVALID_MESSAGE = "El enlace no es válido"
+TOKEN_EXPIRED_MESSAGE = "El enlace venció o ya se usó"
 SLUG_TAKEN_MESSAGE = "Ya existe un hotel con ese identificador"
 VALIDATION_MESSAGE = "Los datos enviados no son válidos"
 INVALID_REFERENCE_MESSAGE = "El registro indicado no existe"
@@ -194,6 +200,14 @@ async def _handle_field_validation(_request: Request, error: FieldValidationErro
     )
 
 
+async def _handle_invalid_auth_token(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_404_NOT_FOUND, TOKEN_INVALID, TOKEN_INVALID_MESSAGE)
+
+
+async def _handle_expired_auth_token(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_410_GONE, TOKEN_EXPIRED, TOKEN_EXPIRED_MESSAGE)
+
+
 async def _handle_slug_taken(_request: Request, _error: Exception) -> JSONResponse:
     return error_response(status.HTTP_409_CONFLICT, CONFLICT, SLUG_TAKEN_MESSAGE)
 
@@ -249,6 +263,8 @@ def register_error_handlers(app: FastAPI) -> None:
         EmailAlreadyRegisteredError: _handle_email_taken,
         EmailUnavailableError: _handle_email_unavailable,
         UserAlreadyActiveError: _handle_user_already_active,
+        InvalidAuthTokenError: _handle_invalid_auth_token,
+        ExpiredAuthTokenError: _handle_expired_auth_token,
         FieldValidationError: _handle_field_validation,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,

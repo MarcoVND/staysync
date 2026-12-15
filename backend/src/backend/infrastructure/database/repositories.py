@@ -136,6 +136,11 @@ class SqlAlchemyUserRepository(UserRepository):
             update(UserModel).where(UserModel.id == user_id).values(last_login_at=logged_in_at)
         )
 
+    async def set_password_hash(self, user_id: int, password_hash: str) -> None:
+        await self._session.execute(
+            update(UserModel).where(UserModel.id == user_id).values(password_hash=password_hash)
+        )
+
 
 class SqlAlchemyHotelRepository(HotelRepository):
     """Hotels as seen by the admin panel (`staysync_platform`): all of them are visible."""
