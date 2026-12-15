@@ -10,6 +10,7 @@ from backend.application.auth.create_initial_manager import MIN_PASSWORD_LENGTH
 from backend.application.hotels import CreateManagerForHotel
 from backend.domain.errors import EmailAlreadyRegisteredError, HotelNotFoundError, WeakPasswordError
 from backend.infrastructure.config import MissingSettingError, get_settings
+from backend.infrastructure.database.audit import SqlAlchemyAuditLog
 from backend.infrastructure.database.engine import command_session
 from backend.infrastructure.database.repositories import (
     SqlAlchemyHotelRepository,
@@ -46,6 +47,7 @@ async def _create_manager(hotel_slug: str, full_name: str, email: str, password:
             SqlAlchemyHotelRepository(session),
             tenant_context,
             CreateInitialManager(SqlAlchemyUserRepository(session), PwdlibPasswordHasher()),
+            SqlAlchemyAuditLog(session),
         )
         await use_case.execute(hotel_slug, full_name, email, password)
 

@@ -1,3 +1,4 @@
+from backend.domain.ports.audit import AuditLog, PlatformAuditLog
 from backend.domain.ports.repositories import (
     HotelRepository,
     TenantContext,
@@ -12,10 +13,12 @@ from backend.domain.ports.services import (
 )
 
 __all__ = [
+    "AuditLog",
     "Clock",
     "DatabaseHealthCheck",
     "HotelRepository",
     "PasswordHasher",
+    "PlatformAuditLog",
     "SessionTokenService",
     "TenantContext",
     "UserRepository",
