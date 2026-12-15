@@ -65,6 +65,7 @@ class InMemoryUserRepository(UserRepository):
             raise EmailAlreadyRegisteredError
         user = User(
             id=len(self.users) + 1,
+            hotel_id=1,
             full_name=new_user.full_name,
             email=new_user.email,
             password_hash=new_user.password_hash,
