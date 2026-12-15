@@ -9,8 +9,10 @@ from backend.domain.ports import EmailSender
 RESEND_EMAILS_URL = "https://api.resend.com/emails"
 REQUEST_TIMEOUT_SECONDS = 10.0
 CONCURRENT_IDEMPOTENT_REQUESTS = "concurrent_idempotent_requests"
-# 4xx statuses that are worth retrying: timeout and rate limit (409 only when it says "concurrent").
-RETRYABLE_CLIENT_STATUSES = frozenset({408, 429})
+# 4xx statuses that are worth retrying: timeout and rate limit (409 only when it says "concurrent"),
+# plus 401/403, which mean StaySync's configuration is wrong (bad or revoked key, unverified domain),
+# not the email: retrying gives the team time to fix it instead of losing every email meanwhile.
+RETRYABLE_CLIENT_STATUSES = frozenset({401, 403, 408, 429})
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +20,9 @@ logger = logging.getLogger(__name__)
 class ResendEmailSender(EmailSender):
     """Sends through the Resend REST API (`POST /emails`).
 
-    Network failures, timeouts, 429 and 5xx are transient. Any other 4xx (invalid parameters, bad
-    key, same idempotency key with another body) is permanent: repeating the request cannot help.
+    Network failures, timeouts, 429, 5xx and configuration errors (401/403) are transient. Any other
+    4xx (invalid parameters, same idempotency key with another body) is permanent: repeating the
+    request cannot help.
     """
 
     def __init__(

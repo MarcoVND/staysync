@@ -55,7 +55,7 @@ async def test_rate_limits_timeouts_and_outages_are_transient(status):
         await sender.send(EMAIL)
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
+@pytest.mark.parametrize("status", [400, 404, 422])
 async def test_other_client_errors_are_permanent(status):
     body = {"statusCode": status, "name": "validation_error", "message": "Invalid `to` field."}
     sender = sender_answering(lambda request: httpx.Response(status, json=body))
@@ -99,12 +99,21 @@ async def test_a_success_without_an_id_is_not_trusted():
         await sender.send(EMAIL)
 
 
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_wrong_key_or_unverified_domain_is_retried_while_the_team_fixes_it(status):
+    body = {"statusCode": status, "name": "invalid_api_key", "message": "API key is invalid"}
+    sender = sender_answering(lambda request: httpx.Response(status, json=body))
+
+    with pytest.raises(TransientEmailError, match="API key is invalid"):
+        await sender.send(EMAIL)
+
+
 async def test_the_api_key_never_appears_in_an_error_message():
     sender = sender_answering(
         lambda request: httpx.Response(403, json={"name": "restricted_api_key", "message": "no"})
     )
 
-    with pytest.raises(PermanentEmailError) as error:
+    with pytest.raises(TransientEmailError) as error:
         await sender.send(EMAIL)
 
     assert "re_test_key" not in str(error.value)

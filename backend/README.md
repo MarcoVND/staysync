@@ -262,10 +262,11 @@ registra. Si falla un hotel, lo registra en el log y sigue con los demás. Termi
 `--once` hace una sola pasada (pruebas o cron).
 
 - **Éxito:** `sent`, `provider_message_id` y `sent_at`.
-- **Fallo transitorio** (red, tiempo agotado, 429, 5xx): `attempt_count` +1 y `next_attempt_at` a 1, 5 y 25 minutos
+- **Fallo transitorio** (red, tiempo agotado, 429, 5xx, y 401/403 de configuración: clave inválida o revocada,
+  dominio sin verificar, para dar tiempo a corregirla sin perder los correos): `attempt_count` +1 y `next_attempt_at` a 1, 5 y 25 minutos
   (base configurable); si falla otra vez después del tercer reintento, `failed` con `error_message` (máx. 500
   caracteres). Son 4 intentos como máximo.
-- **Fallo permanente** (cualquier 4xx de Resend salvo 408, 429 y 409 `concurrent_idempotent_requests`; o una
+- **Fallo permanente** (cualquier 4xx de Resend salvo 401, 403, 408, 429 y 409 `concurrent_idempotent_requests`; o una
   plantilla que no se puede generar): `failed` de inmediato.
 - Cada petición a Resend lleva `Idempotency-Key: email-<hotel_id>-<id>-<intento>`: si el proceso muere después de que
   Resend aceptó el correo pero antes del commit, el reenvío no duplica el mensaje.
