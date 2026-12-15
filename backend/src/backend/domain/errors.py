@@ -1,5 +1,7 @@
 """Domain errors. The API layer translates them into HTTP responses."""
 
+from datetime import timedelta
+
 
 class DomainError(Exception):
     """Base class for every error raised by the domain or application layers."""
@@ -10,7 +12,23 @@ class InvalidCredentialsError(DomainError):
 
 
 class InvalidSessionError(DomainError):
-    """The session token is missing, unknown, revoked or expired."""
+    """The token is missing, malformed, of another type, expired, or its session is closed."""
+
+
+class RefreshTokenReusedError(InvalidSessionError):
+    """An already rotated refresh token was presented again: the whole session has been revoked."""
+
+
+class HotelUnavailableError(DomainError):
+    """The hotel is suspended or cancelled: its users can neither log in nor keep working."""
+
+
+class TooManyLoginAttemptsError(DomainError):
+    """Too many failed logins for the same email and IP in the time window."""
+
+    def __init__(self, retry_after: timedelta) -> None:
+        super().__init__(retry_after)
+        self.retry_after = retry_after
 
 
 class ModuleAccessDeniedError(DomainError):

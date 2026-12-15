@@ -5,14 +5,16 @@ import pytest
 
 from backend.application.auth import GetCurrentUser, LoginCommand
 from backend.domain.access import Module
+from backend.domain.enums import HotelStatus
 from backend.domain.errors import (
     EmailAlreadyRegisteredError,
+    HotelUnavailableError,
     InvalidCredentialsError,
     InvalidSessionError,
     WeakPasswordError,
 )
 from backend.domain.users import NewUser, UserRole
-from tests.unit.conftest import MAX_LIFETIME, PASSWORD
+from tests.unit.conftest import HOTEL_POLICY, PASSWORD
 from tests.unit.fakes import DEFAULT_HOTEL_ID
 
 pytestmark = pytest.mark.usefixtures("manager")
@@ -21,30 +23,36 @@ pytestmark = pytest.mark.usefixtures("manager")
 # --- LoginUser ---
 
 
-async def test_login_with_valid_credentials_returns_token_and_role_data(
+async def test_login_with_valid_credentials_returns_tokens_and_role_data(
     login_user, sessions, manager
 ):
     result = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
 
-    assert result.token
+    assert result.tokens.access_token
+    assert result.tokens.refresh_token
+    assert result.tokens.access_expires_in_seconds == 15 * 60
     assert result.current_user.user.id == manager.id
+    assert result.current_user.hotel.name == "Hotel Real del Gorrión"
     assert result.current_user.home_module == Module.DASHBOARD
     assert Module.REPORTS in result.current_user.modules
     assert len(sessions.sessions) == 1
 
 
-async def test_login_stores_only_the_token_hash(login_user, sessions):
+async def test_login_stores_only_the_hash_of_the_current_refresh_token(
+    login_user, sessions, token_hasher
+):
     result = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
 
     stored = next(iter(sessions.sessions.values()))
-    assert stored.token_hash != result.token
+    assert stored.refresh_token_hash == token_hasher.hash(result.tokens.refresh_token)
+    assert stored.refresh_token_hash != result.tokens.refresh_token
 
 
 async def test_login_sets_absolute_expiry_from_start(login_user, sessions, clock):
     await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
 
     stored = next(iter(sessions.sessions.values()))
-    assert stored.expires_at == clock.now() + MAX_LIFETIME
+    assert stored.expires_at == clock.now() + HOTEL_POLICY.max_lifetime
 
 
 async def test_login_ignores_email_case_and_surrounding_spaces(login_user):
@@ -63,7 +71,7 @@ async def test_two_logins_create_independent_sessions(login_user, sessions):
     first = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
     second = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
 
-    assert first.token != second.token
+    assert first.tokens.refresh_token != second.tokens.refresh_token
     assert len(sessions.sessions) == 2
 
 
@@ -99,100 +107,177 @@ async def test_login_with_user_without_password_fails(login_user, users, session
     assert not sessions.sessions
 
 
+@pytest.mark.parametrize("status", [HotelStatus.SUSPENDED, HotelStatus.CANCELLED])
+async def test_login_to_an_unavailable_hotel_is_forbidden_with_the_right_password(
+    login_user, users, sessions, status
+):
+    users.hotel_status = status
+
+    with pytest.raises(HotelUnavailableError):
+        await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
+    assert not sessions.sessions
+
+
+async def test_an_unavailable_hotel_is_not_revealed_to_a_wrong_password(login_user, users):
+    users.hotel_status = HotelStatus.SUSPENDED
+
+    with pytest.raises(InvalidCredentialsError):
+        await login_user.execute(LoginCommand("ana@hotel.mx", "incorrecta"))
+
+
+async def test_a_trial_hotel_can_log_in(login_user, users):
+    users.hotel_status = HotelStatus.TRIAL
+
+    await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
+
+
 # --- AuthenticateSession ---
 
 
 async def login(login_user) -> str:
-    return (await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))).token
+    return (await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))).tokens.access_token
 
 
-async def test_authenticate_valid_token_returns_user(login_user, authenticate_session, manager):
+async def authenticate(decode_access_token, authenticate_session, token: str):
+    return await authenticate_session.execute(decode_access_token.execute(token))
+
+
+async def test_authenticate_valid_token_returns_user_and_hotel(
+    login_user, decode_access_token, authenticate_session, manager
+):
     token = await login(login_user)
 
-    authenticated = await authenticate_session.execute(token)
+    authenticated = await authenticate(decode_access_token, authenticate_session, token)
 
     assert authenticated.user.id == manager.id
+    assert authenticated.hotel.timezone == "America/Mexico_City"
 
 
-async def test_authenticate_unknown_token_fails(authenticate_session):
+async def test_unknown_token_fails(decode_access_token):
     with pytest.raises(InvalidSessionError):
-        await authenticate_session.execute("never-issued")
+        decode_access_token.execute("never-issued")
 
 
-async def test_authenticate_fails_after_idle_timeout(login_user, authenticate_session, clock):
+async def test_access_token_expires_after_15_minutes(login_user, decode_access_token, clock):
     token = await login(login_user)
-    clock.advance(timedelta(minutes=31))
+    clock.advance(timedelta(minutes=14))
+    decode_access_token.execute(token)
+    clock.advance(timedelta(minutes=1))
 
     with pytest.raises(InvalidSessionError):
-        await authenticate_session.execute(token)
+        decode_access_token.execute(token)
 
 
-async def test_activity_extends_the_session(login_user, authenticate_session, clock):
+async def test_authenticate_fails_after_the_8_hour_idle_timeout(
+    login_user, decode_access_token, authenticate_session, sessions, clock
+):
     token = await login(login_user)
-    clock.advance(timedelta(minutes=20))
-    await authenticate_session.execute(token)
-    clock.advance(timedelta(minutes=20))
+    claims = decode_access_token.execute(token)
+    clock.advance(timedelta(hours=8))
 
-    await authenticate_session.execute(token)
+    with pytest.raises(InvalidSessionError):
+        await authenticate_session.execute(claims)
+
+
+async def test_activity_extends_the_session(
+    login_user, decode_access_token, authenticate_session, sessions, clock
+):
+    token = await login(login_user)
+    claims = decode_access_token.execute(token)
+    clock.advance(timedelta(hours=7))
+    await authenticate_session.execute(claims)
+    clock.advance(timedelta(hours=4))
+
+    await authenticate_session.execute(claims)
+
+    assert next(iter(sessions.sessions.values())).last_activity_at == clock.now()
 
 
 async def test_authenticate_fails_after_absolute_lifetime_despite_activity(
-    login_user, authenticate_session, clock
+    login_user, decode_access_token, authenticate_session, clock
 ):
-    token = await login(login_user)
-    for _ in range(24):  # 24 x 29 min = 11 h 36 min
+    claims = decode_access_token.execute(await login(login_user))
+    for _ in range(24):  # 24 x 29 min = 11 h 36 min, always active
         clock.advance(timedelta(minutes=29))
-        await authenticate_session.execute(token)
+        await authenticate_session.execute(claims)
     clock.advance(timedelta(minutes=29))  # 12 h 5 min after login
 
     with pytest.raises(InvalidSessionError):
-        await authenticate_session.execute(token)
+        await authenticate_session.execute(claims)
 
 
 async def test_authenticate_fails_when_user_was_deactivated(
-    login_user, authenticate_session, users, manager
+    login_user, decode_access_token, authenticate_session, users, manager
 ):
     token = await login(login_user)
     users.deactivate(manager.id)
 
     with pytest.raises(InvalidSessionError):
-        await authenticate_session.execute(token)
+        await authenticate(decode_access_token, authenticate_session, token)
+
+
+@pytest.mark.parametrize("status", [HotelStatus.SUSPENDED, HotelStatus.CANCELLED])
+async def test_authenticate_fails_at_once_when_the_hotel_is_suspended(
+    login_user, decode_access_token, authenticate_session, hotels, status
+):
+    token = await login(login_user)
+    hotels.status = status
+
+    with pytest.raises(HotelUnavailableError):
+        await authenticate(decode_access_token, authenticate_session, token)
 
 
 async def test_rejected_authentication_does_not_extend_the_session(
-    login_user, authenticate_session, sessions, clock
+    login_user, decode_access_token, authenticate_session, sessions, hotels
 ):
     token = await login(login_user)
     last_activity = next(iter(sessions.sessions.values())).last_activity_at
-    clock.advance(timedelta(minutes=31))
+    hotels.status = HotelStatus.SUSPENDED
 
-    with pytest.raises(InvalidSessionError):
-        await authenticate_session.execute(token)
+    with pytest.raises(HotelUnavailableError):
+        await authenticate(decode_access_token, authenticate_session, token)
 
     assert next(iter(sessions.sessions.values())).last_activity_at == last_activity
+
+
+async def test_a_token_of_another_session_owner_is_rejected(
+    login_user, decode_access_token, authenticate_session, sessions
+):
+    token = await login(login_user)
+    session = next(iter(sessions.sessions.values()))
+    sessions.sessions[session.id] = replace(session, owner_id=999)
+
+    with pytest.raises(InvalidSessionError):
+        await authenticate(decode_access_token, authenticate_session, token)
 
 
 # --- LogoutUser ---
 
 
-async def test_logout_revokes_the_session(login_user, authenticate_session, logout_user):
+async def test_logout_revokes_the_session(
+    login_user, decode_access_token, authenticate_session, logout_user
+):
     token = await login(login_user)
-    authenticated = await authenticate_session.execute(token)
+    authenticated = await authenticate(decode_access_token, authenticate_session, token)
 
     await logout_user.execute(authenticated.session)
 
     with pytest.raises(InvalidSessionError):
-        await authenticate_session.execute(token)
+        await authenticate(decode_access_token, authenticate_session, token)
 
 
-async def test_logout_keeps_other_sessions_active(login_user, authenticate_session, logout_user):
+async def test_logout_keeps_other_sessions_active(
+    login_user, decode_access_token, authenticate_session, logout_user
+):
     computer_token = await login(login_user)
     phone_token = await login(login_user)
-    phone_session = (await authenticate_session.execute(phone_token)).session
+    phone_session = (
+        await authenticate(decode_access_token, authenticate_session, phone_token)
+    ).session
 
     await logout_user.execute(phone_session)
 
-    await authenticate_session.execute(computer_token)
+    await authenticate(decode_access_token, authenticate_session, computer_token)
 
 
 # --- GetCurrentUser ---
@@ -210,10 +295,11 @@ async def test_logout_keeps_other_sessions_active(login_user, authenticate_sessi
         (UserRole.HOUSEKEEPING, Module.HOUSEKEEPING, set(Module) - {Module.HOUSEKEEPING}),
     ],
 )
-def test_get_current_user_returns_home_module_and_allowed_modules(
-    manager, role, home_module, forbidden
+async def test_get_current_user_returns_home_module_and_allowed_modules(
+    manager, hotels, role, home_module, forbidden
 ):
-    data = GetCurrentUser().execute(replace(manager, role=role))
+    hotel = await hotels.get_current()
+    data = GetCurrentUser().execute(replace(manager, role=role), hotel)
 
     assert data.home_module == home_module
     assert forbidden.isdisjoint(data.modules)
@@ -267,14 +353,9 @@ async def test_login_with_unknown_email_activates_no_hotel(login_user, tenant_co
     assert tenant_context.activated_hotel_ids == []
 
 
-async def test_resolve_session_hotel_returns_the_hotel_of_the_token(
-    login_user, resolve_session_hotel
+async def test_decode_access_token_returns_the_hotel_of_the_signed_claim(
+    login_user, decode_access_token
 ):
     result = await login_user.execute(LoginCommand("ana@hotel.mx", PASSWORD))
 
-    assert await resolve_session_hotel.execute(result.token) == DEFAULT_HOTEL_ID
-
-
-async def test_resolve_session_hotel_rejects_unknown_token(resolve_session_hotel):
-    with pytest.raises(InvalidSessionError):
-        await resolve_session_hotel.execute("unknown")
+    assert decode_access_token.execute(result.tokens.access_token).hotel_id == DEFAULT_HOTEL_ID

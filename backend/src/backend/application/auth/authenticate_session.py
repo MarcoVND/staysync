@@ -1,37 +1,37 @@
-from datetime import timedelta
-
 from backend.application.auth.dto import AuthenticatedSession
-from backend.domain.errors import InvalidSessionError
-from backend.domain.ports import Clock, SessionTokenService, UserRepository, UserSessionRepository
+from backend.application.sessions import SessionLifecycle
+from backend.domain.errors import HotelUnavailableError, InvalidSessionError
+from backend.domain.ports import HotelProfileReader, UserRepository
+from backend.domain.tokens import TokenClaims
 
 
 class AuthenticateSession:
+    """Runs on every request: the session, the user and the hotel must all still be usable.
+
+    The hotel context must already be active (`get_hotel_scope`). Checking the hotel here, and not
+    only when refreshing, makes suspending or cancelling a hotel take effect immediately.
+    """
+
     def __init__(
         self,
         users: UserRepository,
-        sessions: UserSessionRepository,
-        token_service: SessionTokenService,
-        clock: Clock,
-        session_idle_timeout: timedelta,
+        hotels: HotelProfileReader,
+        lifecycle: SessionLifecycle,
     ) -> None:
         self._users = users
-        self._sessions = sessions
-        self._token_service = token_service
-        self._clock = clock
-        self._session_idle_timeout = session_idle_timeout
+        self._hotels = hotels
+        self._lifecycle = lifecycle
 
-    async def execute(self, token: str) -> AuthenticatedSession:
-        session = await self._sessions.get_by_token_hash(self._token_service.hash(token))
-        if session is None:
-            raise InvalidSessionError
-
-        now = self._clock.now()
-        if not session.is_active_at(now, self._session_idle_timeout):
-            raise InvalidSessionError
-
-        user = await self._users.get_by_id(session.user_id)
+    async def execute(self, claims: TokenClaims) -> AuthenticatedSession:
+        session = await self._lifecycle.load_for_access(claims)
+        user = await self._users.get_by_id(session.owner_id)
         if user is None or not user.is_active:
             raise InvalidSessionError
+        hotel = await self._hotels.get_current()
+        if hotel is None:
+            raise InvalidSessionError
+        if not hotel.is_available:
+            raise HotelUnavailableError
 
-        await self._sessions.update_last_activity(session.id, now)
-        return AuthenticatedSession(user=user, session=session)
+        await self._lifecycle.record_activity(session)
+        return AuthenticatedSession(user=user, hotel=hotel, session=session)

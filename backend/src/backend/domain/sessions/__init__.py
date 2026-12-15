@@ -1,3 +1,3 @@
-from backend.domain.sessions.user_session import NewUserSession, UserSession
+from backend.domain.sessions.session import NewSession, Session, SessionPolicy
 
-__all__ = ["NewUserSession", "UserSession"]
+__all__ = ["NewSession", "Session", "SessionPolicy"]

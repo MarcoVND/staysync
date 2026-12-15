@@ -16,6 +16,7 @@ from backend.api.schemas.auth import CurrentUserResponse
 from backend.application.auth import GetCurrentUser
 from backend.application.shared.require_found import require_found
 from backend.domain.users import NewUser, UserRole
+from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
 from backend.infrastructure.database.models import LocationModel
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
 
@@ -92,6 +93,7 @@ def build_tenant_test_router() -> APIRouter:
                 location_id=body.location_id,
             )
         )
-        return CurrentUserResponse.from_current_user(GetCurrentUser().execute(user))
+        hotel = require_found("hotel", await SqlAlchemyHotelProfileReader(session).get_current())
+        return CurrentUserResponse.from_current_user(GetCurrentUser().execute(user, hotel))
 
     return router

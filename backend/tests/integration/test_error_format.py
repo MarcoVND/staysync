@@ -68,7 +68,7 @@ async def test_a_missing_token_keeps_the_bearer_challenge(client: httpx.AsyncCli
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
-    assert response.json()["code"] == "unauthenticated"
+    assert response.json()["code"] == "session_expired"
 
 
 async def test_a_conflict_is_a_409_envelope(failing_client: httpx.AsyncClient):

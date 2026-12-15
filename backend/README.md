@@ -13,7 +13,10 @@ docker compose up --build
 
 Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-migrate`) y sirve la API en
 <http://localhost:8000> (documentación OpenAPI en <http://localhost:8000/api/docs>, esquema en `/api/openapi.json`). Las variables de configuración tienen el prefijo
-`STAYSYNC_`; copia `backend/.env.example` a `backend/.env` para cambiarlas:
+`STAYSYNC_`; copia `backend/.env.example` a `backend/.env` para cambiarlas. Los tres secretos de tokens son
+obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca sin ellos. `compose.yml` y
+`.env.example` traen valores **solo de desarrollo**; en cualquier otro entorno genera los tuyos
+(`python -c "import secrets; print(secrets.token_urlsafe(48))"`). Los tests definen los suyos en `tests/conftest.py`. Variables:
 
 | Variable | Valor por defecto | Descripción |
 | --- | --- | --- |
@@ -22,11 +25,15 @@ Esto inicia PostgreSQL (`db`, puerto 5432), aplica las migraciones (`staysync-mi
 | `STAYSYNC_MIGRATIONS_DATABASE_URL` | — | PostgreSQL con el rol **dueño** del esquema; solo lo usan las migraciones y `staysync-seed-dev` |
 | `STAYSYNC_APP_DB_PASSWORD` | — | Contraseña que `staysync-migrate` asigna a `staysync_app` |
 | `STAYSYNC_PLATFORM_DB_PASSWORD` | — | Contraseña que `staysync-migrate` asigna a `staysync_platform` |
-| `STAYSYNC_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Minutos de inactividad antes de que expire la sesión |
-| `STAYSYNC_SESSION_MAX_LIFETIME_HOURS` | `12` | Duración máxima de una sesión |
-| `STAYSYNC_HOTEL_TOKEN_SECRET` | — | (opcional, historias futuras) Secreto que firma los tokens del panel de los hoteles |
-| `STAYSYNC_PLATFORM_TOKEN_SECRET` | — | (opcional) Secreto de los tokens del panel de StaySync |
-| `STAYSYNC_SUPPORT_TOKEN_SECRET` | — | (opcional) Secreto de los tokens de acceso de soporte |
+| `STAYSYNC_HOTEL_TOKEN_SECRET` | (obligatoria para la API) | Secreto que firma los tokens de la app de los hoteles |
+| `STAYSYNC_PLATFORM_TOKEN_SECRET` | (obligatoria para la API) | Secreto de los tokens del panel de StaySync |
+| `STAYSYNC_SUPPORT_TOKEN_SECRET` | (obligatoria para la API) | Secreto de los tokens de acceso de soporte |
+| `STAYSYNC_COOKIE_SECURE` | `true` | La cookie del refresh token solo viaja por HTTPS; `false` solo en desarrollo local (compose lo pone en `false`) |
+| `STAYSYNC_HOTEL_SESSION_IDLE_TIMEOUT_MINUTES` | `480` | Inactividad (8 h) antes de que expire una sesión de la app de los hoteles |
+| `STAYSYNC_PLATFORM_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Inactividad antes de que expire una sesión del panel |
+| `STAYSYNC_HOTEL_SESSION_MAX_LIFETIME_HOURS` / `STAYSYNC_PLATFORM_SESSION_MAX_LIFETIME_HOURS` | `12` / `12` | Duración absoluta máxima de una sesión, aunque haya actividad |
+| `STAYSYNC_ACCESS_TOKEN_LIFETIME_MINUTES` | `15` | Vigencia del access token |
+| `STAYSYNC_LOGIN_MAX_ATTEMPTS` / `STAYSYNC_LOGIN_ATTEMPT_WINDOW_MINUTES` | `5` / `15` | Intentos fallidos permitidos por correo e IP dentro de la ventana |
 | `STAYSYNC_RESEND_API_KEY` / `STAYSYNC_EMAIL_FROM` | — | (opcional) Clave de Resend y remitente de los correos |
 | `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
 | `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
@@ -44,20 +51,80 @@ contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error
 
 Toda respuesta de error es JSON `{"code": str, "message": str, "details": object | null}`; los mensajes
 están en español. El `code` es estable (el frontend se basa en él) y `details` solo se llena en 404 de
-recursos (`{"resource": ...}`) y en 422 (`{campo: [mensajes]}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
+recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retry_after_seconds": n}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
 `/api/health` conserva su propio cuerpo.
 
 | Estado | `code` | Cuándo |
 | --- | --- | --- |
-| 401 | `invalid_credentials` | Correo o contraseña incorrectos en el login |
-| 401 | `unauthenticated` | Sin token, token desconocido, sesión expirada o revocada |
+| 401 | `invalid_credentials` | Correo o contraseña incorrectos en el login (mismo mensaje para correo desconocido, usuario desactivado o sin contraseña) |
+| 401 | `session_expired` | «Tu sesión expiró»: sin token, token inválido, de otro tipo o vencido, sesión revocada o inactiva, refresh token reutilizado o usuario desactivado. El frontend responde pidiendo `refresh` una vez |
+| 403 | `hotel_unavailable` | «Hotel suspendido, contacta a StaySync»: hotel suspendido o cancelado, en el login, en el refresh y en **cada** petición |
 | 403 | `forbidden` | El rol del usuario no incluye el módulo |
 | 404 | `not_found` | El recurso no existe **o pertenece a otro hotel**; ruta inexistente |
 | 405 | `method_not_allowed` | Método HTTP no permitido en la ruta |
 | 409 | `conflict` | Correo o identificador de hotel ya existentes |
+| 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
 | 500 | `internal_error` | Error inesperado; mensaje genérico, sin detalles internos (se registran en el log) |
 | otros | `http_error` | Otro error HTTP sin código propio |
+
+## Sesiones y tokens (TEC-04)
+
+**Tres tipos de token**, JWT firmados (PyJWT, HS256). Cada tipo tiene su propio secreto y su propia
+audiencia, y uno nunca se acepta donde se espera otro (hay un test con todas las combinaciones):
+
+| Token | Secreto | Audiencia (`aud`) | Vigencia |
+| --- | --- | --- | --- |
+| Acceso de la app de los hoteles | `STAYSYNC_HOTEL_TOKEN_SECRET` | `staysync-hotel` | 15 min |
+| Refresh de la app de los hoteles | `STAYSYNC_HOTEL_TOKEN_SECRET` | `staysync-hotel-refresh` | lo que dure la sesión (12 h) |
+| Acceso del panel de StaySync | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform` | 15 min |
+| Refresh del panel | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-refresh` | lo que dure la sesión |
+| Acceso de soporte (solo lectura) | `STAYSYNC_SUPPORT_TOKEN_SECRET` | `staysync-support` | 60 min como máximo |
+
+Claims: `sub` (id del usuario), `sid` (id de la sesión), `hid` (hotel; los tokens de plataforma no lo
+llevan), `role`, `iat`, `exp`, `jti` y, en soporte, `ro: true`. La vigencia (`exp`) se compara con el `Clock`
+de la aplicación, no con el reloj de PyJWT. `JwtTokenService` (`infrastructure/security`) emite y valida; los
+tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
+
+**Sesión.** `user_sessions` (hoteles) y `platform_sessions` (panel) guardan el SHA-256 del refresh token
+**vigente** en `refresh_token_hash`:
+
+1. `POST /api/auth/login` crea la sesión, firma los dos tokens y responde `{access_token, token_type, expires_in,
+   user}`; el refresh token **no** va en el cuerpo, sino en una cookie.
+2. Cada petición: se decodifica el access token, `get_hotel_scope` fija el hotel con el `hid` firmado, se carga la
+   sesión por `sid` y se verifica que no esté revocada, inactiva ni vencida, que el usuario esté activo y que el
+   hotel esté en `trial` o `active`. Si no, 401 `session_expired` o 403 `hotel_unavailable`. Se actualiza
+   `last_activity_at`.
+3. `POST /api/auth/refresh` (solo cookie) verifica el refresh token, fija el hotel con su `hid`, carga la sesión
+   y compara el hash. **Si el hash no coincide, es un token ya usado: se revoca la sesión completa** y responde
+   401 (esa revocación se confirma aunque la petición falle, por eso la ruta devuelve el error en lugar de
+   lanzarlo). Si coincide, emite un access token y un refresh token nuevos y guarda el hash del nuevo (rotación).
+   Dos refresh simultáneos con el mismo token no pueden ganar los dos: gana uno y el otro cuenta como reutilización.
+4. `POST /api/auth/logout` revoca solo la sesión actual y borra la cookie (204); `GET /api/auth/me` devuelve el
+   usuario, su rol, su locación, el nombre del hotel y la zona horaria.
+
+- **Expiración.** Inactividad: 8 h en la app de los hoteles y 30 min en el panel; vigencia absoluta: 12 h en
+  ambos (todo configurable). `last_activity_at` se actualiza en cada petición autenticada y en cada refresh.
+- **Cookies.** El refresh token va en una cookie `httpOnly`, `SameSite=Strict` y `Secure` (configurable con
+  `STAYSYNC_COOKIE_SECURE`). Hoteles: `staysync_refresh` con `Path=/api/auth`. Panel: `staysync_platform_refresh` con
+  `Path=/api/plataforma/auth`; así las dos sesiones nunca se mezclan. El access token solo viaja en el JSON y el
+  frontend lo guarda en memoria.
+- **Hotel suspendido o cancelado.** Se valida en el login (solo se revela si la contraseña es correcta), en el
+  refresh (que además borra la cookie) y en **cada** petición: el efecto es inmediato, aunque el access token siga
+  vigente. Al reactivarlo, la sesión vuelve a funcionar.
+- **Revocar todas las sesiones.** `RevokeAllSessions(repositorio, clock).execute(owner_id)`
+  (`application/sessions`) cierra todas las sesiones abiertas de un usuario del hotel (con el contexto del hotel
+  activo) o de un miembro de StaySync, según el repositorio que reciba (`get_revoke_all_hotel_sessions` en la API).
+  Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44.
+- **Panel de StaySync.** Las piezas genéricas están listas y probadas (`SessionLifecycle` con la familia de
+  tokens de plataforma, `SqlAlchemyPlatformSessionRepository`, `platform_refresh_cookie`), sin endpoints: los
+  agrega HU-34.
+- **Límite de intentos de inicio de sesión.** Máximo 5 intentos fallidos por (ámbito, correo, IP) en 15 min; el
+  sexto recibe 429. Los intentos viven en la tabla `login_attempts` de PostgreSQL (sin `hotel_id` ni RLS, ver
+  `docs/bdarchitecture.md`), no en memoria, así que el límite es el mismo con varios procesos. Cada operación usa
+  su **propia transacción**: un login fallido hace que la petición lance un error y revierta su transacción, pero el
+  intento debe quedar guardado. Un login correcto borra los intentos de esa llave y cada intento nuevo borra los de
+  más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usará también HU-34.
 
 ## Calidad de código
 
@@ -69,8 +136,8 @@ uv run mypy src                                   # tipos (estricto)
 
 ## Base de datos multi-tenant
 
-El esquema (30 tablas, 18 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md` y lo crea
-la migración `0001_initial_schema`. Los modelos SQLAlchemy están en
+El esquema (31 tablas, 19 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md`. Lo crea
+la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`. Los modelos SQLAlchemy están en
 `src/backend/infrastructure/database/models/` (un módulo por área).
 
 - **Tres roles de PostgreSQL.** El dueño del esquema (`staysync`) solo migra. La API de los hoteles se
@@ -83,14 +150,15 @@ la migración `0001_initial_schema`. Los modelos SQLAlchemy están en
 - **Aislamiento por hotel.** Cada transacción de la API fija el hotel con
   `SELECT set_config('app.hotel_id', '<id>', true)` (`PostgresTenantContext`); las políticas RLS
   (`tenant_isolation`) y las llaves foráneas compuestas hacen el resto. Nunca se filtra por `hotel_id` a mano.
-  El login encuentra el hotel con `auth_find_user_by_email()` y la sesión con `auth_find_session()`.
+  El login encuentra el hotel con `auth_find_user_by_email()`.
 - **Alcance de hotel por petición (`HotelScope`).** Un solo lugar fija `app.hotel_id`: la dependencia
-  `get_hotel_scope` (`api/dependencies.py`). Resuelve el hotel del token (`ResolveSessionHotel`, con
-  `auth_find_session()`), lo activa con `set_config(..., true)` y solo después se autentica la sesión. Toda
+  `get_hotel_scope` (`api/dependencies.py`). Toma el hotel del claim `hid` del access token (`DecodeAccessToken`, sin consultar la base de datos), lo
+  activa con `set_config(..., true)` y solo después se autentica la sesión. `auth_find_session()` sigue en la base de
+  datos pero este flujo ya no la usa. Toda
   ruta que toque datos de un hotel depende de ella (a través de `get_authenticated_session`); para
   repositorios de datos del hotel usa `HotelScopedSession`. Un test recorre las rutas y falla si una (salvo
-  `/api/health` y `/api/auth/login`) no la usa. El login activa el hotel dentro de `LoginUser`, después de
-  encontrarlo por correo. Para las sesiones de soporte, `get_hotel_scope` es el punto de extensión: resolver
+  `/api/health`, `/api/auth/login` y `/api/auth/refresh`) no la usa. El login activa el hotel dentro de
+  `LoginUser`, después de encontrarlo por correo, y el refresh dentro de `RefreshSession`, con el `hid` firmado. Para las sesiones de soporte, `get_hotel_scope` es el punto de extensión: resolver
   ahí el hotel del token de soporte y activarlo igual.
 - **Sin filtros manuales.** Un test estático falla si el código de `infrastructure/database` (salvo
   migraciones, `tenant_context.py` y `dev_seed.py`) filtra por `hotel_id` con `==` o `.where(...)`.
@@ -131,10 +199,11 @@ Imprime las cuentas y la contraseña de desarrollo. Nunca lo ejecutes en producc
 Luego se puede iniciar sesión:
 
 ```bash
-curl -X POST http://localhost:8000/api/auth/login -H 'Content-Type: application/json' \
+curl -c cookies.txt -X POST http://localhost:8000/api/auth/login -H 'Content-Type: application/json' \
   -d '{"email": "recepcion@gorrion.staysync.dev", "password": "StaySync-Dev-2026"}'
 curl http://localhost:8000/api/auth/me -H "Authorization: Bearer <access_token>"
-curl -X POST http://localhost:8000/api/auth/logout -H "Authorization: Bearer <access_token>"
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:8000/api/auth/refresh   # rota el refresh token
+curl -b cookies.txt -X POST http://localhost:8000/api/auth/logout -H "Authorization: Bearer <access_token>"
 ```
 
 ## Ejecutar los tests
@@ -170,3 +239,38 @@ arrancar. En desarrollo: `uv run staysync-migrate`, o con Alembic directamente
 > La migración inicial (`0001_initial_schema`) reemplazó a la anterior (solo `users`, `user_sessions` y
 > `locations`). Si tu volumen de desarrollo tiene el esquema viejo, recréalo (se pierden solo datos de
 > desarrollo): `docker compose down -v && docker compose up --build`.
+
+## Bitácora de auditoría
+
+Cada operación importante deja una entrada (RF-06) en `audit_logs` (hotel) o `platform_audit_logs` (panel de
+StaySync). Se escribe con **la misma sesión (transacción) que la operación**: si esta falla y se revierte,
+no queda registro. `audit_logs.hotel_id` sale del contexto del hotel (valor por defecto de la columna) y
+`staysync_app` solo puede insertar y leer esa tabla, nunca modificarla ni borrarla.
+
+Un caso de uso recibe el autor y la IP de forma explícita (sin FastAPI) y el puerto `AuditLog`
+(`PlatformAuditLog` para el panel, con `hotel_id` opcional):
+
+```python
+await self._audit_log.record(
+    AuditEntry.of_change(
+        actor=actor,  # AuditActor.hotel_user(id) | platform_member(id) | system()
+        action="update",
+        entity_type="user",
+        entity_id=user.id,
+        old_values=before,  # dicts con el estado antes/después; solo se guardan
+        new_values=after,  # los campos que cambiaron (en `create`, todos los nuevos)
+        ip_address=ip_address,
+    )
+)
+```
+
+En la API, `RequestContext` (`get_request_context`) arma el autor (usuario autenticado) y la IP
+(`get_client_ip`), y `get_audit_log` entrega el `AuditLog` ligado a la transacción de la petición. Los
+comandos de consola usan `AuditActor.system()` (o el miembro de StaySync si se conoce).
+
+- **Acciones:** minúsculas con guion bajo: `create`, `update`, `deactivate`, `status_change`,
+  `status_rollback`, `support_access`...; en el panel, `hotel_created`, `hotel_suspended`, etc.
+  `entity_type` es el tipo de registro (`user`, `reservation`, `hotel`...).
+- **Redacción:** nunca se guarda una clave que sea o contenga `password`, `hash`, `token`, `secret` o `totp`
+  (sin distinguir mayúsculas), a cualquier nivel de anidación (`compute_change_set`). Los valores se
+  convierten a JSON (Decimal y UUID a texto, fechas a ISO 8601, enums a su valor).

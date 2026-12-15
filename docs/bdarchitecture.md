@@ -4,7 +4,7 @@
 
 ## Introducción y convenciones
 
-La base de datos de StaySync tiene 30 tablas, 18 tipos enumerados y 2 vistas en PostgreSQL 16, normalizada a tercera forma normal (3FN). Cubre los requerimientos RF-01 a RF-52 del Project Blueprint v2.0. El código fuente está en `staysync.dbml` (para dbdiagram) y `staysync_constraints.sql` (restricciones, aislamiento por hotel, vistas y permisos).
+La base de datos de StaySync tiene 31 tablas, 19 tipos enumerados y 2 vistas en PostgreSQL 16, normalizada a tercera forma normal (3FN). Cubre los requerimientos RF-01 a RF-52 del Project Blueprint v2.0. El código fuente está en `staysync.dbml` (para dbdiagram) y `staysync_constraints.sql` (restricciones, aislamiento por hotel, vistas y permisos).
 
 Desde el esquema v2, StaySync es **multi-tenant**: una sola instancia (web, api y base de datos) atiende a varios hoteles, y cada fila pertenece a un hotel por medio de `hotel_id`. El Hotel Real del Gorrión es el primer hotel registrado. El equipo de StaySync, proveedor del SaaS, administra la plataforma desde un panel propio con usuarios que no pertenecen a ningún hotel.
 
@@ -12,7 +12,7 @@ Desde el esquema v2, StaySync es **multi-tenant**: una sola instancia (web, api 
 | --- | --- |
 | Nombres | Tablas y columnas en inglés, `snake_case`; tablas en plural |
 | Llave primaria | `id bigint` autoincremental, salvo `season_rates` (llave compuesta) y `hotel_settings` (`hotel_id`, una fila por hotel) |
-| Hotel (tenant) | Todas las tablas salvo `hotels` y las cuatro `platform_*` tienen `hotel_id bigint NOT NULL`. Por brevedad, esa columna no se repite en el diccionario de cada tabla |
+| Hotel (tenant) | Todas las tablas salvo `hotels`, las cuatro `platform_*` y `login_attempts` tienen `hotel_id bigint NOT NULL`. Por brevedad, esa columna no se repite en el diccionario de cada tabla |
 | Llaves foráneas | `<tabla_en_singular>_id`, por ejemplo `room_id`, `guest_id`. Entre tablas del mismo hotel son compuestas: `(hotel_id, room_id) → rooms (hotel_id, id)` |
 | Valores únicos | Los nombres, folios y números de comprobante son únicos **dentro del hotel**; dos hoteles pueden tener el folio `R-0001` |
 | Dinero | `numeric(10,2)` en pesos mexicanos (MXN) |
@@ -27,7 +27,7 @@ Desde el esquema v2, StaySync es **multi-tenant**: una sola instancia (web, api 
 
 ## Tipos enumerados
 
-Los 18 enums fijan los valores válidos de estados y categorías cerradas; un valor fuera de la lista es rechazado por la base de datos.
+Los 19 enums fijan los valores válidos de estados y categorías cerradas; un valor fuera de la lista es rechazado por la base de datos.
 
 | Enum | Valores (significado) | Usado en |
 | --- | --- | --- |
@@ -49,10 +49,11 @@ Los 18 enums fijan los valores válidos de estados y categorías cerradas; un va
 | `email_type` | `reservation_confirmed`, `arrival_reminder`, `reservation_changed`, `reservation_rescheduled`, `reservation_cancelled`, `payment_receipt`, `password_reset`, `account_setup`, `password_changed` | `email_notifications.type` |
 | `email_status` | `queued` (en cola), `sent` (enviado), `failed` (falló) | `email_notifications.status` |
 | `staff_notification_type` | `room_dirty` (habitación sucia), `task_assigned` (tarea asignada), `maintenance_reported` (falla reportada) | `staff_notifications.type` |
+| `login_scope` | `hotel` (inicio de sesión de la app de los hoteles), `platform` (inicio de sesión del panel de StaySync) | `login_attempts.scope` |
 
 ## Plataforma · Multi-tenant
 
-Cinco tablas sostienen el modelo SaaS: una registra a los hoteles clientes y cuatro al equipo de StaySync que los administra. El aislamiento entre hoteles lo garantiza la base de datos en tres capas, para que un error en la API no pueda mostrar datos de otro hotel.
+Seis tablas sostienen el modelo SaaS: una registra a los hoteles clientes, cuatro al equipo de StaySync que los administra y una (`login_attempts`) limita los intentos fallidos de inicio de sesión de ambos lados. El aislamiento entre hoteles lo garantiza la base de datos en tres capas, para que un error en la API no pueda mostrar datos de otro hotel.
 
 ### Tipos de usuario
 
@@ -99,7 +100,7 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 
 ### platform_sessions
 
-**Función:** sesiones abiertas en el panel de administración, por dispositivo. Conviene que expiren por inactividad antes que las del personal del hotel.
+**Función:** sesiones abiertas en el panel de administración, por dispositivo. Expiran tras 30 minutos de inactividad (las de los hoteles, tras 8 horas) y, como máximo, a las 12 horas. `refresh_token_hash` guarda el SHA-256 del refresh token **vigente**: cada renovación lo reemplaza (rotación); si llega un refresh token anterior, se revoca la sesión completa.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -143,13 +144,27 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 | `ip_address` | inet | Sí |  | IP de origen |
 | `created_at` | timestamptz | No | now() | Momento de la operación |
 
+### login_attempts
+
+**Función:** intentos fallidos de inicio de sesión, para limitar la fuerza bruta: máximo 5 por correo e IP cada 15 minutos (configurable); el sexto recibe 429 con los minutos de espera. Los guarda PostgreSQL, y no la memoria de cada proceso de la API, para que el límite sea el mismo con varios procesos. Un inicio de sesión correcto borra los intentos de esa llave (`scope`, correo, IP) y cada inserción borra los de más de 24 horas, así la tabla se limpia sola. **No tiene `hotel_id` ni RLS** porque, al iniciar sesión, el hotel aún no se conoce (el correo puede incluso no existir) y la misma tabla sirve al panel de StaySync; no contiene datos de ningún hotel. Los roles `staysync_app` y `staysync_platform` solo pueden consultar, insertar y borrar. **Satisface:** RF-01; HU-01, HU-34; TEC-04.
+
+| Columna | Tipo | Nulo | Llave / default | Descripción |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | No | PK | Identificador |
+| `scope` | login_scope | No |  | Qué inicio de sesión intentaron: `hotel` o `platform` |
+| `email` | varchar(160) | No |  | Correo escrito, sin espacios y en minúsculas; puede no existir |
+| `ip_address` | inet | Sí |  | IP de origen |
+| `attempted_at` | timestamptz | No | now() | Momento del intento |
+
+El índice `ix_login_attempts_key (scope, lower(email), ip_address, attempted_at)` sirve a la consulta del límite.
+
 ### Cómo se aíslan los hoteles
 
 | Capa | Mecanismo | Qué impide |
 | --- | --- | --- |
 | 1. Llaves compuestas | Las FKs entre tablas del mismo hotel incluyen `hotel_id`: `(hotel_id, guest_id) → guests (hotel_id, id)`. Cada tabla referenciada tiene un índice único `(hotel_id, id)` | Que una reservación del hotel A apunte a un huésped, habitación o usuario del hotel B, aunque la API tenga un error |
 | 2. Row-Level Security (RLS) | Cada tabla tiene la política `tenant_isolation`: solo se ven y se escriben filas con `hotel_id = app_current_hotel_id()` | Que una consulta sin `WHERE hotel_id` devuelva datos de otros hoteles. Sin hotel en la sesión, las tablas se ven vacías |
-| 3. Roles de base de datos separados | La API de los hoteles se conecta como `staysync_app`: no puede modificar `hotels`, ejecutar `provision_hotel()` ni leer las tablas `platform_*`. El panel de StaySync se conecta como `staysync_platform`: ve todos los hoteles y cambia su estado, pero dentro de un hotel solo lee, salvo invitar al gerente (`users`, `auth_tokens`, `email_notifications`) y escribir en `audit_logs`. Ninguno es dueño de las tablas ni superusuario | Que la API de los hoteles salte el RLS, toque hoteles o vea al equipo de StaySync, y que el soporte modifique reservaciones, pagos o configuración de un cliente |
+| 3. Roles de base de datos separados | La API de los hoteles se conecta como `staysync_app`: no puede modificar `hotels`, ejecutar `provision_hotel()` ni leer las tablas `platform_*`. El panel de StaySync se conecta como `staysync_platform`: ve todos los hoteles y cambia su estado, pero dentro de un hotel solo lee, salvo invitar al gerente (`users`, `auth_tokens`, `email_notifications`) y escribir en `audit_logs`. Ninguno es dueño de las tablas ni superusuario. Ambos pueden consultar, insertar y borrar en `login_attempts`, que no es de ningún hotel | Que la API de los hoteles salte el RLS, toque hoteles o vea al equipo de StaySync, y que el soporte modifique reservaciones, pagos o configuración de un cliente |
 
 **Soporte a un hotel.** Para ver los datos de un hotel, el panel usa el mismo mecanismo que la API: fija `app.hotel_id` del hotel en la transacción. Sin ese valor, `staysync_platform` también ve vacías las tablas del hotel, así que el soporte solo puede consultar un hotel a la vez. La API del panel registra cada entrada (`support_access`) en `platform_audit_logs` y en `audit_logs` del hotel.
 
@@ -161,7 +176,7 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 | --- | --- | --- |
 | `app_current_hotel_id()` | Devuelve el hotel de la sesión; base de las políticas RLS | Las políticas y los valores por defecto |
 | `auth_find_user_by_email(email)` | Login y "olvidé mi contraseña": encuentra al usuario y su hotel antes de que exista contexto | `staysync_app` |
-| `auth_find_session(refresh_token_hash)` | Renovar la sesión con el refresh token | `staysync_app` |
+| `auth_find_session(refresh_token_hash)` | Encuentra la sesión y su hotel por el hash de un token. La renovación ya no la usa (el hotel sale del `hid` firmado del refresh token); se conserva para quien la necesite | `staysync_app` |
 | `auth_find_token(token_hash)` | Abrir el enlace de recuperación o de alta | `staysync_app` |
 | `jobs_active_hotels()` | Las tareas programadas obtienen los hoteles activos con su zona horaria y procesan uno por uno | `staysync_app` |
 | `provision_hotel(nombre, slug, zona)` | Alta de un hotel: crea `hotels`, `hotel_settings` y los cuatro cargos extra iniciales. Después, el panel fija el contexto del hotel nuevo e invita al primer gerente | `staysync_platform` (la API del panel la permite solo a `super_admin`) |
@@ -190,7 +205,7 @@ Cinco tablas controlan quién entra al sistema, con qué permisos, desde qué di
 
 ### user_sessions
 
-**Función:** registra cada sesión abierta por dispositivo. Permite expirar sesiones por inactividad y cerrarlas todas de inmediato cuando cambia el rol, la contraseña o el usuario se desactiva. Al renovar, se busca con `auth_find_session()`. **Satisface:** RF-01; HU-01, HU-02, HU-04, HU-05.
+**Función:** registra cada sesión abierta por dispositivo. Permite expirar sesiones por inactividad (8 horas; 12 horas como máximo en total) y cerrarlas todas de inmediato cuando cambia el rol, la contraseña o el usuario se desactiva. `refresh_token_hash` guarda el SHA-256 del refresh token **vigente**, que es un JWT con el `sid` (esta sesión) y el `hid` (el hotel) firmados: al renovar, la API fija el hotel con ese `hid`, carga la sesión por `id` y compara el hash; cada renovación guarda el hash del token nuevo (rotación) y presentar uno anterior revoca la sesión completa (detección de reutilización). **Satisface:** RF-01; HU-01, HU-02, HU-04, HU-05.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -633,6 +648,7 @@ Los demás CHECK validan montos no negativos, capacidades, rangos de fechas, el 
 | RF | Requerimiento | Tablas y vistas |
 | --- | --- | --- |
 | RF-01 | Iniciar y cerrar sesión | users, user_sessions, hotels (`status`) |
+| RF-01 | Límite de intentos fallidos de inicio de sesión (TEC-04) | login_attempts |
 | RF-02 | Recuperar contraseña por correo | auth_tokens, user_sessions, email_notifications |
 | RF-03 | Crear, editar y desactivar usuarios | users, auth_tokens |
 | RF-04 | Restringir funciones por rol | users (`role`) |

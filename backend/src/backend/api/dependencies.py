@@ -8,40 +8,53 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from backend.api.cookies import RefreshCookie, hotel_refresh_cookie
 from backend.application.auth import (
     AuthenticatedSession,
     AuthenticateSession,
+    DecodeAccessToken,
     GetCurrentUser,
+    LoginAttemptLimiter,
     LoginUser,
     LogoutUser,
-    ResolveSessionHotel,
+    RefreshSession,
 )
 from backend.application.health import CheckHealth
+from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
 from backend.domain.access import ROLE_ACCESS, Module
+from backend.domain.audit import AuditActor
 from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
 from backend.domain.ports import (
+    AuditLog,
     Clock,
     DatabaseHealthCheck,
+    HotelProfileReader,
+    LoginAttemptRepository,
     PasswordHasher,
-    SessionTokenService,
     TenantContext,
+    TokenHasher,
+    TokenService,
     UserRepository,
     UserSessionRepository,
 )
+from backend.domain.tokens import TokenClaims, TokenType
 from backend.domain.users import User
 from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
+from backend.infrastructure.database.audit import SqlAlchemyAuditLog
 from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
 )
 from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
-from backend.infrastructure.database.repositories import (
-    SqlAlchemyUserRepository,
-    SqlAlchemyUserSessionRepository,
+from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
+from backend.infrastructure.database.login_attempt_repository import (
+    SqlAlchemyLoginAttemptRepository,
 )
+from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
-from backend.infrastructure.security import PwdlibPasswordHasher, Sha256SessionTokenService
+from backend.infrastructure.security import JwtTokenService, PwdlibPasswordHasher, Sha256TokenHasher
 from backend.infrastructure.version import get_application_version
 
 MAX_USER_AGENT_LENGTH = 255
@@ -74,8 +87,15 @@ def get_password_hasher() -> PasswordHasher:
 
 
 @lru_cache
-def get_session_token_service() -> SessionTokenService:
-    return Sha256SessionTokenService()
+def get_token_hasher() -> TokenHasher:
+    return Sha256TokenHasher()
+
+
+def get_token_service(
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TokenService:
+    return JwtTokenService(settings.require_token_secrets(), clock)
 
 
 @lru_cache
@@ -108,6 +128,17 @@ def get_tenant_context(session: DbSession) -> TenantContext:
     return PostgresTenantContext(session)
 
 
+def get_hotel_profile_reader(session: DbSession) -> HotelProfileReader:
+    return SqlAlchemyHotelProfileReader(session)
+
+
+def get_login_attempt_repository(
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> LoginAttemptRepository:
+    # Own transactions: a failed login rolls the request back, but its attempt must stay.
+    return SqlAlchemyLoginAttemptRepository(session_factory)
+
+
 def get_database_health_check(
     session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> DatabaseHealthCheck:
@@ -123,47 +154,90 @@ def get_check_health(
     return CheckHealth(database_health_check, get_application_version())
 
 
+def get_hotel_session_lifecycle(
+    sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
+    token_service: Annotated[TokenService, Depends(get_token_service)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SessionLifecycle:
+    family = SessionFamily(
+        access_type=TokenType.HOTEL_ACCESS,
+        refresh_type=TokenType.HOTEL_REFRESH,
+        policy=settings.hotel_session_policy,
+    )
+    return SessionLifecycle(sessions, token_service, token_hasher, clock, family)
+
+
+def get_login_attempt_limiter(
+    attempts: Annotated[LoginAttemptRepository, Depends(get_login_attempt_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LoginAttemptLimiter:
+    return LoginAttemptLimiter(
+        attempts, clock, settings.login_max_attempts, settings.login_attempt_window
+    )
+
+
 def get_login_user(
     users: Annotated[UserRepository, Depends(get_user_repository)],
-    sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    lifecycle: Annotated[SessionLifecycle, Depends(get_hotel_session_lifecycle)],
     tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
     password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
-    token_service: Annotated[SessionTokenService, Depends(get_session_token_service)],
+    limiter: Annotated[LoginAttemptLimiter, Depends(get_login_attempt_limiter)],
     clock: Annotated[Clock, Depends(get_clock)],
     dummy_password_hash: Annotated[str, Depends(get_dummy_password_hash)],
-    settings: Annotated[Settings, Depends(get_settings)],
 ) -> LoginUser:
     return LoginUser(
         users,
-        sessions,
+        hotels,
+        lifecycle,
         tenant_context,
         password_hasher,
-        token_service,
+        limiter,
         clock,
-        settings.session_max_lifetime,
         dummy_password_hash,
     )
 
 
+def get_refresh_session(
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    lifecycle: Annotated[SessionLifecycle, Depends(get_hotel_session_lifecycle)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RefreshSession:
+    return RefreshSession(users, hotels, lifecycle, tenant_context)
+
+
 def get_authenticate_session(
     users: Annotated[UserRepository, Depends(get_user_repository)],
-    sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
-    token_service: Annotated[SessionTokenService, Depends(get_session_token_service)],
-    clock: Annotated[Clock, Depends(get_clock)],
-    settings: Annotated[Settings, Depends(get_settings)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    lifecycle: Annotated[SessionLifecycle, Depends(get_hotel_session_lifecycle)],
 ) -> AuthenticateSession:
-    return AuthenticateSession(users, sessions, token_service, clock, settings.session_idle_timeout)
+    return AuthenticateSession(users, hotels, lifecycle)
 
 
 def get_logout_user(
+    lifecycle: Annotated[SessionLifecycle, Depends(get_hotel_session_lifecycle)],
+) -> LogoutUser:
+    return LogoutUser(lifecycle)
+
+
+def get_revoke_all_hotel_sessions(
     sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
     clock: Annotated[Clock, Depends(get_clock)],
-) -> LogoutUser:
-    return LogoutUser(sessions, clock)
+) -> RevokeAllSessions:
+    """For HU-02, HU-04, HU-05, HU-37 and HU-44 (call it after the hotel scope is active)."""
+    return RevokeAllSessions(sessions, clock)
 
 
 def get_current_user_reader() -> GetCurrentUser:
     return GetCurrentUser()
+
+
+def get_refresh_cookie(settings: Annotated[Settings, Depends(get_settings)]) -> RefreshCookie:
+    return hotel_refresh_cookie(settings.cookie_secure)
 
 
 # --- Hotel scope (tenant context) ---
@@ -176,29 +250,40 @@ class HotelScope:
     hotel_id: int
 
 
-def get_resolve_session_hotel(
-    sessions: Annotated[UserSessionRepository, Depends(get_user_session_repository)],
-    token_service: Annotated[SessionTokenService, Depends(get_session_token_service)],
-) -> ResolveSessionHotel:
-    return ResolveSessionHotel(sessions, token_service)
+def get_decode_access_token(
+    lifecycle: Annotated[SessionLifecycle, Depends(get_hotel_session_lifecycle)],
+) -> DecodeAccessToken:
+    return DecodeAccessToken(lifecycle)
+
+
+async def get_access_claims(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    decode_access_token: Annotated[DecodeAccessToken, Depends(get_decode_access_token)],
+) -> TokenClaims:
+    """Claims of the hotel access token of the request (401 if it is missing or not valid)."""
+    if credentials is None:
+        raise InvalidSessionError
+    return decode_access_token.execute(credentials.credentials)
 
 
 async def get_hotel_scope(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
-    resolve_session_hotel: Annotated[ResolveSessionHotel, Depends(get_resolve_session_hotel)],
+    claims: Annotated[TokenClaims, Depends(get_access_claims)],
     tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> HotelScope:
     """Single place that sets `app.hotel_id` for a request, before any hotel-scoped query.
 
-    EXTENSION POINT (support sessions): a support token will not belong to a hotel user session;
-    resolve its hotel here (by token kind) and activate it the same way, so every route keeps
-    working unchanged. Nothing else may call `TenantContext.activate` for a request.
+    The hotel is the signed `hid` claim of the access token: it cannot be chosen by the client.
+    Login and refresh (public routes) activate their hotel inside their use case, from the email
+    and from the refresh token's `hid`.
+
+    EXTENSION POINT (support sessions): a support token (`TokenType.SUPPORT_ACCESS`) carries its own
+    `hid`; decode it here by token type and activate it the same way, so every route keeps working
+    unchanged. Nothing else may call `TenantContext.activate` for a request.
     """
-    if credentials is None:
+    if claims.hotel_id is None:  # pragma: no cover - hotel access tokens always carry `hid`
         raise InvalidSessionError
-    hotel_id = await resolve_session_hotel.execute(credentials.credentials)
-    await tenant_context.activate(hotel_id)
-    return HotelScope(hotel_id)
+    await tenant_context.activate(claims.hotel_id)
+    return HotelScope(claims.hotel_id)
 
 
 # --- Authentication and authorization ---
@@ -206,12 +291,10 @@ async def get_hotel_scope(
 
 async def get_authenticated_session(
     _scope: Annotated[HotelScope, Depends(get_hotel_scope)],
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    claims: Annotated[TokenClaims, Depends(get_access_claims)],
     authenticate_session: Annotated[AuthenticateSession, Depends(get_authenticate_session)],
 ) -> AuthenticatedSession:
-    if credentials is None:
-        raise InvalidSessionError
-    return await authenticate_session.execute(credentials.credentials)
+    return await authenticate_session.execute(claims)
 
 
 async def get_hotel_scoped_session(
@@ -260,3 +343,23 @@ def get_client_ip(request: Request) -> str | None:
 def get_user_agent(request: Request) -> str | None:
     user_agent = request.headers.get("user-agent")
     return user_agent[:MAX_USER_AGENT_LENGTH] if user_agent else None
+
+
+@dataclass(frozen=True, slots=True)
+class RequestContext:
+    """Who is acting and from where: what every audited use case receives explicitly."""
+
+    actor: AuditActor
+    ip_address: str | None
+
+
+async def get_request_context(
+    user: Annotated[User, Depends(get_current_user)],
+    ip_address: Annotated[str | None, Depends(get_client_ip)],
+) -> RequestContext:
+    return RequestContext(AuditActor.hotel_user(user.id), ip_address)
+
+
+async def get_audit_log(session: HotelScopedSession) -> AuditLog:
+    """Audit log of the authenticated user's hotel, written in the request's own transaction."""
+    return SqlAlchemyAuditLog(session)
