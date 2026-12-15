@@ -1,0 +1,43 @@
+.sections {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 40rem;
+}
+
+.details {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.detail {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.detail dt {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.actions {
+  display: flex;
+}
+
+@media (width >= 40rem) {
+  .detail {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+}

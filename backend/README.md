@@ -124,7 +124,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 - **Revocar todas las sesiones.** `RevokeAllSessions(repositorio, clock).execute(owner_id)`
   (`application/sessions`) cierra todas las sesiones abiertas de un usuario del hotel (con el contexto del hotel
   activo) o de un miembro de StaySync, según el repositorio que reciba (`get_revoke_all_hotel_sessions` en la API).
-  Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44.
+  Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44. `execute(owner_id, except_session_id=None)` deja abierta la sesión indicada (HU-44: la desde la que se cambia la contraseña).
 - **Panel de StaySync.** Las piezas genéricas están listas y probadas (`SessionLifecycle` con la familia de
   tokens de plataforma, `SqlAlchemyPlatformSessionRepository`, `platform_refresh_cookie`), sin endpoints: los
   agrega HU-34.
@@ -180,6 +180,14 @@ Tres rutas públicas (sin sesión; el hotel sale del correo o del enlace). Una s
 - **Límite de solicitudes** (desviación menor de TEC-04): `forgot` reutiliza `LoginAttemptLimiter` con `scope = hotel` y una llave que no choca con ningún inicio de sesión (`forgot-password:` + SHA-256 del correo) en lugar de agregar un valor al enum `login_scope` (eso exigiría una migración). Cuenta **cada** solicitud, exista o no el correo: 5 por correo e IP cada 15 minutos y la sexta recibe 429. No bloquea el inicio de sesión de la cuenta.
 - **Tiempo de respuesta.** Siempre se genera y se hashea un token y se consulta el correo; el caso positivo hace además unas escrituras en la base. No se equipara el tiempo exacto: el hash es SHA-256 (microsegundos) y no hay un costo caro que se omita.
 - Código: `application/passwords`, `api/routers/passwords.py`, `infrastructure/database/auth_tokens.py`.
+
+## Cambiar la contraseña desde Mi cuenta (HU-44)
+
+`POST /api/auth/password/change` `{current_password, new_password}` (cualquier rol de hotel con sesión; 401 sin ella). 204 sin cuerpo.
+
+- **Contraseña actual incorrecta**: 422 con `details: {"current_password": ["La contraseña actual no es correcta"]}`. Cuenta como intento fallido de `LoginAttemptLimiter` (ámbito `hotel`) con la llave propia `change-password:<id del usuario>` + IP: 5 intentos en 15 min y el sexto recibe 429 `too_many_attempts` (con `Retry-After`) **sin revisar la contraseña**. Se usó una llave distinta a la del login (decisión): equivocarse aquí no bloquea el inicio de sesión de la cuenta ni al revés, y no hace falta migración (mismo criterio que `forgot-password:`). El fallo se guarda en la transacción propia del limitador, aunque la petición se revierta; un cambio correcto borra los intentos de la llave.
+- **Contraseña nueva**: menos de `MIN_PASSWORD_LENGTH` caracteres, 422 en `new_password`; igual a la actual, 422 «La nueva contraseña debe ser distinta de la actual».
+- **Éxito**, en una sola transacción (`application/passwords/change_password.py`): nuevo hash, cierre de **todas las demás sesiones** del usuario (`RevokeAllSessions` con `except_session_id` = el `sid` de la sesión actual, que sigue funcionando con su access y su refresh token), correo `password_changed` en la cola y entrada `password_changed` en la bitácora (solo `other_sessions_closed`; sin contraseñas ni hashes).
 
 ## Calidad de código
 

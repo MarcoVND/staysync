@@ -107,8 +107,10 @@ class SessionRepository(ABC):
     async def revoke(self, session_id: int, revoked_at: datetime) -> None: ...
 
     @abstractmethod
-    async def revoke_all_for_owner(self, owner_id: int, revoked_at: datetime) -> int:
-        """Close every open session of the user; returns how many were open."""
+    async def revoke_all_for_owner(
+        self, owner_id: int, revoked_at: datetime, except_session_id: int | None = None
+    ) -> int:
+        """Close every open session of the user, except `except_session_id`; returns how many were closed."""
 
 
 class UserSessionRepository(SessionRepository):

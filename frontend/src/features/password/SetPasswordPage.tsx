@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Eye, EyeOff, LinkIcon, TriangleAlert } from 'lucide-react'
+import { LinkIcon, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -11,12 +11,12 @@ import {
   ButtonLink,
   Card,
   FormField,
-  IconButton,
   Spinner,
   TextField,
 } from '../../shared/design-system'
 import { Notice, StandalonePage } from '../../shared/standalone'
 import { resetPassword, type AuthTokenPurpose, type AuthTokenSummary } from './password-api'
+import { PasswordInput } from './PasswordInput'
 import { PasswordStrengthIndicator } from './PasswordStrengthIndicator'
 import { MIN_PASSWORD_LENGTH } from './password-strength'
 import { setPasswordSchema, type SetPasswordFormValues } from './set-password-schema'
@@ -38,11 +38,6 @@ function titleFor(summary: AuthTokenSummary): string {
   return summary.purpose === 'account_setup'
     ? `Bienvenido a ${summary.hotel_name}, define tu contraseña`
     : 'Restablece tu contraseña'
-}
-
-function firstMessage(error: ApiError, field: string): string | undefined {
-  const messages = error.details?.[field]
-  return Array.isArray(messages) && typeof messages[0] === 'string' ? messages[0] : undefined
 }
 
 interface SetPasswordFormProps {
@@ -77,7 +72,7 @@ function SetPasswordForm({ token, summary, onLinkLost }: SetPasswordFormProps) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
         onLinkLost(error.message)
       } else if (error instanceof ApiError && error.status === 422) {
-        const message = firstMessage(error, 'password')
+        const message = error.fieldMessage('password')
         if (message) setError('password', { message })
         else setFailure(UNEXPECTED_MESSAGE)
       } else {
@@ -86,7 +81,6 @@ function SetPasswordForm({ token, summary, onLinkLost }: SetPasswordFormProps) {
     }
   }
 
-  const PasswordIcon = passwordVisible ? EyeOff : Eye
   const fieldType = passwordVisible ? 'text' : 'password'
 
   return (
@@ -108,23 +102,14 @@ function SetPasswordForm({ token, summary, onLinkLost }: SetPasswordFormProps) {
         error={errors.password?.message}
         required
       >
-        <div className={styles.passwordRow}>
-          <TextField
-            type={fieldType}
-            autoComplete="new-password"
-            className={styles.passwordInput}
-            {...register('password')}
-          />
-          <IconButton
-            icon={PasswordIcon}
-            label={passwordVisible ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
-            aria-pressed={passwordVisible}
-            className={styles.toggle}
-            onClick={() => {
-              setPasswordVisible((visible) => !visible)
-            }}
-          />
-        </div>
+        <PasswordInput
+          visible={passwordVisible}
+          onToggleVisibility={() => {
+            setPasswordVisible((visible) => !visible)
+          }}
+          autoComplete="new-password"
+          {...register('password')}
+        />
       </FormField>
       <PasswordStrengthIndicator password={password} />
       <FormField label="Confirma tu contraseña" error={errors.confirmation?.message} required>

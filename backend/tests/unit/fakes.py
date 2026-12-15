@@ -155,9 +155,13 @@ class InMemorySessionRepository(SessionRepository):
         if session.revoked_at is None:
             self.sessions[session_id] = replace(session, revoked_at=revoked_at)
 
-    async def revoke_all_for_owner(self, owner_id: int, revoked_at: datetime) -> int:
+    async def revoke_all_for_owner(
+        self, owner_id: int, revoked_at: datetime, except_session_id: int | None = None
+    ) -> int:
         open_ids = [
-            s.id for s in self.sessions.values() if s.owner_id == owner_id and s.revoked_at is None
+            s.id
+            for s in self.sessions.values()
+            if s.owner_id == owner_id and s.revoked_at is None and s.id != except_session_id
         ]
         for session_id in open_ids:
             await self.revoke(session_id, revoked_at)

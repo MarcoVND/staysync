@@ -29,12 +29,6 @@ const EMPTY_VALUES: NewUserFormValues = { full_name: '', email: '', role: '', lo
 
 export const USER_CREATED_MESSAGE = 'Usuario creado. Le enviamos un correo para definir su contraseña.'
 
-/** First message of a field in the `details` of a 422 or 409 answer, if there is one. */
-function fieldMessage(error: ApiError, field: string): string | undefined {
-  const messages = error.details?.[field]
-  return Array.isArray(messages) && typeof messages[0] === 'string' ? messages[0] : undefined
-}
-
 export interface NewUserPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -76,11 +70,11 @@ export function NewUserPanel({ open, onOpenChange }: NewUserPanelProps) {
     },
     onError: (error) => {
       if (error instanceof ApiError) {
-        const fieldErrors = SERVER_FIELDS.filter((field) => fieldMessage(error, field))
+        const fieldErrors = SERVER_FIELDS.filter((field) => error.fieldMessage(field))
         for (const field of fieldErrors) {
-          setError(field, { type: 'server', message: fieldMessage(error, field) })
+          setError(field, { type: 'server', message: error.fieldMessage(field) })
         }
-        if (error.code === EMAIL_UNAVAILABLE_CODE && !fieldMessage(error, 'email')) {
+        if (error.code === EMAIL_UNAVAILABLE_CODE && !error.fieldMessage('email')) {
           setError('email', { type: 'server', message: error.message })
         }
         if (fieldErrors.length > 0 || error.code === EMAIL_UNAVAILABLE_CODE) return

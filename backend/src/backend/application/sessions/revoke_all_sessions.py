@@ -13,6 +13,8 @@ class RevokeAllSessions:
         self._sessions = sessions
         self._clock = clock
 
-    async def execute(self, owner_id: int) -> int:
-        """Returns how many sessions were open."""
-        return await self._sessions.revoke_all_for_owner(owner_id, self._clock.now())
+    async def execute(self, owner_id: int, except_session_id: int | None = None) -> int:
+        """Returns how many sessions were closed. `except_session_id` stays open (HU-44)."""
+        return await self._sessions.revoke_all_for_owner(
+            owner_id, self._clock.now(), except_session_id
+        )
