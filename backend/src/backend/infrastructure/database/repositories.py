@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import ColumnElement, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,7 @@ from backend.domain.errors import (
 from backend.domain.hotels import HotelAccess
 from backend.domain.ports import HotelRepository, UserRepository
 from backend.domain.users import NewUser, User
-from backend.infrastructure.database.models import HotelModel, UserModel
+from backend.infrastructure.database.models import HotelModel, LocationModel, UserModel
 
 EMAIL_UNIQUE_INDEX_NAME = "users_email_lower_uq"
 HOTEL_SLUG_UNIQUE_CONSTRAINT_NAME = "hotels_slug_key"
@@ -24,7 +24,7 @@ def is_foreign_key_violation(error: IntegrityError) -> bool:
     return getattr(error.orig, "sqlstate", None) == FOREIGN_KEY_VIOLATION_SQLSTATE
 
 
-def _to_user(model: UserModel) -> User:
+def _to_user(model: UserModel, location_name: str | None = None) -> User:
     return User(
         id=model.id,
         hotel_id=model.hotel_id,
@@ -35,6 +35,7 @@ def _to_user(model: UserModel) -> User:
         location_id=model.location_id,
         is_active=model.is_active,
         last_login_at=model.last_login_at,
+        location_name=location_name,
     )
 
 
@@ -45,16 +46,21 @@ class SqlAlchemyUserRepository(UserRepository):
         self._session = session
 
     async def get_by_id(self, user_id: int) -> User | None:
-        model = await self._session.get(UserModel, user_id)
-        return _to_user(model) if model is not None else None
+        return await self._find(UserModel.id == user_id)
 
     async def get_by_email(self, normalized_email: str) -> User | None:
-        model = (
+        return await self._find(func.lower(UserModel.email) == normalized_email)
+
+    async def _find(self, condition: ColumnElement[bool]) -> User | None:
+        # The location is optional (only housekeeping always has one); its name travels with the user.
+        row = (
             await self._session.execute(
-                select(UserModel).where(func.lower(UserModel.email) == normalized_email)
+                select(UserModel, LocationModel.name)
+                .outerjoin(LocationModel, LocationModel.id == UserModel.location_id)
+                .where(condition)
             )
-        ).scalar_one_or_none()
-        return _to_user(model) if model is not None else None
+        ).one_or_none()
+        return _to_user(row[0], row[1]) if row is not None else None
 
     async def find_hotel_access_by_email(self, normalized_email: str) -> HotelAccess | None:
         # The hotel of a user is unknown before logging in: this SECURITY DEFINER function finds it

@@ -9,7 +9,7 @@ const hotelUser: HotelUser = {
   full_name: 'Ana López',
   email: 'ana@hotel.mx',
   role: 'manager',
-  location_id: null,
+  location_id: null, location: null,
   hotel_name: 'Hotel Real del Gorrión',
   hotel_timezone: 'America/Mexico_City',
   home_module: 'dashboard',

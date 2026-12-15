@@ -7,7 +7,13 @@ from sqlalchemy import text
 
 from backend.domain.users import UserRole
 from backend.infrastructure.config import get_settings
-from tests.integration.conftest import PASSWORD, CreateUser, login_with_refresh_token
+from tests.integration.conftest import (
+    PASSWORD,
+    CreateUser,
+    bearer,
+    login,
+    login_with_refresh_token,
+)
 
 INVALID_CREDENTIALS = {
     "code": "invalid_credentials",
@@ -40,6 +46,7 @@ async def test_login_with_valid_credentials(client: httpx.AsyncClient, create_us
         "email": "ana@hotel.mx",
         "role": "manager",
         "location_id": None,
+        "location": None,
         "hotel_name": "Hotel Test",
         "hotel_timezone": "America/Mexico_City",
         "home_module": "dashboard",
@@ -211,3 +218,32 @@ async def test_the_session_stores_the_hash_of_the_refresh_token_only(
         ).scalar_one()
 
     assert stored == hashlib.sha256(refresh_token.encode()).hexdigest()
+
+
+async def test_me_returns_the_location_with_id_and_name(
+    client: httpx.AsyncClient, create_user: CreateUser, create_location
+):
+    location_id = await create_location("Sucursal Centro")
+    await create_user(email="luz@hotel.mx", role=UserRole.HOUSEKEEPING, location_id=location_id)
+    access_token = await login(client, "luz@hotel.mx")
+
+    response = await client.get("/api/auth/me", headers=bearer(access_token))
+
+    assert response.status_code == 200
+    user = response.json()
+    assert user["location"] == {"id": location_id, "name": "Sucursal Centro"}
+    assert user["location_id"] == location_id
+    assert user["hotel_name"] == "Hotel Test"
+    assert user["hotel_timezone"] == "America/Mexico_City"
+    assert user["role"] == "housekeeping"
+
+
+async def test_me_has_no_location_for_a_user_without_one(
+    client: httpx.AsyncClient, create_user: CreateUser
+):
+    await create_user()
+    access_token = await login(client)
+
+    response = await client.get("/api/auth/me", headers=bearer(access_token))
+
+    assert response.json()["location"] is None

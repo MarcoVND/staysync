@@ -23,6 +23,7 @@ function user(role: HotelRole): HotelUser {
     email: 'ana@hotel.mx',
     role,
     location_id: null,
+    location: null,
     hotel_name: 'Hotel Real del Gorrión',
     hotel_timezone: 'America/Mexico_City',
     home_module: 'dashboard',
@@ -31,7 +32,7 @@ function user(role: HotelRole): HotelUser {
 }
 
 function privateChildren(): RouteObject[] {
-  const privateRoute = routes.find((route) => route.lazy !== undefined && route.loader !== undefined)
+  const privateRoute = routes.find((route) => route.path === undefined && route.loader !== undefined)
   const gate = privateRoute?.children?.[0]
   return gate?.children ?? []
 }
