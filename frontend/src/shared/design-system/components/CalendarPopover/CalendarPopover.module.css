@@ -1,0 +1,30 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.placeholder {
+  color: var(--text-tertiary);
+}
+
+.content {
+  z-index: var(--z-dropdown);
+  max-width: calc(100vw - var(--space-4));
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-lg);
+  transform-origin: var(--radix-popover-content-transform-origin);
+  animation: calendar-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes calendar-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

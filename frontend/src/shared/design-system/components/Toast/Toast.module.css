@@ -1,0 +1,121 @@
+.viewport {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(26rem, 100vw);
+  margin: 0;
+  padding: var(--space-4);
+  list-style: none;
+  outline: none;
+}
+
+/* On a phone the bottom bar of the layouts is there: float above it. */
+@media (max-width: 1023px) {
+  .viewport {
+    bottom: var(--bottom-bar-height);
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--toast-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  box-shadow: var(--shadow-md);
+}
+
+.toast[data-state='open'] {
+  animation: toast-in var(--duration-slow) var(--ease-out);
+}
+
+.toast[data-state='closed'] {
+  animation: toast-out var(--duration-base) var(--ease-out) forwards;
+}
+
+.toast[data-swipe='move'] {
+  transform: translateX(var(--radix-toast-swipe-move-x));
+}
+
+.success {
+  --toast-bg: var(--feedback-success-bg);
+  --toast-fg: var(--feedback-success-fg);
+  --toast-border: var(--feedback-success-border);
+}
+
+.danger {
+  --toast-bg: var(--feedback-danger-bg);
+  --toast-fg: var(--feedback-danger-fg);
+  --toast-border: var(--feedback-danger-border);
+}
+
+.info {
+  --toast-bg: var(--feedback-info-bg);
+  --toast-fg: var(--feedback-info-fg);
+  --toast-border: var(--feedback-info-border);
+}
+
+.warning {
+  --toast-bg: var(--feedback-warning-bg);
+  --toast-fg: var(--feedback-warning-fg);
+  --toast-border: var(--feedback-warning-border);
+}
+
+.icon {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.description {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  margin: calc(var(--space-3) * -1) 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: rgb(27 39 53 / 8%);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+  }
+}

@@ -1,14 +1,15 @@
-:root {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
+/* Global styles live in the design system: tokens first, then the base. */
+@import '@fontsource-variable/figtree';
+@import './shared/design-system/tokens.css';
+@import './shared/design-system/base.css';
+
+#root {
+  min-height: 100dvh;
 }
 
-body {
-  margin: 0;
-}
-
-main {
+/* Standalone pages (login, not found) are the only <main> directly under #root. */
+#root > main {
   max-width: 40rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
+  margin: var(--space-16) auto;
+  padding: 0 var(--space-4);
 }

@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { requestHotelRefresh } from './hotel-session'
+import {
+  hotelSessionStore,
+  logoutHotelUser,
+  requestHotelRefresh,
+  setLoginNavigator,
+  type HotelUser,
+} from './hotel-session'
 
 describe('requestHotelRefresh', () => {
   afterEach(() => {
@@ -33,5 +39,49 @@ describe('requestHotelRefresh', () => {
       '/api/auth/refresh',
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     )
+  })
+})
+
+describe('logoutHotelUser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    hotelSessionStore.clear()
+  })
+
+  function startSession() {
+    hotelSessionStore.setSession({ accessToken: 'abc', user: { id: 1 } as HotelUser })
+  }
+
+  it('calls the API with the token, clears the session and goes to the login', async () => {
+    startSession()
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const navigate = vi.fn()
+    setLoginNavigator(navigate)
+
+    await logoutHotelUser()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ Authorization: 'Bearer abc' }) as unknown,
+      }),
+    )
+    expect(hotelSessionStore.getSession()).toBeNull()
+    expect(navigate).toHaveBeenCalledWith('/login')
+  })
+
+  it('leaves anyway when the API cannot be reached', async () => {
+    startSession()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const navigate = vi.fn()
+    setLoginNavigator(navigate)
+
+    await logoutHotelUser()
+
+    expect(hotelSessionStore.getSession()).toBeNull()
+    expect(navigate).toHaveBeenCalledWith('/login')
   })
 })

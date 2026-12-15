@@ -6,6 +6,7 @@ export {
 export {
   hotelClient,
   hotelSessionStore,
+  logoutHotelUser,
   requireHotelSession,
   setLoginNavigator,
   type HotelUser,

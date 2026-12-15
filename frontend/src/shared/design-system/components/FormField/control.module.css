@@ -1,0 +1,36 @@
+/* Shared look of text-like controls (input, select, date trigger). */
+.control {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.control::placeholder {
+  color: var(--text-tertiary);
+}
+
+.control:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+}
+
+.control:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus-ring-color);
+}
+
+.control:disabled {
+  background: var(--surface-sunken);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.control[aria-invalid='true'] {
+  border-color: var(--color-danger-600);
+  border-width: 2px;
+}

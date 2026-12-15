@@ -1,6 +1,6 @@
 import { apiRequest } from '../api'
 import { createAuthenticatedClient, type SessionLostReason } from './authenticated-client'
-import { createSessionGuard, loginPathFor } from './session-guard'
+import { LOGIN_PATH, createSessionGuard, loginPathFor } from './session-guard'
 import { createSessionStore, type Session } from './session-store'
 
 /** The user returned by `POST /api/auth/login`, `/refresh` and `GET /api/auth/me`. */
@@ -53,3 +53,18 @@ export const hotelClient = createAuthenticatedClient({
 })
 
 export const requireHotelSession = createSessionGuard(hotelClient)
+
+/**
+ * Ends the session: the API revokes it and clears the refresh cookie. Even if the request fails
+ * (offline, already expired) the user must leave, so the local session is always cleared.
+ */
+export async function logoutHotelUser(): Promise<void> {
+  try {
+    await hotelClient.request<undefined>('/auth/logout', { method: 'POST', credentials: 'include' })
+  } catch {
+    // The session ends locally anyway; the API expires it on its own.
+  } finally {
+    hotelSessionStore.clear()
+    goToLogin(LOGIN_PATH)
+  }
+}

@@ -1,0 +1,28 @@
+.open,
+.closed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* The brass tag: amber is reserved for what needs attention at the desk. */
+.open {
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-secondary-100);
+  color: var(--color-secondary-900);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.open svg {
+  flex: none;
+}
+
+.closedText {
+  color: var(--text-secondary);
+}
