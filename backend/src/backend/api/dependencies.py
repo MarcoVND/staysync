@@ -23,6 +23,7 @@ from backend.application.health import CheckHealth
 from backend.application.locations import ListActiveLocations
 from backend.application.passwords import (
     AuthTokenResolver,
+    ChangePassword,
     DescribeAuthToken,
     PasswordResetPolicy,
     RequestPasswordReset,
@@ -521,6 +522,20 @@ def get_resend_invitation(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> ResendInvitation:
     return ResendInvitation(users, invitation, audit_log)
+
+
+def get_change_password(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
+    limiter: Annotated[LoginAttemptLimiter, Depends(get_login_attempt_limiter)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ChangePassword:
+    return ChangePassword(
+        users, revoke_all_sessions, email_queue, audit_log, password_hasher, limiter, clock
+    )
 
 
 def get_list_active_locations(

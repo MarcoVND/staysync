@@ -7,7 +7,7 @@ import { canAny, hotelSessionStore, type HotelRole, type HotelUser } from '../sh
 import { ToastProvider } from '../shared/design-system'
 import { mockMatchMedia } from '../test/match-media'
 import { DEFAULT_SHELL_DATA, ShellDataContext } from './layouts/shell-data'
-import { PATH_MODULES, type RouteAccess } from './route-access'
+import { ACCOUNT_PATH, PATH_MODULES, type RouteAccess } from './route-access'
 import { routes } from './router'
 
 vi.mock('../shared/auth/hotel-session', async (importOriginal) => {
@@ -64,10 +64,16 @@ describe('private routes', () => {
 
   it('declares the modules of every private page', () => {
     const pages = privateChildren()
-    expect(pages.map((page) => page.path).sort()).toEqual(Object.keys(PATH_MODULES).sort())
+    expect(pages.map((page) => page.path).sort()).toEqual(
+      [...Object.keys(PATH_MODULES), ACCOUNT_PATH].sort(),
+    )
     for (const page of pages) {
       const access = (page.handle as { access: RouteAccess }).access
-      expect(access.modules, page.path).toEqual(PATH_MODULES[page.path as keyof typeof PATH_MODULES])
+      if (page.path === ACCOUNT_PATH) {
+        expect(access).toEqual({ anyRole: true })
+      } else {
+        expect(access, page.path).toEqual({ modules: PATH_MODULES[page.path as keyof typeof PATH_MODULES] })
+      }
     }
   })
 
@@ -95,6 +101,17 @@ describe('private routes', () => {
     expect(await screen.findByRole('heading', { name: 'Reportes' })).toBeInTheDocument()
     expect(screen.queryByText('403')).not.toBeInTheDocument()
   })
+
+  it.each(['manager', 'receptionist', 'housekeeping'] as const)(
+    'opens «Mi cuenta» for %s, with no 403',
+    async (role) => {
+      const router = renderAt(role, ACCOUNT_PATH)
+
+      expect(await screen.findByRole('heading', { name: 'Mi cuenta' })).toBeInTheDocument()
+      expect(screen.queryByText('403')).not.toBeInTheDocument()
+      expect(router.state.location.pathname).toBe(ACCOUNT_PATH)
+    },
+  )
 
   it('lets the 403 screen go back to the home of the role', async () => {
     const router = renderAt('receptionist', '/reportes')

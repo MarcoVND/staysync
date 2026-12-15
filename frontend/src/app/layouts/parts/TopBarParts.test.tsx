@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CashShiftIndicator } from './CashShiftIndicator'
@@ -83,7 +84,11 @@ describe('NotificationBell', () => {
 describe('UserMenu', () => {
   it('shows the name and the role in Spanish and logs out', async () => {
     const onLogout = vi.fn()
-    render(<UserMenu fullName="Ana López" roleLabel="Gerente" onLogout={onLogout} />)
+    render(
+      <MemoryRouter>
+        <UserMenu fullName="Ana López" roleLabel="Gerente" onLogout={onLogout} />
+      </MemoryRouter>,
+    )
 
     await userEvent.click(screen.getByRole('button', { name: 'Menú de usuario, Ana López' }))
 
@@ -91,5 +96,19 @@ describe('UserMenu', () => {
     expect(screen.getByText('Gerente')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }))
     expect(onLogout).toHaveBeenCalledOnce()
+  })
+
+  it('offers «Mi cuenta», linking to /mi-cuenta, right before «Cerrar sesión»', async () => {
+    render(
+      <MemoryRouter>
+        <UserMenu fullName="Ana López" roleLabel="Gerente" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Menú de usuario, Ana López' }))
+
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['Mi cuenta', 'Cerrar sesión'])
+    expect(items[0]).toHaveAttribute('href', '/mi-cuenta')
   })
 })

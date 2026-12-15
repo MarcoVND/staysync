@@ -1,5 +1,8 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, LogOut } from 'lucide-react'
+import { ChevronDown, LogOut, UserRound } from 'lucide-react'
+import { Link } from 'react-router'
+
+import { ACCOUNT_PATH } from '../../route-access'
 
 import styles from './UserMenu.module.css'
 
@@ -21,7 +24,7 @@ function initialsOf(fullName: string): string {
     .join('')
 }
 
-/** Account menu: who is logged in, with which role, and «Cerrar sesión». */
+/** Account menu: who is logged in, with which role, «Mi cuenta» and «Cerrar sesión». */
 export function UserMenu({ fullName, roleLabel, onLogout, size = 'md' }: UserMenuProps) {
   return (
     <DropdownMenu.Root>
@@ -36,12 +39,18 @@ export function UserMenu({ fullName, roleLabel, onLogout, size = 'md' }: UserMen
         <ChevronDown size={16} aria-hidden="true" className={styles.chevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={styles.menu} align="end" sideOffset={6} collisionPadding={8}>
+        <DropdownMenu.Content className={styles.menu} data-size={size} align="end" sideOffset={6} collisionPadding={8}>
           <div className={styles.identity}>
             <p className={styles.name}>{fullName}</p>
             <p className={styles.role}>{roleLabel}</p>
           </div>
           <DropdownMenu.Separator className={styles.separator} />
+          <DropdownMenu.Item asChild className={styles.item}>
+            <Link to={ACCOUNT_PATH}>
+              <UserRound size={18} aria-hidden="true" />
+              Mi cuenta
+            </Link>
+          </DropdownMenu.Item>
           <DropdownMenu.Item className={styles.item} onSelect={onLogout}>
             <LogOut size={18} aria-hidden="true" />
             Cerrar sesión

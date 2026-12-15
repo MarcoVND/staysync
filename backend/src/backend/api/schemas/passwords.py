@@ -22,6 +22,12 @@ class ResetPasswordRequest(BaseModel):
     password: str = Field(max_length=1024)
 
 
+class ChangePasswordRequest(BaseModel):
+    # Length rules are business rules checked by the use case (422 with their own messages).
+    current_password: str = Field(max_length=1024)
+    new_password: str = Field(max_length=1024)
+
+
 class AuthTokenSummaryResponse(BaseModel):
     purpose: AuthTokenPurpose
     hotel_name: str

@@ -74,8 +74,14 @@
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
+  color: inherit;
+  text-decoration: none;
   cursor: pointer;
   outline: none;
+}
+
+.menu[data-size='lg'] .item {
+  min-height: var(--touch-target-housekeeping);
 }
 
 .item[data-highlighted] {

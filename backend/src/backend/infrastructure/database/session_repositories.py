@@ -88,12 +88,15 @@ class _SqlAlchemySessionRepository(SessionRepository):
             .values(revoked_at=revoked_at)
         )
 
-    async def revoke_all_for_owner(self, owner_id: int, revoked_at: datetime) -> int:
-        result = await self._session.execute(
-            update(self._model)
-            .where(type(self)._owner_column == owner_id, self._model.revoked_at.is_(None))
-            .values(revoked_at=revoked_at)
+    async def revoke_all_for_owner(
+        self, owner_id: int, revoked_at: datetime, except_session_id: int | None = None
+    ) -> int:
+        statement = update(self._model).where(
+            type(self)._owner_column == owner_id, self._model.revoked_at.is_(None)
         )
+        if except_session_id is not None:
+            statement = statement.where(self._model.id != except_session_id)
+        result = await self._session.execute(statement.values(revoked_at=revoked_at))
         return int(result.rowcount)  # type: ignore[attr-defined]
 
 

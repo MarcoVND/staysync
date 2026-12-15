@@ -1,4 +1,4 @@
-import type { HotelModule } from '../shared/auth'
+import { canAny, type HotelModule, type HotelRole } from '../shared/auth'
 
 /** Modules each private path needs: the router and the menu both read it, so they cannot drift. */
 export const PATH_MODULES = {
@@ -20,11 +20,23 @@ export const PATH_MODULES = {
 
 export type PrivatePath = keyof typeof PATH_MODULES
 
-/** What a private route declares (as `handle.access`): the user needs ANY of these modules. */
-export interface RouteAccess {
-  modules: readonly HotelModule[]
-}
+/** The page of the signed-in user (HU-44): every hotel role opens it, so it needs no module. */
+export const ACCOUNT_PATH = '/mi-cuenta'
+
+/**
+ * What a private route declares (as `handle.access`): the user needs ANY of these modules, or the
+ * page is for every signed-in role.
+ */
+export type RouteAccess = { modules: readonly HotelModule[] } | { anyRole: true }
 
 export function accessFor(path: PrivatePath): { access: RouteAccess } {
   return { access: { modules: PATH_MODULES[path] } }
+}
+
+export function accessForAnyRole(): { access: RouteAccess } {
+  return { access: { anyRole: true } }
+}
+
+export function roleCanOpen(role: HotelRole, access: RouteAccess): boolean {
+  return 'anyRole' in access || canAny(role, access.modules)
 }

@@ -176,3 +176,23 @@ async def test_platform_lifecycle_end_to_end_with_the_database(
         newest = service.decode_access_token(rotated.access_token)
         with pytest.raises(InvalidSessionError):
             await service.load_for_access(newest)
+
+
+async def test_revoke_all_can_keep_one_session_open(
+    app_session_factory: async_sessionmaker[AsyncSession],
+    create_user: CreateUser,
+    hotel_id: int,
+    clock: FakeClock,
+):
+    ana = await create_user(email="ana@hotel.mx")
+    async with app_session_factory() as db, db.begin():
+        await PostgresTenantContext(db).activate(hotel_id)
+        repository = SqlAlchemyUserSessionRepository(db)
+        kept = await repository.add(new_session(ana, clock, "a1"))
+        other = await repository.add(new_session(ana, clock, "a2"))
+
+        closed = await RevokeAllSessions(repository, clock).execute(ana, except_session_id=kept.id)
+
+        assert closed == 1
+        assert (await repository.get_by_id(kept.id)).revoked_at is None  # type: ignore[union-attr]
+        assert (await repository.get_by_id(other.id)).revoked_at is not None  # type: ignore[union-attr]

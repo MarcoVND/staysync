@@ -1,8 +1,8 @@
 import { Navigate, Outlet, useLocation, useMatches } from 'react-router'
 
 import { ForbiddenScreen } from '../../features/system/system-screens'
-import { canAny, homePathFor, hotelSessionStore, useSession } from '../../shared/auth'
-import type { RouteAccess } from '../route-access'
+import { homePathFor, hotelSessionStore, useSession } from '../../shared/auth'
+import { roleCanOpen, type RouteAccess } from '../route-access'
 
 function declaredAccess(matches: ReturnType<typeof useMatches>): RouteAccess | undefined {
   const handle = matches.at(-1)?.handle as { access?: RouteAccess } | undefined
@@ -26,7 +26,7 @@ export function Component() {
   if (pathname === '/' && homePath !== '/') return <Navigate to={homePath} replace />
 
   const access = declaredAccess(matches)
-  if (access === undefined || !canAny(role, access.modules)) {
+  if (access === undefined || !roleCanOpen(role, access)) {
     return <ForbiddenScreen homePath={homePath} />
   }
   return <Outlet />

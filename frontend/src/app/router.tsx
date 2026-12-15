@@ -8,7 +8,7 @@ import {
   requireHotelSession,
   setLoginNavigator,
 } from '../shared/auth'
-import { accessFor, type PrivatePath } from './route-access'
+import { ACCOUNT_PATH, accessFor, accessForAnyRole, type PrivatePath } from './route-access'
 
 type PlaceholderPageName = keyof typeof import('../features/placeholders/placeholder-pages')
 
@@ -77,6 +77,11 @@ export const routes: RouteObject[] = [
           privatePage('/pendientes', lazyPlaceholder('PendingTasksPage')),
           privatePage('/reportar-falla', lazyPlaceholder('ReportIssuePage')),
           privatePage('/notificaciones', lazyPlaceholder('NotificationsPage')),
+          {
+            path: ACCOUNT_PATH,
+            lazy: () => import('../features/account/AccountPage'),
+            handle: accessForAnyRole(),
+          },
         ],
       },
     ],

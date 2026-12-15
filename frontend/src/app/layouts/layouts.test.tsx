@@ -130,6 +130,19 @@ describe('private layouts', () => {
     expect(hotelSessionStore.getSession()).toBeNull()
   })
 
+  it.each(['manager', 'receptionist', 'housekeeping'] as const)(
+    'links «Mi cuenta» from the user menu of %s, before «Cerrar sesión»',
+    async (role) => {
+      renderPrivateLayout(role)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Menú de usuario, Ana López' }))
+
+      const items = screen.getAllByRole('menuitem')
+      expect(items.map((item) => item.textContent)).toEqual(['Mi cuenta', 'Cerrar sesión'])
+      expect(screen.getByRole('menuitem', { name: 'Mi cuenta' })).toHaveAttribute('href', '/mi-cuenta')
+    },
+  )
+
   it('gives housekeeping its own layout: location name and four tabs, no staff menu', () => {
     mockMatchMedia(false)
     renderPrivateLayout('housekeeping', { ...DEFAULT_SHELL_DATA, assignedLocationName: 'Torre Norte' })
