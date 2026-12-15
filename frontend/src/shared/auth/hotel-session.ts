@@ -1,5 +1,6 @@
 import { apiRequest } from '../api'
 import { createAuthenticatedClient, type SessionLostReason } from './authenticated-client'
+import type { HotelRole } from './permissions'
 import { LOGIN_PATH, createSessionGuard, loginPathFor } from './session-guard'
 import { createSessionStore, type Session } from './session-store'
 
@@ -8,7 +9,7 @@ export interface HotelUser {
   id: number
   full_name: string
   email: string
-  role: 'manager' | 'receptionist' | 'housekeeping'
+  role: HotelRole
   location_id: number | null
   hotel_name: string
   hotel_timezone: string

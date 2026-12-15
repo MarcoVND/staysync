@@ -58,6 +58,7 @@ os.environ["STAYSYNC_APP_DB_PASSWORD"] = APP_PASSWORD
 os.environ["STAYSYNC_PLATFORM_DB_PASSWORD"] = PLATFORM_PASSWORD
 
 from backend.api import dependencies  # noqa: E402
+from backend.api.access_control import require_module  # noqa: E402
 from backend.api.main import create_app  # noqa: E402
 from backend.domain.tokens import TokenType  # noqa: E402
 from backend.infrastructure.config import get_settings  # noqa: E402
@@ -156,20 +157,23 @@ def clock() -> FakeClock:
 
 
 def build_protected_test_router() -> APIRouter:
-    """Stand-in for the future reports and configuration modules."""
+    """Stand-in for the future modules: one route per `Module`, protected by `require_module`."""
     router = APIRouter(prefix="/test-modules")
-
-    @router.get("/reports", dependencies=[Depends(dependencies.require_module(Module.REPORTS))])
-    async def reports() -> dict[str, str]:
-        return {"module": "reports"}
-
-    @router.get(
-        "/configuration", dependencies=[Depends(dependencies.require_module(Module.CONFIGURATION))]
-    )
-    async def configuration() -> dict[str, str]:
-        return {"module": "configuration"}
-
+    for module in Module:
+        router.add_api_route(
+            f"/{module.value}",
+            _module_endpoint(module),
+            methods=["GET"],
+            dependencies=[Depends(require_module(module))],
+        )
     return router
+
+
+def _module_endpoint(module: Module) -> Callable[[], Awaitable[dict[str, str]]]:
+    async def endpoint() -> dict[str, str]:
+        return {"module": module.value}
+
+    return endpoint
 
 
 @pytest.fixture

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { canAny } from '../../shared/auth'
+import { PATH_MODULES } from '../route-access'
 import { HOUSEKEEPING_MENU, menuItemsForRole, ROLE_LABELS, STAFF_MENU } from './menu-config'
 
 const labelsFor = (role: Parameters<typeof menuItemsForRole>[1], menu = STAFF_MENU) =>
@@ -36,6 +38,19 @@ describe('menu config', () => {
       'Notificaciones',
     ])
     expect(labelsFor('housekeeping')).toEqual([])
+  })
+
+  it('only shows paths the role can open, and every item path declares its modules', () => {
+    for (const role of ['manager', 'receptionist', 'housekeeping'] as const) {
+      for (const menu of [STAFF_MENU, HOUSEKEEPING_MENU]) {
+        for (const item of menuItemsForRole(menu, role)) {
+          expect(canAny(role, PATH_MODULES[item.path]), `${role} ${item.path}`).toBe(true)
+        }
+      }
+    }
+    for (const item of [...STAFF_MENU, ...HOUSEKEEPING_MENU]) {
+      expect(PATH_MODULES[item.path].length).toBeGreaterThan(0)
+    }
   })
 
   it('has unique ids and paths', () => {
