@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
@@ -503,3 +504,22 @@ def reserve(
             return reservation_id
 
     return _reserve
+
+
+@dataclass(frozen=True)
+class Rooms:
+    first: int
+    second: int
+    type_id: int
+
+
+@pytest.fixture
+async def rooms(
+    create_location: CreateLocation, create_room_type: CreateRoomType, create_room: CreateRoom
+) -> Rooms:
+    location, double = await create_location(), await create_room_type("Doble")
+    return Rooms(
+        await create_room(location, double, "101"),
+        await create_room(location, double, "102"),
+        double,
+    )
