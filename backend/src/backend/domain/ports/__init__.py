@@ -1,12 +1,14 @@
 from backend.domain.ports.audit import AuditLog, PlatformAuditLog, UserAuditTrail
 from backend.domain.ports.emails import (
     ActiveHotelDirectory,
+    EmailLogReader,
     EmailOutbox,
     EmailQueue,
     EmailRenderer,
     EmailSender,
     HotelEmailScope,
     HotelEmailScopeFactory,
+    ReservationEmailContextReader,
 )
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
@@ -48,6 +50,7 @@ __all__ = [
     "DocumentNumberGenerator",
     "Clock",
     "DatabaseHealthCheck",
+    "EmailLogReader",
     "EmailOutbox",
     "EmailQueue",
     "EmailRenderer",
@@ -65,6 +68,7 @@ __all__ = [
     "PaymentRepository",
     "PlatformAuditLog",
     "PlatformSessionRepository",
+    "ReservationEmailContextReader",
     "ReservationRepository",
     "RoomBookingRepository",
     "RoomRepository",

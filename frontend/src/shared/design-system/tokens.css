@@ -153,6 +153,14 @@
   --status-user-pending-activation-bg: var(--color-secondary-200);
   --status-user-pending-activation-fg: var(--color-secondary-900);
 
+  /* Emails to the guest */
+  --status-email-queued-bg: var(--color-secondary-200);
+  --status-email-queued-fg: var(--color-secondary-900);
+  --status-email-sent-bg: var(--color-success-100);
+  --status-email-sent-fg: var(--color-success-800);
+  --status-email-failed-bg: var(--color-danger-100);
+  --status-email-failed-fg: var(--color-danger-800);
+
   /* Locations and room types: open or closed (same colors as an active or inactive user). */
   --status-catalog-active-bg: var(--status-user-active-bg);
   --status-catalog-active-fg: var(--status-user-active-fg);

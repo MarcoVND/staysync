@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 
+from backend.application.emails import GuestNotifier
 from backend.application.payments import (
     GetReceipt,
     RegisterPayment,
@@ -32,8 +33,9 @@ from tests.unit.fakes import (
     InMemoryCashShiftRepository,
     RecordingAuditLog,
 )
+from tests.unit.guest_notifier_fakes import InMemoryReservationEmailContexts, sample_context
+from tests.unit.policy_fakes import InMemoryHotelPoliciesRepository
 from tests.unit.test_reservations_use_cases import (
-    InMemoryGuestRepository,
     InMemoryReservationRepository,
     InMemoryRoomBookingRepository,
     SequentialNumbers,
@@ -191,8 +193,7 @@ class Cashier:
         self.shifts = InMemoryCashShiftRepository()
         self.payments = InMemoryPaymentRepository(reservation or account())
         self.reservations = ConfirmingReservations()
-        self.guests = InMemoryGuestRepository()
-        self.guests.seed(email="lucia@correo.mx")
+        self.contexts = InMemoryReservationEmailContexts()
         self.numbers = ReceiptNumbers()
         self.emails = RecordingEmailQueue()
         self.audit = RecordingAuditLog()
@@ -201,9 +202,8 @@ class Cashier:
             self.shifts,
             self.payments,
             self.reservations,
-            self.guests,
             self.numbers,
-            self.emails,
+            GuestNotifier(self.contexts, InMemoryHotelPoliciesRepository(), self.emails),
             self.audit,
             FakeClock(NOW),
         )
@@ -281,6 +281,7 @@ async def test_covering_the_deposit_confirms_and_queues_the_confirmation_email(c
     [email] = cashier.emails.emails
     assert email.email_type is EmailType.RESERVATION_CONFIRMED
     assert email.recipient_email == "lucia@correo.mx"
+    assert email.reservation_id == 1
     assert email.template_data["check_in_date"] == "10 de marzo de 2026"
     assert [entry.action for entry in cashier.audit.entries] == [
         "payment_registered",
@@ -297,7 +298,7 @@ async def test_a_partial_payment_does_not_confirm(cashier: Cashier):
 
 
 async def test_confirming_a_guest_without_email_queues_nothing(cashier: Cashier):
-    cashier.guests.seed(email=None)
+    cashier.contexts.context = sample_context(guest_email=None)
 
     result = await cashier.charge(line(CASH, "1200"))
 
@@ -317,7 +318,15 @@ async def test_the_receipt_email_carries_display_ready_values(cashier: Cashier):
     assert queue.emails[0].payment_id == 1
     assert data["amount"] == "$1,244.50"
     assert data["payment_concept"] == "Anticipo"
-    assert data["payment_method"] == "Efectivo, Transferencia"
+    assert data["receipt_number"] == "C-000001"
+    assert data["hotel_name"] == "Hotel Real del Gorrión"
+    assert data["location_name"] == "Centro"
+    assert data["lines"] == [
+        {"label": "Efectivo", "value": "$1,234.50"},
+        {"label": "Transferencia (X)", "value": "$10.00"},
+    ]
+    assert data["change"] == "$0.00"
+    assert data["remaining_balance"] == "$0.00"
     assert data["paid_at"] == "1 de enero de 2026, 02:00"
     assert cashier.audit.entries[-1].action == "receipt_sent"
 

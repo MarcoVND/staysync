@@ -34,6 +34,7 @@ export { VisuallyHidden } from './components/VisuallyHidden/VisuallyHidden'
 export { classNames } from './class-names'
 export { DESKTOP_MEDIA_QUERY } from './breakpoints'
 export {
+  EMAIL_STATUS_APPEARANCE,
   LOCATION_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   RESERVATION_STATUSES,
@@ -45,6 +46,7 @@ export {
   USER_STATUS_APPEARANCE,
   USER_STATUSES,
   type CatalogStatus,
+  type EmailStatus,
   type ReservationStatus,
   type RoomStatus,
   type UserStatus,

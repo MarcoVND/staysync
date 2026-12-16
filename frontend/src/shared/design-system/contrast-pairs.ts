@@ -1,4 +1,5 @@
 import {
+  EMAIL_STATUS_APPEARANCE,
   LOCATION_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   ROOM_STATUS_APPEARANCE,
@@ -21,6 +22,7 @@ const statusPairs: ContrastPair[] = [
   ...Object.values(RESERVATION_STATUS_APPEARANCE),
   ...Object.values(USER_STATUS_APPEARANCE),
   ...Object.values(LOCATION_STATUS_APPEARANCE),
+  ...Object.values(EMAIL_STATUS_APPEARANCE),
 ].map(({ label, token }) => ({
   description: `Insignia «${label}»`,
   foreground: `${token}-fg`,

@@ -1,0 +1,3 @@
+{% from "_macros.html" import details, items_table %}
+{{ details([("Folio", folio), ("Locación", location_name), ("Llegada", check_in_date), ("Salida", check_out_date)]) }}
+{{ items_table("Habitaciones", rooms) }}

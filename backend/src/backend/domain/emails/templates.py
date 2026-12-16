@@ -48,6 +48,18 @@ class EmailTemplateSpec:
         return {key: value for key, value in data.items() if key not in self.secret_variables}
 
 
+# What every message about the stay of a reservation carries (built by `GuestNotifier`).
+_STAY_VARIABLES = (
+    "guest_name",
+    "folio",
+    "check_in_date",
+    "check_out_date",
+    "location_name",
+    "rooms",
+)
+_ACCOUNT_VARIABLES = ("total", "amount_paid", "balance_due", "check_in_time", "check_out_time")
+
+
 def _spec(
     template_name: str,
     subject: Callable[[TemplateData], str],
@@ -61,7 +73,7 @@ HOTEL_EMAIL_TEMPLATES: Mapping[EmailType, EmailTemplateSpec] = {
     EmailType.RESERVATION_CONFIRMED: _spec(
         "hotel/reservation_confirmed",
         lambda data: f"Reservación confirmada · {data['folio']}",
-        ("guest_name", "folio", "check_in_date", "check_out_date"),
+        (*_STAY_VARIABLES, *_ACCOUNT_VARIABLES),
     ),
     EmailType.ARRIVAL_REMINDER: _spec(
         "hotel/arrival_reminder",
@@ -71,29 +83,39 @@ HOTEL_EMAIL_TEMPLATES: Mapping[EmailType, EmailTemplateSpec] = {
     EmailType.RESERVATION_CHANGED: _spec(
         "hotel/reservation_changed",
         lambda data: f"Cambios en tu reservación · {data['folio']}",
-        ("guest_name", "folio", "check_in_date", "check_out_date", "change_summary"),
+        (*_STAY_VARIABLES, *_ACCOUNT_VARIABLES, "change_summary"),
     ),
     EmailType.RESERVATION_RESCHEDULED: _spec(
         "hotel/reservation_rescheduled",
         lambda data: f"Tu reservación cambió de fecha · {data['folio']}",
         (
-            "guest_name",
-            "folio",
+            *_STAY_VARIABLES,
+            *_ACCOUNT_VARIABLES,
             "previous_check_in_date",
             "previous_check_out_date",
-            "check_in_date",
-            "check_out_date",
         ),
     ),
     EmailType.RESERVATION_CANCELLED: _spec(
         "hotel/reservation_cancelled",
         lambda data: f"Reservación cancelada · {data['folio']}",
-        ("guest_name", "folio", "check_in_date", "check_out_date"),
+        _STAY_VARIABLES,
     ),
     EmailType.PAYMENT_RECEIPT: _spec(
         "hotel/payment_receipt",
         lambda data: f"Comprobante de pago · {data['folio']}",
-        ("guest_name", "folio", "amount", "payment_concept", "payment_method", "paid_at"),
+        (
+            "guest_name",
+            "folio",
+            "receipt_number",
+            "hotel_name",
+            "location_name",
+            "paid_at",
+            "payment_concept",
+            "lines",
+            "amount",
+            "change",
+            "remaining_balance",
+        ),
     ),
     EmailType.PASSWORD_RESET: _spec(
         "hotel/password_reset",
