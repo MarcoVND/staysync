@@ -12,6 +12,7 @@ from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
+from backend.domain.payments import NewPayment, Receipt, ReservationAccount
 from backend.domain.policies import HotelPolicies, PolicyValues
 from backend.domain.reservations import NewReservation
 from backend.domain.room_types import RoomType, RoomTypeValues
@@ -287,6 +288,11 @@ class ReservationRepository(ABC):
         (`reservation_rooms_no_overlap`): the last defense when two requests race.
         """
 
+    @abstractmethod
+    async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
+        """Move a `pending_deposit` reservation to `confirmed`: save `confirmed_at`, clear `hold_expires_at`
+        and add the status history entry."""
+
 
 class SessionRepository(ABC):
     """Sessions of one kind of user. Refresh tokens are stored only as hashes."""
@@ -406,3 +412,27 @@ class CashShiftRepository(ABC):
         self, user_id: int, location_id: int, opening_float: Decimal, opened_at: datetime
     ) -> CashShift:
         """Persist an open shift. Raises OpenShiftAlreadyExistsError if the user already has one."""
+
+
+class PaymentRepository(ABC):
+    """Payments, their lines and receipts of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def lock_reservation_account(self, reservation_id: int) -> ReservationAccount | None:
+        """Lock the reservation (`SELECT ... FOR UPDATE`) until the end of the transaction and read its account.
+
+        Two simultaneous payments of the same reservation take the lock one after the other, so
+        the second one sees what the first one paid. None if it does not exist (or is another hotel's).
+        """
+
+    @abstractmethod
+    async def add(self, new_payment: NewPayment) -> int:
+        """Persist the payment with its lines; returns its id."""
+
+    @abstractmethod
+    async def get_receipt(self, payment_id: int) -> Receipt | None:
+        """The receipt of the payment with hotel, location, guest, cashier and the balance left after it."""
+
+    @abstractmethod
+    async def mark_printed(self, payment_id: int, printed_at: datetime) -> None:
+        """Save the moment the receipt was printed (the last time, if it is printed again)."""

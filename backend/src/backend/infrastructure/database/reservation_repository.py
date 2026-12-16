@@ -1,3 +1,6 @@
+from datetime import datetime
+
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,3 +77,22 @@ class SqlAlchemyReservationRepository(ReservationRepository):
                     [room.room_id for room in new_reservation.rooms]
                 ) from error
             raise
+
+    async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
+        await self._session.execute(
+            update(ReservationModel)
+            .where(ReservationModel.id == reservation_id)
+            .values(
+                status=ReservationStatus.CONFIRMED, confirmed_at=confirmed_at, hold_expires_at=None
+            )
+        )
+        self._session.add(
+            ReservationStatusHistoryModel(
+                reservation_id=reservation_id,
+                from_status=ReservationStatus.PENDING_DEPOSIT,
+                to_status=ReservationStatus.CONFIRMED,
+                changed_by=changed_by,
+                changed_at=confirmed_at,
+            )
+        )
+        await self._session.flush()

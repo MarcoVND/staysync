@@ -1,0 +1,169 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.formatPicker {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 12rem;
+  font-size: var(--text-sm);
+}
+
+.help {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-link);
+}
+
+/* The sheet is the same on screen and on paper; only its width follows the chosen format. */
+.sheet {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-4);
+  margin-inline: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: #fff;
+  color: #000;
+}
+
+.letter {
+  max-width: 48rem;
+  page: receipt-letter;
+}
+
+.ticket {
+  max-width: 80mm;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  page: receipt-ticket;
+}
+
+.sheetHeader {
+  text-align: center;
+}
+
+.sheetHeader p {
+  margin: 0;
+}
+
+.hotelName {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.receiptNumber {
+  margin-top: var(--space-2) !important;
+}
+
+.facts,
+.totals {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.facts div,
+.totals div,
+.lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.facts dt,
+.totals dt {
+  color: var(--text-secondary);
+}
+
+.facts dd,
+.totals dd {
+  margin: 0;
+  text-align: end;
+}
+
+.lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) 0;
+  border-block: 1px dashed currentcolor;
+  list-style: none;
+}
+
+.reference {
+  color: var(--text-secondary);
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.grandTotal {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.sheetFooter {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.sheetFooter p {
+  margin: 0;
+}
+
+@page receipt-letter {
+  size: letter;
+  margin: 15mm;
+}
+
+@page receipt-ticket {
+  size: 80mm auto;
+  margin: 3mm;
+}
+
+@media print {
+  /* Only the receipt goes to paper: the menu, the top bar and the toolbar stay out. */
+  :global(body *) {
+    visibility: hidden;
+  }
+
+  .sheet,
+  .sheet * {
+    visibility: visible;
+  }
+
+  .sheet {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .screenOnly {
+    display: none;
+  }
+}

@@ -42,6 +42,12 @@ from backend.application.passwords import (
     RequestPasswordReset,
     ResetPassword,
 )
+from backend.application.payments import (
+    GetReceipt,
+    MarkReceiptPrinted,
+    RegisterPayment,
+    SendReceiptByEmail,
+)
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.reservations import (
@@ -90,6 +96,7 @@ from backend.domain.ports import (
     LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
+    PaymentRepository,
     ReservationRepository,
     RoomBookingRepository,
     RoomRepository,
@@ -128,6 +135,7 @@ from backend.infrastructure.database.location_repository import SqlAlchemyLocati
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
+from backend.infrastructure.database.payment_repository import SqlAlchemyPaymentRepository
 from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
@@ -936,3 +944,52 @@ def get_get_current_shift(
     shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
 ) -> GetCurrentShift:
     return GetCurrentShift(shifts)
+
+
+# --- Payments and receipts (HU-21) ---
+
+
+def get_payment_repository(session: HotelScopedSession) -> PaymentRepository:
+    return SqlAlchemyPaymentRepository(session)
+
+
+def get_scoped_hotel_profile_reader(session: HotelScopedSession) -> HotelProfileReader:
+    return SqlAlchemyHotelProfileReader(session)
+
+
+def get_register_payment(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    guests: Annotated[GuestRepository, Depends(get_guest_repository)],
+    numbers: Annotated[DocumentNumberGenerator, Depends(get_document_number_generator)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> RegisterPayment:
+    return RegisterPayment(
+        shifts, payments, reservations, guests, numbers, email_queue, audit_log, clock
+    )
+
+
+def get_get_receipt(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+) -> GetReceipt:
+    return GetReceipt(payments)
+
+
+def get_mark_receipt_printed(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> MarkReceiptPrinted:
+    return MarkReceiptPrinted(payments, audit_log, clock)
+
+
+def get_send_receipt_by_email(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    hotel_profile: Annotated[HotelProfileReader, Depends(get_scoped_hotel_profile_reader)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> SendReceiptByEmail:
+    return SendReceiptByEmail(payments, hotel_profile, email_queue, audit_log)

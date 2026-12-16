@@ -13,6 +13,7 @@ export const PATH_MODULES = {
   '/limpieza': ['front_desk'],
   '/caja': ['cash_register'],
   '/caja/mi-turno': ['cash_register'],
+  '/comprobantes/:id': ['cash_register'],
   '/mantenimiento': ['front_desk'],
   '/reportes': ['reports'],
   '/configuracion': ['configuration'],
