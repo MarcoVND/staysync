@@ -34,12 +34,19 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_HOTEL_SESSION_MAX_LIFETIME_HOURS` / `STAYSYNC_PLATFORM_SESSION_MAX_LIFETIME_HOURS` | `12` / `12` | Duración absoluta máxima de una sesión, aunque haya actividad |
 | `STAYSYNC_ACCESS_TOKEN_LIFETIME_MINUTES` | `15` | Vigencia del access token |
 | `STAYSYNC_LOGIN_MAX_ATTEMPTS` / `STAYSYNC_LOGIN_ATTEMPT_WINDOW_MINUTES` | `5` / `15` | Intentos fallidos permitidos por correo e IP dentro de la ventana |
-| `STAYSYNC_RESEND_API_KEY` / `STAYSYNC_EMAIL_FROM` | — | (opcional) Clave de Resend y remitente de los correos |
+| `STAYSYNC_RESEND_API_KEY` | — | (opcional) Clave de Resend. Vacía: el worker usa el envío por consola (solo escribe el correo en su log) |
+| `STAYSYNC_EMAIL_FROM` | — | Dirección remitente (dominio verificado en Resend); obligatoria si hay clave. El nombre que se ve es el del hotel |
+| `STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS` | `15` | Segundos entre pasadas del worker de correos |
+| `STAYSYNC_EMAIL_WORKER_BATCH_SIZE` | `20` | Correos que toma el worker por hotel y pasada |
+| `STAYSYNC_EMAIL_REQUEST_TIMEOUT_SECONDS` | `10` | Tiempo máximo de cada petición a Resend |
+| `STAYSYNC_EMAIL_RETRY_BASE_DELAY_SECONDS` | `60` | Espera antes del primer reintento; los siguientes esperan 5 y 25 veces más |
 | `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
 | `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
 | `STAYSYNC_STORAGE_LOCAL_PATH` | — | (opcional) Carpeta del almacenamiento local |
 | `STAYSYNC_S3_BUCKET` / `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Bucket y endpoint del almacenamiento S3 |
-| `STAYSYNC_PUBLIC_APP_URL` | — | (opcional) URL pública de la aplicación web (enlaces en correos) |
+| `STAYSYNC_PUBLIC_APP_URL` | — | URL pública de la aplicación web (enlaces en correos). Obligatoria para dar de alta usuarios: sin ella la invitación fallaría. `compose.yml` usa `http://localhost:3000` |
+| `STAYSYNC_ACCOUNT_SETUP_TOKEN_LIFETIME_HOURS` | `72` | Vigencia del enlace con el que un usuario nuevo define su contraseña |
+| `STAYSYNC_PASSWORD_RESET_TOKEN_LIFETIME_MINUTES` | `60` | Vigencia del enlace de recuperación de contraseña |
 
 ## API
 
@@ -51,7 +58,7 @@ contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error
 
 Toda respuesta de error es JSON `{"code": str, "message": str, "details": object | null}`; los mensajes
 están en español. El `code` es estable (el frontend se basa en él) y `details` solo se llena en 404 de
-recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retry_after_seconds": n}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
+recursos (`{"resource": ...}`), en 422 y 409 de campo (`{campo: [mensajes]}`, el mensaje sale junto al campo), en los 409 que bloquean una operación (un conteo) y en 429 (`{"retry_after_seconds": n}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
 `/api/health` conserva su propio cuerpo.
 
 | Estado | `code` | Cuándo |
@@ -62,7 +69,14 @@ recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retr
 | 403 | `forbidden` | El rol del usuario no incluye el módulo |
 | 404 | `not_found` | El recurso no existe **o pertenece a otro hotel**; ruta inexistente |
 | 405 | `method_not_allowed` | Método HTTP no permitido en la ruta |
-| 409 | `conflict` | Correo o identificador de hotel ya existentes |
+| 409 | `conflict` | Correo o identificador de hotel ya existentes (comandos de consola) |
+| 409 | `email_unavailable` | El correo ya lo usa una cuenta de StaySync, de este hotel o de otro; el mensaje no revela de cuál. `details: {"email": [mensaje]}` |
+| 422 | `cannot_deactivate_self` | Un usuario intentó desactivar su propia cuenta |
+| 422 | `cannot_change_own_role` | Un gerente intentó cambiar su propio rol. `details: {"role": [mensaje]}` |
+| 409 | `location_name_unavailable` | Ya hay una locación con ese nombre en el hotel (sin distinguir mayúsculas). `details: {"name": [mensaje]}` |
+| 409 | `location_has_active_rooms` | «Desactiva primero sus habitaciones». `details: {"active_rooms": n}` |
+| 409 | `location_has_housekeeping_users` | La locación aún tiene personal de limpieza activo asignado (el mensaje dice cuántas personas). `details: {"housekeeping_users": n}` |
+| 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
 | 500 | `internal_error` | Error inesperado; mensaje genérico, sin detalles internos (se registran en el log) |
@@ -115,7 +129,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 - **Revocar todas las sesiones.** `RevokeAllSessions(repositorio, clock).execute(owner_id)`
   (`application/sessions`) cierra todas las sesiones abiertas de un usuario del hotel (con el contexto del hotel
   activo) o de un miembro de StaySync, según el repositorio que reciba (`get_revoke_all_hotel_sessions` en la API).
-  Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44.
+  Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44. `execute(owner_id, except_session_id=None)` deja abierta la sesión indicada (HU-44: la desde la que se cambia la contraseña).
 - **Panel de StaySync.** Las piezas genéricas están listas y probadas (`SessionLifecycle` con la familia de
   tokens de plataforma, `SqlAlchemyPlatformSessionRepository`, `platform_refresh_cookie`), sin endpoints: los
   agrega HU-34.
@@ -125,6 +139,85 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   su **propia transacción**: un login fallido hace que la petición lance un error y revierta su transacción, pero el
   intento debe quedar guardado. Un login correcto borra los intentos de esa llave y cada intento nuevo borra los de
   más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usará también HU-34.
+
+## Permisos por rol (TEC-05)
+
+- **Matriz única.** `domain/access/role_access.py` (`ROLE_ACCESS`: módulos y módulo de inicio de `manager`, `receptionist` y
+  `housekeeping`; el gerente incluye todo lo de la recepcionista) y `domain/access/platform_access.py`
+  (`PLATFORM_ROLE_ACCESS`: `super_admin` y `support`, con sus propios módulos; nunca se mezcla con la de los hoteles).
+- **Proteger una ruta.** Cada ruta no pública declara su permiso con `dependencies=[Depends(require_module(Module.REPORTS))]`
+  o, si es de cualquier rol autenticado, `Depends(require_authenticated_role())` (`api/access_control.py`). Sin sesión: 401;
+  rol sin el módulo: 403 `forbidden` «No tienes permiso para realizar esta acción».
+- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations`: los tres roles) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones.
+- **Pruebas.** `tests/unit/test_access_matrix.py` recorre todas las rutas y falla si alguna no pública no declara su permiso;
+  `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
+  `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
+  cambia el JSON y la otra mitad.
+
+## Usuarios del hotel (HU-03, HU-04, HU-05)
+
+Solo el gerente (módulo `users`).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/usuarios` | Lista paginada (`page`, `page_size` hasta 100) ordenada por nombre y id. Filtros `role` y `status` (`active`, `inactive`, `pending`). Cada usuario trae `location` (solo limpieza), `last_login_at` y `pending_activation` (sin contraseña todavía) |
+| `POST /api/usuarios` | Crea el usuario (201). `full_name`, `email` (se guarda en minúsculas) y `role` son obligatorios. `location_id` es obligatorio para `housekeeping` (locación **activa** del hotel) y se **rechaza con 422** para los otros roles |
+| `POST /api/usuarios/{id}/reenviar-invitacion` | 202. Solo si el usuario no tiene contraseña (409 `user_already_active`); otro hotel: 404 |
+| `GET /api/usuarios/{id}` | Detalle: lo mismo que la lista más `last_modified_by` (`{id, full_name}`) y `last_modified_at`, tomados de la última entrada de bitácora `user_updated` del usuario; `null` si nunca se modificó (el alta y el reenvío de invitación no cuentan). Otro hotel: 404 |
+| `PATCH /api/usuarios/{id}` | Edición parcial (200 con el detalle): `full_name`, `email`, `role`, `location_id`; solo cambia lo que se envía (`location_id: null` limpia la locación). Mismas reglas que el alta |
+| `POST /api/usuarios/{id}/desactivar` | 200 con el detalle. `is_active = false`, **todas** las sesiones revocadas (cada petición valida su sesión: el access token vigente falla en la siguiente), enlaces sin usar invalidados y entrada `user_deactivated`, en una transacción. Su cuenta propia: 422 `cannot_deactivate_self`. Ya inactivo: **idempotente** (200, sin escribir ni registrar bitácora) |
+| `POST /api/usuarios/{id}/reactivar` | 200 con el detalle. `is_active = true` y entrada `user_reactivated`. Sus sesiones siguen cerradas (vuelve a iniciar sesión). Ya activo: idempotente. Un usuario que nunca activó su cuenta necesita que se le reenvíe la invitación (el enlace se invalidó al desactivarlo) |
+
+- **Correo único en toda la plataforma.** Antes de insertar se consulta `auth_find_user_by_email()` (cruza hoteles a propósito); el índice único `users_email_lower_uq` cubre la carrera y devuelve el mismo 409 `email_unavailable`.
+- **Una sola transacción** (la de la petición): usuario sin contraseña, token `account_setup`, correo `account_setup` en la cola y entrada de bitácora (`user_created`). Si algo falla, no queda nada. El token se genera con `secrets` (256 bits), solo se guarda su SHA-256 y vence en 72 h (configurable). El enlace `{STAYSYNC_PUBLIC_APP_URL}/activar-cuenta?token=…` viaja en la variable secreta `setup_link`, que el worker borra al enviar; el nombre del hotel es la marca del correo (encabezado, pie y saludo).
+- **Reenviar** marca `used_at` en todos los tokens `account_setup` sin usar del usuario, emite uno nuevo, encola otro correo y registra `invitation_resent`.
+- **Editar (HU-04).** `UserFieldRules` (`application/users`) es la única fuente de las reglas de campos: la usan el alta y la edición. La locación solo existe para `housekeeping`: si el rol deja de serlo se limpia, y si pasa a serlo es obligatoria; una locación sin cambio no se vuelve a validar (pudo cerrarse después). Todo en una transacción:
+  - Sin cambios reales (PATCH que repite los valores): 200 con el usuario tal cual, sin escribir ni registrar bitácora.
+  - Cambio de correo: debe ser único en StaySync (mismo 409 `email_unavailable` que el alta; el índice único cubre la carrera), se invalidan todos los enlaces sin usar del usuario (cualquier propósito) y, si sigue pendiente de activar, se emite un `account_setup` nuevo y la invitación sale al correo **nuevo**.
+  - Cambio de rol: se revocan **todas** las sesiones del usuario (`RevokeAllSessions`). Un gerente no puede cambiar **su propio** rol (422 `cannot_change_own_role`, `details: {role: [...]}`) para no quedarse sin acceso; sí puede editar sus demás datos.
+  - Bitácora: una entrada `user_updated` con solo los campos que cambiaron, `{antes}` en `old_values` y `{después}` en `new_values`.
+- **Desactivar (HU-05).** No borra nada: el usuario, sus sesiones (revocadas), sus tokens y las filas de bitácora quedan; las reservaciones, pagos y cortes que lo referencian siguen apuntando a él. Un usuario inactivo no puede iniciar sesión (401 `invalid_credentials`, el mismo de un correo desconocido), no recibe enlace de recuperación (202 igual que siempre, sin token ni correo) y no puede refrescar. La «última modificación» del detalle también cuenta desactivar y reactivar. Si el hotel se queda sin gerente activo, StaySync le da uno nuevo (`staysync-create-manager`; el panel es HU-41): no hay regla que lo impida.
+- Código: `application/users` (casos de uso), `infrastructure/database/auth_tokens.py`. El formulario del usuario elige la locación de `GET /api/locaciones` (solo las activas).
+
+## Locaciones (HU-06)
+
+Lectura para los tres roles (módulo `locations`); escritura solo para el gerente (módulo `configuration`). Sin `DELETE`: una locación la referencian habitaciones, personal y reservaciones, así que solo se desactiva.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/locaciones` | Locaciones **activas** por nombre. Cada una trae `id`, `name`, `address`, `is_active` y `active_rooms_count` (habitaciones activas). `?include_inactive=true` agrega las cerradas, solo para el gerente (otro rol: 403) |
+| `POST /api/locaciones` | 201 con la locación. `name` (máx. 80) y `address` (máx. 255) obligatorios; se guardan sin espacios sobrantes. Nombre repetido: 409 `location_name_unavailable` junto al campo `name` |
+| `PATCH /api/locaciones/{id}` | 200 con la locación. Edición parcial de `name`, `address` e `is_active` (`false` desactiva, `true` reactiva). Otro hotel o inexistente: 404 |
+
+- **Nombre único sin distinguir mayúsculas** por hotel: el índice único `locations_name_lower_uq (hotel_id, lower(name))` (migración `0004`, reemplaza a `UNIQUE (hotel_id, name)`) decide, así que dos peticiones simultáneas con el mismo nombre no pueden ganar las dos: una responde 409 (sin consulta previa que pueda perder la carrera).
+- **Desactivar** se rechaza con 409 mientras haya **habitaciones activas** («Desactiva primero sus habitaciones», coherente con HU-07 para los tipos) o **personal de limpieza activo** asignado (el mensaje trae la cuenta). Los usuarios inactivos no cuentan. Reactivar siempre se puede; si no cambia nada, el PATCH no escribe ni audita.
+- **Bitácora** (`entity_type = location`, solo los campos que cambian): `location_created`, `location_updated`, y `location_deactivated` / `location_reactivated` cuando el estado es lo único que cambió.
+- Código: `application/locations`, `api/routers/locations.py`, `infrastructure/database/location_repository.py`. Las reglas de los campos viven en `LocationFieldRules`.
+
+## Recuperar contraseña y activar cuenta (HU-02)
+
+Tres rutas públicas (sin sesión; el hotel sale del correo o del enlace). Una sola pantalla del frontend atiende los dos enlaces: el de recuperación (`/restablecer`) y el de alta de HU-03 (`/activar-cuenta`).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `POST /api/auth/password/forgot` `{email}` | **Siempre 202** con el mismo cuerpo, exista o no la cuenta. Solo si el usuario existe, está activo y su hotel está en `trial` o `active`: invalida los enlaces `password_reset` sin usar, crea uno nuevo (1 h) y encola el correo `password_reset` (enlace `{STAYSYNC_PUBLIC_APP_URL}/restablecer?token=…` en la variable secreta `reset_link`; el hotel es la marca del correo) |
+| `GET /api/auth/password/token/{token}` | 200 `{purpose, hotel_name, user_full_name, email}`. Token desconocido: 404 `token_invalid`. Vencido, usado, usuario desactivado u hotel suspendido o cancelado: 410 `token_expired` («El enlace venció o ya se usó»), sin distinguir la causa |
+| `POST /api/auth/password/reset` `{token, password}` | 204. Contraseña de 10 caracteres o más (`MIN_PASSWORD_LENGTH`, la misma del CLI; si no, 422 con mensaje en `password`). 404 / 410 igual que el GET |
+
+- **Hotel antes del contexto.** El token se busca por su hash con `auth_find_token()` y el correo con `auth_find_user_by_email()` (`SECURITY DEFINER`); después se activa el hotel y todo lo demás son consultas normales con RLS (`AuthTokenResolver`, `RequestPasswordReset`).
+- **Una sola transacción** al restablecer: marca `used_at` del token con un `UPDATE ... WHERE used_at IS NULL` (atómico: de dos envíos simultáneos solo uno gana), invalida los demás enlaces sin usar del usuario (de ambos propósitos), guarda el hash de la contraseña, cierra **todas** las sesiones (`RevokeAllSessions`), encola `password_changed` (fecha en la zona horaria del hotel) y registra `password_reset` o `account_activated` en la bitácora (sin token ni contraseña). Si algo falla, no queda nada.
+- **Usuario pendiente de activar** que pide recuperar: recibe un enlace de recuperación. Al fijar la contraseña con él, la cuenta queda activada igual que con la invitación (sirve la misma operación), y los enlaces `account_setup` que tuviera dejan de servir.
+- **Límite de solicitudes** (desviación menor de TEC-04): `forgot` reutiliza `LoginAttemptLimiter` con `scope = hotel` y una llave que no choca con ningún inicio de sesión (`forgot-password:` + SHA-256 del correo) en lugar de agregar un valor al enum `login_scope` (eso exigiría una migración). Cuenta **cada** solicitud, exista o no el correo: 5 por correo e IP cada 15 minutos y la sexta recibe 429. No bloquea el inicio de sesión de la cuenta.
+- **Tiempo de respuesta.** Siempre se genera y se hashea un token y se consulta el correo; el caso positivo hace además unas escrituras en la base. No se equipara el tiempo exacto: el hash es SHA-256 (microsegundos) y no hay un costo caro que se omita.
+- Código: `application/passwords`, `api/routers/passwords.py`, `infrastructure/database/auth_tokens.py`.
+
+## Cambiar la contraseña desde Mi cuenta (HU-44)
+
+`POST /api/auth/password/change` `{current_password, new_password}` (cualquier rol de hotel con sesión; 401 sin ella). 204 sin cuerpo.
+
+- **Contraseña actual incorrecta**: 422 con `details: {"current_password": ["La contraseña actual no es correcta"]}`. Cuenta como intento fallido de `LoginAttemptLimiter` (ámbito `hotel`) con la llave propia `change-password:<id del usuario>` + IP: 5 intentos en 15 min y el sexto recibe 429 `too_many_attempts` (con `Retry-After`) **sin revisar la contraseña**. Se usó una llave distinta a la del login (decisión): equivocarse aquí no bloquea el inicio de sesión de la cuenta ni al revés, y no hace falta migración (mismo criterio que `forgot-password:`). El fallo se guarda en la transacción propia del limitador, aunque la petición se revierta; un cambio correcto borra los intentos de la llave.
+- **Contraseña nueva**: menos de `MIN_PASSWORD_LENGTH` caracteres, 422 en `new_password`; igual a la actual, 422 «La nueva contraseña debe ser distinta de la actual».
+- **Éxito**, en una sola transacción (`application/passwords/change_password.py`): nuevo hash, cierre de **todas las demás sesiones** del usuario (`RevokeAllSessions` con `except_session_id` = el `sid` de la sesión actual, que sigue funcionando con su access y su refresh token), correo `password_changed` en la cola y entrada `password_changed` en la bitácora (solo `other_sessions_closed`; sin contraseñas ni hashes).
 
 ## Calidad de código
 
@@ -137,7 +230,7 @@ uv run mypy src                                   # tipos (estricto)
 ## Base de datos multi-tenant
 
 El esquema (31 tablas, 19 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md`. Lo crea
-la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`. Los modelos SQLAlchemy están en
+la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`; `0003_email_delivery` los datos de entrega de correos; `0004_location_name_case_insensitive` el índice único del nombre de las locaciones. Los modelos SQLAlchemy están en
 `src/backend/infrastructure/database/models/` (un módulo por área).
 
 - **Tres roles de PostgreSQL.** El dueño del esquema (`staysync`) solo migra. La API de los hoteles se
@@ -157,7 +250,7 @@ la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `logi
   datos pero este flujo ya no la usa. Toda
   ruta que toque datos de un hotel depende de ella (a través de `get_authenticated_session`); para
   repositorios de datos del hotel usa `HotelScopedSession`. Un test recorre las rutas y falla si una (salvo
-  `/api/health`, `/api/auth/login` y `/api/auth/refresh`) no la usa. El login activa el hotel dentro de
+  `/api/health`, `/api/auth/login`, `/api/auth/refresh` y las tres rutas de `/api/auth/password`) no la usa. El login activa el hotel dentro de
   `LoginUser`, después de encontrarlo por correo, y el refresh dentro de `RefreshSession`, con el `hid` firmado. Para las sesiones de soporte, `get_hotel_scope` es el punto de extensión: resolver
   ahí el hotel del token de soporte y activarlo igual.
 - **Sin filtros manuales.** Un test estático falla si el código de `infrastructure/database` (salvo
@@ -185,7 +278,7 @@ docker compose exec backend staysync-create-manager --hotel real-del-gorrion --n
 
 `staysync-create-hotel` acepta `--timezone` (por defecto `America/Mexico_City`) y llama a `provision_hotel()`,
 que también crea las políticas del hotel y los cuatro cargos extra iniciales. `staysync-create-manager` pide
-la contraseña (mínimo 8 caracteres); para uso no interactivo define `STAYSYNC_MANAGER_PASSWORD`.
+la contraseña (mínimo 10 caracteres); para uso no interactivo define `STAYSYNC_MANAGER_PASSWORD`.
 
 Para cargar datos de desarrollo (dos hoteles, gerente, recepcionista y limpieza en cada uno, y un
 `super_admin` de la plataforma; es idempotente y usa el rol dueño):
@@ -205,6 +298,68 @@ curl http://localhost:8000/api/auth/me -H "Authorization: Bearer <access_token>"
 curl -b cookies.txt -c cookies.txt -X POST http://localhost:8000/api/auth/refresh   # rota el refresh token
 curl -b cookies.txt -X POST http://localhost:8000/api/auth/logout -H "Authorization: Bearer <access_token>"
 ```
+
+## Correos (TEC-08)
+
+Los procesos **solo encolan**; un worker aparte los envía. Así un fallo de Resend nunca revierte una reservación
+y un correo no sale si la transacción de negocio se revierte.
+
+**Encolar.** `SqlAlchemyEmailQueue(session).enqueue(NewEmail(...))` inserta en `email_notifications` con estado
+`queued` en la sesión (transacción) del caso de uso, con el contexto del hotel activo (el `hotel_id` sale del valor por
+defecto de la columna). `NewEmail` valida el destinatario (una sola dirección) y las variables que exige la plantilla
+(`MissingTemplateVariablesError`). `template_data` es un objeto JSON plano con valores ya listos para mostrar
+(fechas y montos formateados como texto). `scheduled_for` programa el envío (el recordatorio de llegada).
+
+**Plantillas.** El registro `domain/emails/templates.py` indica, por cada `email_type` (y por cada correo de
+plataforma), el asunto, la plantilla, las variables obligatorias y las **secretas** (`reset_link`, `setup_link`).
+Las plantillas Jinja2 (HTML con autoescape + texto plano) están en `infrastructure/email/templates/`: un
+`base.html` con tablas y estilos en línea (encabezado con el nombre del hotel, pie) y un archivo por tipo. El
+remitente es `Nombre del hotel <STAYSYNC_EMAIL_FROM>`, con el nombre sin comillas, saltos de línea ni `<>`.
+
+| Tipo | Variables |
+| --- | --- |
+| `reservation_confirmed` / `reservation_cancelled` | `guest_name`, `folio`, `check_in_date`, `check_out_date` |
+| `arrival_reminder` | `guest_name`, `folio`, `check_in_date`, `location_name` |
+| `reservation_changed` | `guest_name`, `folio`, `check_in_date`, `check_out_date`, `change_summary` |
+| `reservation_rescheduled` | `guest_name`, `folio`, `previous_check_in_date`, `previous_check_out_date`, `check_in_date`, `check_out_date` |
+| `payment_receipt` | `guest_name`, `folio`, `amount`, `payment_concept`, `payment_method`, `paid_at` |
+| `password_reset` | `full_name`, `reset_link` (secreta), `expires_in_minutes` |
+| `account_setup` | `full_name`, `role_name`, `setup_link` (secreta), `expires_in_hours` |
+| `password_changed` | `full_name`, `changed_at` |
+| `platform_account_setup` (plataforma) | `full_name`, `role_name`, `setup_link` (secreta), `expires_in_hours` |
+| `platform_password_reset` (plataforma) | `full_name`, `reset_link` (secreta), `expires_in_minutes` |
+
+**Worker.** `staysync-email-worker` (servicio `email-worker` de `compose.yml`, rol `staysync_app`) repite cada
+`STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS`: obtiene los hoteles activos con `jobs_active_hotels()` y, para cada uno,
+en su propia transacción y con el contexto del hotel fijado (nunca se filtra por `hotel_id` a mano), toma un lote de
+correos vencidos con `FOR UPDATE SKIP LOCKED` (dos workers jamás envían el mismo), los genera, los envía y los
+registra. Si falla un hotel, lo registra en el log y sigue con los demás. Termina con gracia con SIGTERM. Con
+`--once` hace una sola pasada (pruebas o cron).
+
+- **Éxito:** `sent`, `provider_message_id` y `sent_at`.
+- **Fallo transitorio** (red, tiempo agotado, 429, 5xx, y 401/403 de configuración: clave inválida o revocada,
+  dominio sin verificar, para dar tiempo a corregirla sin perder los correos): `attempt_count` +1 y `next_attempt_at` a 1, 5 y 25 minutos
+  (base configurable); si falla otra vez después del tercer reintento, `failed` con `error_message` (máx. 500
+  caracteres). Son 4 intentos como máximo.
+- **Fallo permanente** (cualquier 4xx de Resend salvo 401, 403, 408, 429 y 409 `concurrent_idempotent_requests`; o una
+  plantilla que no se puede generar): `failed` de inmediato.
+- Cada petición a Resend lleva `Idempotency-Key: email-<hotel_id>-<id>-<intento>`: si el proceso muere después de que
+  Resend aceptó el correo pero antes del commit, el reenvío no duplica el mensaje.
+- Al quedar `sent` o `failed` se borran de `template_data` las variables secretas.
+
+**Envío.** `STAYSYNC_RESEND_API_KEY` vacía: `ConsoleEmailSender` escribe el correo completo (incluidos enlaces) en el log
+del worker y devuelve un id falso; es solo para desarrollo. Con clave: `ResendEmailSender` (`POST
+https://api.resend.com/emails`). Probar en desarrollo (necesita el rol dueño, igual que `staysync-seed-dev`):
+
+```bash
+docker compose exec backend staysync-seed-dev --yes
+docker compose exec backend staysync-send-test-email --hotel real-del-gorrion --to ana@example.com --yes
+docker compose logs -f email-worker
+```
+
+**Correos del equipo de StaySync.** `PlatformEmailService.send(PlatformEmailType, destinatario, datos, actor)` envía
+directo (sin cola) con "StaySync" como remitente y registra `email_sent` en `platform_audit_logs` (destinatario, tipo
+y id del proveedor; nunca el enlace). Sin endpoints todavía: lo usarán las historias del panel (HU-34 en adelante).
 
 ## Ejecutar los tests
 

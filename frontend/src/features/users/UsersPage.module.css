@@ -1,0 +1,35 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.filter {
+  min-width: 12rem;
+}
+
+.nameLink {
+  color: var(--text-link);
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Long addresses break (after the «@» first) instead of pushing the actions out of view. */
+.email {
+  overflow-wrap: break-word;
+}
+
+/* Deactivated users: dimmed text (their «Inactivo» badge says it too, color is never the only cue). */
+.inactiveRow td {
+  color: var(--text-tertiary);
+}
+
+.inactiveRow .nameLink {
+  color: var(--text-tertiary);
+  font-weight: var(--weight-regular);
+}

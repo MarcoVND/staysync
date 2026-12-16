@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ForeignKey,
+    Index,
     Numeric,
     SmallInteger,
     String,
@@ -40,7 +41,11 @@ from backend.infrastructure.database.models.mixins import (
 
 class LocationModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "locations"
-    __table_args__ = (tenant_unique(), UniqueConstraint("hotel_id", "name"))
+    __table_args__ = (
+        tenant_unique(),
+        # «Centro» and «centro» are the same name within a hotel.
+        Index("locations_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
+    )
 
     id: Mapped[PrimaryKey]
     name: Mapped[str] = mapped_column(String(80))

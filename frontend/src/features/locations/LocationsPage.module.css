@@ -1,0 +1,36 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.filter {
+  min-width: 12rem;
+}
+
+.name {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* Long addresses wrap inside their column instead of pushing the actions out of view. */
+.address {
+  display: block;
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Deactivated locations: dimmed text (their «Inactiva» badge says it too, color is never the only cue). */
+.inactiveRow td {
+  color: var(--text-tertiary);
+}
+
+.inactiveRow .name {
+  font-weight: var(--weight-regular);
+}

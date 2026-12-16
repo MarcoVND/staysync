@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import paragraph, details, button %}
+{% block content %}
+{% call paragraph() %}Hola {{ guest_name }}, tu reservación fue cancelada.{% endcall %}
+{{ details([("Folio", folio), ("Llegada", check_in_date), ("Salida", check_out_date)]) }}
+{% call paragraph() %}Si tienes dudas, comunícate con el hotel.{% endcall %}
+{% endblock %}

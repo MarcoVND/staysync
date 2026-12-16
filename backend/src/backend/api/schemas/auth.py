@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.api.schemas.locations import LocationResponse
 from backend.application.auth import CurrentUserData, SessionResult
 from backend.domain.access import Module
 from backend.domain.users import UserRole
@@ -18,6 +19,7 @@ class CurrentUserResponse(BaseModel):
     email: str
     role: UserRole
     location_id: int | None
+    location: LocationResponse | None
     hotel_name: str
     hotel_timezone: str
     home_module: Module
@@ -25,12 +27,19 @@ class CurrentUserResponse(BaseModel):
 
     @classmethod
     def from_current_user(cls, data: CurrentUserData) -> CurrentUserResponse:
+        user = data.user
+        location = (
+            LocationResponse(id=user.location_id, name=user.location_name)
+            if user.location_id is not None and user.location_name is not None
+            else None
+        )
         return cls(
             id=data.user.id,
             full_name=data.user.full_name,
             email=data.user.email,
             role=data.user.role,
-            location_id=data.user.location_id,
+            location_id=user.location_id,
+            location=location,
             hotel_name=data.hotel.name,
             hotel_timezone=data.hotel.timezone,
             home_module=data.home_module,

@@ -1,3 +1,41 @@
 from backend.api.schemas.auth import CurrentUserResponse, LoginRequest, SessionResponse
+from backend.api.schemas.locations import (
+    CreateLocationRequest,
+    LocationDetailResponse,
+    LocationResponse,
+    UpdateLocationRequest,
+)
+from backend.api.schemas.passwords import (
+    AuthTokenSummaryResponse,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    ResetPasswordRequest,
+)
+from backend.api.schemas.users import (
+    CreateUserRequest,
+    UpdateUserRequest,
+    UserDetailResponse,
+    UserPageResponse,
+    UserResponse,
+)
 
-__all__ = ["CurrentUserResponse", "LoginRequest", "SessionResponse"]
+__all__ = [
+    "AuthTokenSummaryResponse",
+    "ChangePasswordRequest",
+    "CreateLocationRequest",
+    "CreateUserRequest",
+    "CurrentUserResponse",
+    "ForgotPasswordRequest",
+    "ForgotPasswordResponse",
+    "LocationDetailResponse",
+    "LocationResponse",
+    "LoginRequest",
+    "ResetPasswordRequest",
+    "SessionResponse",
+    "UpdateLocationRequest",
+    "UpdateUserRequest",
+    "UserDetailResponse",
+    "UserPageResponse",
+    "UserResponse",
+]

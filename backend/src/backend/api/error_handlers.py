@@ -10,16 +10,24 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.api.schemas.errors import ErrorResponse
 from backend.domain.errors import (
+    CannotChangeOwnRoleError,
+    CannotDeactivateSelfError,
+    ConflictError,
     EmailAlreadyRegisteredError,
+    EmailUnavailableError,
+    ExpiredAuthTokenError,
+    FieldValidationError,
     HotelNotFoundError,
     HotelSlugAlreadyExistsError,
     HotelUnavailableError,
+    InvalidAuthTokenError,
     InvalidCredentialsError,
     InvalidReferenceError,
     InvalidSessionError,
     ModuleAccessDeniedError,
     ResourceNotFoundError,
     TooManyLoginAttemptsError,
+    UserAlreadyActiveError,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,6 +41,12 @@ FORBIDDEN = "forbidden"
 NOT_FOUND = "not_found"
 METHOD_NOT_ALLOWED = "method_not_allowed"
 CONFLICT = "conflict"
+EMAIL_UNAVAILABLE = "email_unavailable"
+USER_ALREADY_ACTIVE = "user_already_active"
+CANNOT_CHANGE_OWN_ROLE = "cannot_change_own_role"
+CANNOT_DEACTIVATE_SELF = "cannot_deactivate_self"
+TOKEN_INVALID = "token_invalid"
+TOKEN_EXPIRED = "token_expired"
 VALIDATION_ERROR = "validation_error"
 HTTP_ERROR = "http_error"
 INTERNAL_ERROR = "internal_error"
@@ -44,6 +58,13 @@ ACCESS_DENIED_MESSAGE = "No tienes permiso para realizar esta acción"
 NOT_FOUND_MESSAGE = "No se encontró el recurso solicitado"
 METHOD_NOT_ALLOWED_MESSAGE = "Método no permitido para este recurso"
 EMAIL_TAKEN_MESSAGE = "Ya existe un usuario con ese correo"
+# Same text for any hotel: it must not reveal that the account belongs to another one.
+EMAIL_UNAVAILABLE_MESSAGE = "Este correo ya está en uso. Usa otro correo."
+USER_ALREADY_ACTIVE_MESSAGE = "Este usuario ya definió su contraseña"
+CANNOT_CHANGE_OWN_ROLE_MESSAGE = "No puedes cambiar tu propio rol"
+CANNOT_DEACTIVATE_SELF_MESSAGE = "No puedes desactivar tu propia cuenta"
+TOKEN_INVALID_MESSAGE = "El enlace no es válido"
+TOKEN_EXPIRED_MESSAGE = "El enlace venció o ya se usó"
 SLUG_TAKEN_MESSAGE = "Ya existe un hotel con ese identificador"
 VALIDATION_MESSAGE = "Los datos enviados no son válidos"
 INVALID_REFERENCE_MESSAGE = "El registro indicado no existe"
@@ -162,6 +183,59 @@ async def _handle_email_taken(_request: Request, _error: Exception) -> JSONRespo
     return error_response(status.HTTP_409_CONFLICT, CONFLICT, EMAIL_TAKEN_MESSAGE)
 
 
+async def _handle_email_unavailable(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_409_CONFLICT,
+        EMAIL_UNAVAILABLE,
+        EMAIL_UNAVAILABLE_MESSAGE,
+        {"email": [EMAIL_UNAVAILABLE_MESSAGE]},
+    )
+
+
+async def _handle_user_already_active(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_409_CONFLICT, USER_ALREADY_ACTIVE, USER_ALREADY_ACTIVE_MESSAGE
+    )
+
+
+async def _handle_cannot_change_own_role(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        CANNOT_CHANGE_OWN_ROLE,
+        CANNOT_CHANGE_OWN_ROLE_MESSAGE,
+        {"role": [CANNOT_CHANGE_OWN_ROLE_MESSAGE]},
+    )
+
+
+async def _handle_cannot_deactivate_self(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        CANNOT_DEACTIVATE_SELF,
+        CANNOT_DEACTIVATE_SELF_MESSAGE,
+    )
+
+
+async def _handle_conflict(_request: Request, error: ConflictError) -> JSONResponse:
+    return error_response(status.HTTP_409_CONFLICT, error.code, error.message, error.details)
+
+
+async def _handle_field_validation(_request: Request, error: FieldValidationError) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        VALIDATION_ERROR,
+        VALIDATION_MESSAGE,
+        {error.field: [error.message]},
+    )
+
+
+async def _handle_invalid_auth_token(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_404_NOT_FOUND, TOKEN_INVALID, TOKEN_INVALID_MESSAGE)
+
+
+async def _handle_expired_auth_token(_request: Request, _error: Exception) -> JSONResponse:
+    return error_response(status.HTTP_410_GONE, TOKEN_EXPIRED, TOKEN_EXPIRED_MESSAGE)
+
+
 async def _handle_slug_taken(_request: Request, _error: Exception) -> JSONResponse:
     return error_response(status.HTTP_409_CONFLICT, CONFLICT, SLUG_TAKEN_MESSAGE)
 
@@ -215,6 +289,14 @@ def register_error_handlers(app: FastAPI) -> None:
         ResourceNotFoundError: _handle_not_found,
         HotelNotFoundError: _handle_hotel_not_found,
         EmailAlreadyRegisteredError: _handle_email_taken,
+        EmailUnavailableError: _handle_email_unavailable,
+        UserAlreadyActiveError: _handle_user_already_active,
+        InvalidAuthTokenError: _handle_invalid_auth_token,
+        ExpiredAuthTokenError: _handle_expired_auth_token,
+        CannotChangeOwnRoleError: _handle_cannot_change_own_role,
+        CannotDeactivateSelfError: _handle_cannot_deactivate_self,
+        ConflictError: _handle_conflict,
+        FieldValidationError: _handle_field_validation,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,
         RequestValidationError: _handle_request_validation,

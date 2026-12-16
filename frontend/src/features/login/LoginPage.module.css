@@ -1,0 +1,39 @@
+.title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.subtitle {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.passwordRow {
+  position: relative;
+}
+
+/* Room for the toggle inside the input. */
+.passwordInput {
+  padding-inline-end: calc(var(--touch-target) + var(--space-1));
+}
+
+.toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+}
+
+.forgot {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}

@@ -1,8 +1,8 @@
 import ipaddress
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -20,20 +20,48 @@ from backend.application.auth import (
     RefreshSession,
 )
 from backend.application.health import CheckHealth
+from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
+from backend.application.passwords import (
+    AuthTokenResolver,
+    ChangePassword,
+    DescribeAuthToken,
+    PasswordResetPolicy,
+    RequestPasswordReset,
+    ResetPassword,
+)
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
-from backend.domain.access import ROLE_ACCESS, Module
+from backend.application.users import (
+    CreateUser,
+    DeactivateUser,
+    GetUser,
+    ListUsers,
+    ReactivateUser,
+    ResendInvitation,
+    UpdateUser,
+    UserDetailLoader,
+    UserFieldRules,
+)
+from backend.application.users.account_setup_invitation import (
+    AccountSetupInvitation,
+    AccountSetupPolicy,
+)
 from backend.domain.audit import AuditActor
-from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
+from backend.domain.errors import InvalidSessionError
 from backend.domain.ports import (
     AuditLog,
+    AuthTokenRepository,
     Clock,
     DatabaseHealthCheck,
+    EmailQueue,
     HotelProfileReader,
+    LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
     TenantContext,
+    TokenGenerator,
     TokenHasher,
     TokenService,
+    UserAuditTrail,
     UserRepository,
     UserSessionRepository,
 )
@@ -41,20 +69,28 @@ from backend.domain.tokens import TokenClaims, TokenType
 from backend.domain.users import User
 from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
-from backend.infrastructure.database.audit import SqlAlchemyAuditLog
+from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
+from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.email_queue import SqlAlchemyEmailQueue
 from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
 )
 from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
 from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
+from backend.infrastructure.database.location_repository import SqlAlchemyLocationRepository
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
-from backend.infrastructure.security import JwtTokenService, PwdlibPasswordHasher, Sha256TokenHasher
+from backend.infrastructure.security import (
+    JwtTokenService,
+    PwdlibPasswordHasher,
+    SecretsTokenGenerator,
+    Sha256TokenHasher,
+)
 from backend.infrastructure.version import get_application_version
 
 MAX_USER_AGENT_LENGTH = 255
@@ -96,6 +132,11 @@ def get_token_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenService:
     return JwtTokenService(settings.require_token_secrets(), clock)
+
+
+@lru_cache
+def get_token_generator() -> TokenGenerator:
+    return SecretsTokenGenerator()
 
 
 @lru_cache
@@ -240,6 +281,88 @@ def get_refresh_cookie(settings: Annotated[Settings, Depends(get_settings)]) -> 
     return hotel_refresh_cookie(settings.cookie_secure)
 
 
+# --- Password recovery and activation (public routes: the hotel comes from the email or the link) ---
+
+
+def get_public_auth_token_repository(session: DbSession) -> AuthTokenRepository:
+    return SqlAlchemyAuthTokenRepository(session)
+
+
+def get_public_email_queue(session: DbSession) -> EmailQueue:
+    return SqlAlchemyEmailQueue(session)
+
+
+def get_public_audit_log(session: DbSession) -> AuditLog:
+    return SqlAlchemyAuditLog(session)
+
+
+def get_request_password_reset(
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_public_auth_token_repository)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
+    email_queue: Annotated[EmailQueue, Depends(get_public_email_queue)],
+    token_generator: Annotated[TokenGenerator, Depends(get_token_generator)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    limiter: Annotated[LoginAttemptLimiter, Depends(get_login_attempt_limiter)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RequestPasswordReset:
+    policy = PasswordResetPolicy(
+        public_app_url=settings.require_public_app_url(),
+        token_lifetime=settings.password_reset_token_lifetime,
+    )
+    return RequestPasswordReset(
+        users,
+        tokens,
+        tenant_context,
+        email_queue,
+        token_generator,
+        token_hasher,
+        limiter,
+        clock,
+        policy,
+    )
+
+
+def get_auth_token_resolver(
+    tokens: Annotated[AuthTokenRepository, Depends(get_public_auth_token_repository)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    tenant_context: Annotated[TenantContext, Depends(get_tenant_context)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> AuthTokenResolver:
+    return AuthTokenResolver(tokens, users, hotels, tenant_context, token_hasher, clock)
+
+
+def get_describe_auth_token(
+    resolver: Annotated[AuthTokenResolver, Depends(get_auth_token_resolver)],
+) -> DescribeAuthToken:
+    return DescribeAuthToken(resolver)
+
+
+def get_reset_password(
+    resolver: Annotated[AuthTokenResolver, Depends(get_auth_token_resolver)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_public_auth_token_repository)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    email_queue: Annotated[EmailQueue, Depends(get_public_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_public_audit_log)],
+    password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ResetPassword:
+    return ResetPassword(
+        resolver,
+        users,
+        tokens,
+        revoke_all_sessions,
+        email_queue,
+        audit_log,
+        password_hasher,
+        clock,
+    )
+
+
 # --- Hotel scope (tenant context) ---
 
 
@@ -318,17 +441,6 @@ async def get_current_user(
     return authenticated.user
 
 
-def require_module(module: Module) -> Callable[..., Coroutine[Any, Any, User]]:
-    """Dependency factory: 401 without a valid session, 403 if the user's role lacks the module."""
-
-    async def check_module_access(user: Annotated[User, Depends(get_current_user)]) -> User:
-        if not ROLE_ACCESS[user.role].allows(module):
-            raise ModuleAccessDeniedError
-        return user
-
-    return check_module_access
-
-
 # --- Request metadata ---
 
 
@@ -363,3 +475,153 @@ async def get_request_context(
 async def get_audit_log(session: HotelScopedSession) -> AuditLog:
     """Audit log of the authenticated user's hotel, written in the request's own transaction."""
     return SqlAlchemyAuditLog(session)
+
+
+# --- Hotel data of the authenticated user's hotel (built on the scoped session) ---
+
+
+def get_scoped_user_repository(session: HotelScopedSession) -> UserRepository:
+    return SqlAlchemyUserRepository(session)
+
+
+def get_location_repository(session: HotelScopedSession) -> LocationRepository:
+    return SqlAlchemyLocationRepository(session)
+
+
+def get_auth_token_repository(session: HotelScopedSession) -> AuthTokenRepository:
+    return SqlAlchemyAuthTokenRepository(session)
+
+
+def get_email_queue(session: HotelScopedSession) -> EmailQueue:
+    """Queue written in the request's transaction: if the request fails, the email is not queued."""
+    return SqlAlchemyEmailQueue(session)
+
+
+def get_account_setup_invitation(
+    tokens: Annotated[AuthTokenRepository, Depends(get_auth_token_repository)],
+    token_generator: Annotated[TokenGenerator, Depends(get_token_generator)],
+    token_hasher: Annotated[TokenHasher, Depends(get_token_hasher)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AccountSetupInvitation:
+    policy = AccountSetupPolicy(
+        public_app_url=settings.require_public_app_url(),
+        token_lifetime=settings.account_setup_token_lifetime,
+    )
+    return AccountSetupInvitation(tokens, token_generator, token_hasher, email_queue, clock, policy)
+
+
+def get_list_users(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+) -> ListUsers:
+    return ListUsers(users)
+
+
+def get_user_field_rules(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+) -> UserFieldRules:
+    return UserFieldRules(users, locations)
+
+
+def get_user_audit_trail(session: HotelScopedSession) -> UserAuditTrail:
+    return SqlAlchemyUserAuditTrail(session)
+
+
+def get_user_detail_loader(
+    audit_trail: Annotated[UserAuditTrail, Depends(get_user_audit_trail)],
+) -> UserDetailLoader:
+    return UserDetailLoader(audit_trail)
+
+
+def get_user_detail(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+) -> GetUser:
+    return GetUser(users, detail_loader)
+
+
+def get_create_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    rules: Annotated[UserFieldRules, Depends(get_user_field_rules)],
+    invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateUser:
+    return CreateUser(users, rules, invitation, audit_log)
+
+
+def get_update_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    rules: Annotated[UserFieldRules, Depends(get_user_field_rules)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_auth_token_repository)],
+    invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> UpdateUser:
+    return UpdateUser(
+        users, rules, tokens, invitation, revoke_all_sessions, audit_log, detail_loader, clock
+    )
+
+
+def get_deactivate_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    tokens: Annotated[AuthTokenRepository, Depends(get_auth_token_repository)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> DeactivateUser:
+    return DeactivateUser(users, tokens, revoke_all_sessions, audit_log, detail_loader, clock)
+
+
+def get_reactivate_user(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    detail_loader: Annotated[UserDetailLoader, Depends(get_user_detail_loader)],
+) -> ReactivateUser:
+    return ReactivateUser(users, audit_log, detail_loader)
+
+
+def get_resend_invitation(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    invitation: Annotated[AccountSetupInvitation, Depends(get_account_setup_invitation)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> ResendInvitation:
+    return ResendInvitation(users, invitation, audit_log)
+
+
+def get_change_password(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    revoke_all_sessions: Annotated[RevokeAllSessions, Depends(get_revoke_all_hotel_sessions)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
+    limiter: Annotated[LoginAttemptLimiter, Depends(get_login_attempt_limiter)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ChangePassword:
+    return ChangePassword(
+        users, revoke_all_sessions, email_queue, audit_log, password_hasher, limiter, clock
+    )
+
+
+def get_list_locations(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+) -> ListLocations:
+    return ListLocations(locations)
+
+
+def get_create_location(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateLocation:
+    return CreateLocation(locations, audit_log)
+
+
+def get_update_location(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateLocation:
+    return UpdateLocation(locations, audit_log)

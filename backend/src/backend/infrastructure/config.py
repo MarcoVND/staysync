@@ -5,10 +5,12 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from backend.domain.emails import RetryPolicy
 from backend.domain.sessions import SessionPolicy
 from backend.infrastructure.security.jwt_token_service import TokenSecrets
 
 MIN_TOKEN_SECRET_LENGTH = 32  # 256 bits: the minimum for HS256
+DEVELOPMENT_EMAIL_FROM = "noreply@staysync.local"  # only for the console sender
 
 
 class MissingSettingError(RuntimeError):
@@ -36,6 +38,10 @@ class Settings(BaseSettings):
     access_token_lifetime_minutes: int = 15
     # The refresh token cookie is only sent over HTTPS unless this is false (local development).
     cookie_secure: bool = True
+    # How long the link to define a password (new user invitation) works.
+    account_setup_token_lifetime_hours: int = 72
+    # How long the link to recover a forgotten password works.
+    password_reset_token_lifetime_minutes: int = 60
     # Failed logins allowed per (email, IP) in the window; then 429.
     login_max_attempts: int = 5
     login_attempt_window_minutes: int = 15
@@ -50,6 +56,12 @@ class Settings(BaseSettings):
     # Transactional email (Resend).
     resend_api_key: SecretStr | None = None
     email_from: str | None = None
+    # Email worker: seconds between passes, emails claimed per hotel and pass, Resend request
+    # timeout, and the wait before the first retry (the next ones are x5 and x25).
+    email_worker_interval_seconds: int = 15
+    email_worker_batch_size: int = 20
+    email_request_timeout_seconds: float = 10.0
+    email_retry_base_delay_seconds: int = 60
     # Web push (VAPID).
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None
@@ -81,6 +93,39 @@ class Settings(BaseSettings):
     @property
     def login_attempt_window(self) -> timedelta:
         return timedelta(minutes=self.login_attempt_window_minutes)
+
+    @property
+    def account_setup_token_lifetime(self) -> timedelta:
+        return timedelta(hours=self.account_setup_token_lifetime_hours)
+
+    @property
+    def password_reset_token_lifetime(self) -> timedelta:
+        return timedelta(minutes=self.password_reset_token_lifetime_minutes)
+
+    @property
+    def resend_api_key_value(self) -> str | None:
+        """The Resend key, or None when it is unset or empty (then emails go to the console)."""
+        if self.resend_api_key is None or not self.resend_api_key.get_secret_value().strip():
+            return None
+        return self.resend_api_key.get_secret_value().strip()
+
+    @property
+    def email_retry_policy(self) -> RetryPolicy:
+        return RetryPolicy(base_delay=timedelta(seconds=self.email_retry_base_delay_seconds))
+
+    def require_public_app_url(self) -> str:
+        """Base of the links inside emails. Without it an invitation would carry a broken link."""
+        if self.public_app_url and self.public_app_url.strip():
+            return self.public_app_url.strip()
+        raise MissingSettingError("Falta configurar STAYSYNC_PUBLIC_APP_URL.")
+
+    def require_email_from(self) -> str:
+        """Address that sends the emails. Only the console sender may fall back to a fake one."""
+        if self.email_from and self.email_from.strip():
+            return self.email_from.strip()
+        if self.resend_api_key_value is None:
+            return DEVELOPMENT_EMAIL_FROM
+        raise MissingSettingError("Falta configurar STAYSYNC_EMAIL_FROM.")
 
     def require_token_secrets(self) -> TokenSecrets:
         """The three signing keys: all set, long enough and different from each other."""

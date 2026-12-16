@@ -1,0 +1,27 @@
+{
+  "hotel": {
+    "manager": [
+      "dashboard",
+      "reservations",
+      "front_desk",
+      "cash_register",
+      "housekeeping",
+      "reports",
+      "configuration",
+      "users",
+      "locations"
+    ],
+    "receptionist": ["reservations", "front_desk", "cash_register", "housekeeping", "locations"],
+    "housekeeping": ["housekeeping", "locations"]
+  },
+  "platform": {
+    "super_admin": [
+      "hotel_list",
+      "hotel_lifecycle",
+      "manager_invitations",
+      "support_access",
+      "platform_team"
+    ],
+    "support": ["hotel_list", "manager_invitations", "support_access"]
+  }
+}

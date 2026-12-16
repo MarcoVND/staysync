@@ -1,0 +1,131 @@
+.shell {
+  display: grid;
+  min-height: var(--shell-min-height, 100dvh);
+  background: var(--surface-page);
+}
+
+/* The layout is chosen by data-navigation (decided in JS from the viewport), so the same CSS
+   previews correctly inside the 360 px frame of the component gallery. */
+.shell[data-navigation='sidebar'] {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'navigation top'
+    'navigation content';
+}
+
+.shell[data-navigation='bottom-bar'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'top'
+    'content'
+    'navigation';
+}
+
+.navigation {
+  grid-area: navigation;
+  min-width: 0;
+}
+
+.shell[data-navigation='sidebar'] .navigation {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: var(--shell-min-height, 100dvh);
+  background: var(--surface-page);
+}
+
+.topBar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: top;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+.shell[data-navigation='sidebar'] .topBar {
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-6);
+}
+
+.hotelName {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.location {
+  flex: 0 1 14rem;
+  min-width: 0;
+}
+
+.cashShift {
+  min-width: 0;
+}
+
+.account {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* Phone: row 1 = hotel + location + bell + menu, row 2 = shift indicator across the width. */
+.shell[data-navigation='bottom-bar'] .cashShift {
+  order: 10;
+  flex-basis: 100%;
+}
+
+.shell[data-navigation='bottom-bar'] .account {
+  order: 1;
+  margin-left: 0;
+}
+
+.shell[data-navigation='bottom-bar'] .location {
+  order: 4;
+  flex-basis: 100%;
+}
+
+.content {
+  grid-area: content;
+  min-width: 0;
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.shell[data-navigation='sidebar'] .content {
+  padding: var(--space-8) var(--space-6);
+}
+
+.content:focus {
+  outline: none;
+}
+
+/* No location selector for a hotel with one location: the slot collapses. */
+.location:empty {
+  display: none;
+}
+
+/* On a phone the hotel name may take two lines instead of being cut. */
+.shell[data-navigation='bottom-bar'] .hotelName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: var(--leading-snug);
+  white-space: normal;
+}

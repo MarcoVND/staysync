@@ -1,0 +1,31 @@
+.breadcrumb {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A 44 px tall target, as every link a person must hit. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  color: var(--text-link);
+}
+
+.separator {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+
+.current {
+  color: var(--text-secondary);
+}

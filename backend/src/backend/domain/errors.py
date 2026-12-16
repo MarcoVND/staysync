@@ -39,6 +39,64 @@ class EmailAlreadyRegisteredError(DomainError):
     """Another user already uses that email."""
 
 
+class EmailUnavailableError(DomainError):
+    """The email belongs to some StaySync account. It must not reveal which hotel, nor that it is one."""
+
+
+class UserAlreadyActiveError(DomainError):
+    """The user already defined a password, so there is no pending invitation to resend."""
+
+
+class CannotChangeOwnRoleError(DomainError):
+    """A manager asked to change their own role, which could leave them locked out."""
+
+
+class CannotDeactivateSelfError(DomainError):
+    """A user asked to deactivate their own account."""
+
+
+class FieldValidationError(DomainError):
+    """A business rule on one field failed; the message (Spanish) is shown next to that field."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(field, message)
+        self.field = field
+        self.message = message
+
+
+class DuplicateNameError(DomainError):
+    """The name is already used (compared without regard to case) by another record of the same kind in the hotel."""
+
+
+class ConflictError(DomainError):
+    """The request clashes with the current state of the hotel's data: the API answers 409.
+
+    `details` travels to the client as is: `{field: [message]}` puts the message next to a form
+    field, other keys carry facts (such as how many records block the operation).
+    """
+
+    def __init__(self, code: str, message: str, details: dict[str, object] | None = None) -> None:
+        super().__init__(code, message)
+        self.code = code
+        self.message = message
+        self.details = details
+
+    @classmethod
+    def on_field(cls, code: str, field: str, message: str) -> ConflictError:
+        return cls(code, message, {field: [message]})
+
+
+class InvalidAuthTokenError(DomainError):
+    """No link of this kind exists (a mistyped or made up token)."""
+
+
+class ExpiredAuthTokenError(DomainError):
+    """The link expired, was already used, or its user or hotel can no longer use it.
+
+    Every cause answers the same, so the response reveals nothing about the account.
+    """
+
+
 class WeakPasswordError(DomainError):
     """The password does not meet the minimum requirements."""
 
@@ -73,3 +131,32 @@ class InvalidReferenceError(DomainError):
     def __init__(self, field: str) -> None:
         super().__init__(field)
         self.field = field
+
+
+class InvalidEmailRecipientError(DomainError):
+    """The recipient is not a usable single email address."""
+
+
+class MissingTemplateVariablesError(DomainError):
+    """An email was built without some variables its template needs."""
+
+    def __init__(self, template_name: str, missing: frozenset[str]) -> None:
+        super().__init__(template_name, sorted(missing))
+        self.template_name = template_name
+        self.missing = missing
+
+
+class EmailRenderError(DomainError):
+    """The template of an email cannot be rendered. Retrying will not help."""
+
+
+class EmailDeliveryError(DomainError):
+    """The email provider did not accept the message."""
+
+
+class TransientEmailError(EmailDeliveryError):
+    """Worth retrying later: timeout, network failure, rate limit or a provider outage."""
+
+
+class PermanentEmailError(EmailDeliveryError):
+    """Retrying cannot succeed: the provider rejected the message itself."""

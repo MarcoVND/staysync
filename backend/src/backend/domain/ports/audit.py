@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
 from backend.domain.audit import AuditEntry
+from backend.domain.users import UserModification
 
 
 class AuditLog(ABC):
@@ -18,4 +19,13 @@ class PlatformAuditLog(ABC):
         """Append an entry to the StaySync panel log (`hotel_id`: the affected hotel, if any).
 
         It uses the transaction of the operation: if that transaction fails, nothing is recorded.
+        """
+
+
+class UserAuditTrail(ABC):
+    @abstractmethod
+    async def last_modification(self, user_id: int) -> UserModification | None:
+        """Latest change (`USER_MODIFICATION_ACTIONS`) made to the user, or None if never modified.
+
+        The creation and the resent invitations are not modifications.
         """

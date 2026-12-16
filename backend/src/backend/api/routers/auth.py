@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 
+from backend.api.access_control import require_authenticated_role
 from backend.api.cookies import HOTEL_REFRESH_COOKIE_NAME, RefreshCookie
 from backend.api.dependencies import (
     get_authenticated_session,
@@ -90,7 +91,11 @@ async def refresh(
     return failure
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_authenticated_role())],
+)
 async def logout(
     authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
     logout_user: Annotated[LogoutUser, Depends(get_logout_user)],
@@ -102,7 +107,11 @@ async def logout(
     return response
 
 
-@router.get("/me", response_model=CurrentUserResponse)
+@router.get(
+    "/me",
+    response_model=CurrentUserResponse,
+    dependencies=[Depends(require_authenticated_role())],
+)
 async def read_current_user(
     authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
     current_user_reader: Annotated[GetCurrentUser, Depends(get_current_user_reader)],

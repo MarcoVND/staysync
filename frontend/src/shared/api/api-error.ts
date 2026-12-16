@@ -35,4 +35,10 @@ export class ApiError extends Error {
     this.details = envelope?.details ?? null
     this.body = body
   }
+
+  /** First message of a field in `details` (422 and 409 answers), if there is one. */
+  fieldMessage(field: string): string | undefined {
+    const messages = this.details?.[field]
+    return Array.isArray(messages) && typeof messages[0] === 'string' ? messages[0] : undefined
+  }
 }

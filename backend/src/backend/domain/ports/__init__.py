@@ -1,7 +1,18 @@
-from backend.domain.ports.audit import AuditLog, PlatformAuditLog
+from backend.domain.ports.audit import AuditLog, PlatformAuditLog, UserAuditTrail
+from backend.domain.ports.emails import (
+    ActiveHotelDirectory,
+    EmailOutbox,
+    EmailQueue,
+    EmailRenderer,
+    EmailSender,
+    HotelEmailScope,
+    HotelEmailScopeFactory,
+)
 from backend.domain.ports.repositories import (
+    AuthTokenRepository,
     HotelProfileReader,
     HotelRepository,
+    LocationRepository,
     LoginAttemptRepository,
     PlatformSessionRepository,
     SessionRepository,
@@ -13,24 +24,36 @@ from backend.domain.ports.services import (
     Clock,
     DatabaseHealthCheck,
     PasswordHasher,
+    TokenGenerator,
     TokenHasher,
     TokenService,
 )
 
 __all__ = [
+    "ActiveHotelDirectory",
     "AuditLog",
+    "AuthTokenRepository",
     "Clock",
     "DatabaseHealthCheck",
+    "EmailOutbox",
+    "EmailQueue",
+    "EmailRenderer",
+    "EmailSender",
+    "HotelEmailScope",
+    "HotelEmailScopeFactory",
     "HotelProfileReader",
     "HotelRepository",
+    "LocationRepository",
     "LoginAttemptRepository",
     "PasswordHasher",
     "PlatformAuditLog",
     "PlatformSessionRepository",
     "SessionRepository",
     "TenantContext",
+    "TokenGenerator",
     "TokenHasher",
     "TokenService",
+    "UserAuditTrail",
     "UserRepository",
     "UserSessionRepository",
 ]

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import paragraph, details, button %}
+{% block content %}
+{% call paragraph() %}Hola {{ full_name }}, se creó tu cuenta del panel de StaySync con el rol de {{ role_name }}.{% endcall %}
+{{ button(setup_link, "Activar mi cuenta") }}
+{% call paragraph() %}En el enlace elegirás tu contraseña. Vence en {{ expires_in_hours }} horas y solo se puede usar una vez.{% endcall %}
+{% endblock %}

@@ -1,3 +1,39 @@
-from backend.domain.users.user import NewUser, User, UserRole, normalize_email
+from backend.domain.users.user import (
+    MAX_EMAIL_LENGTH,
+    MAX_FULL_NAME_LENGTH,
+    MIN_PASSWORD_LENGTH,
+    ROLE_DISPLAY_NAMES,
+    UNSET,
+    USER_MODIFICATION_ACTIONS,
+    NewUser,
+    Unset,
+    User,
+    UserDetail,
+    UserFilters,
+    UserModification,
+    UserRole,
+    UserStatus,
+    UserUpdate,
+    is_valid_email,
+    normalize_email,
+)
 
-__all__ = ["NewUser", "User", "UserRole", "normalize_email"]
+__all__ = [
+    "UNSET",
+    "USER_MODIFICATION_ACTIONS",
+    "MAX_EMAIL_LENGTH",
+    "MAX_FULL_NAME_LENGTH",
+    "MIN_PASSWORD_LENGTH",
+    "ROLE_DISPLAY_NAMES",
+    "NewUser",
+    "Unset",
+    "User",
+    "UserDetail",
+    "UserFilters",
+    "UserModification",
+    "UserRole",
+    "UserStatus",
+    "UserUpdate",
+    "is_valid_email",
+    "normalize_email",
+]

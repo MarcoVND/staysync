@@ -1,0 +1,10 @@
+{% extends "base.txt" %}
+{% block content %}
+Hola {{ guest_name }}, tu reservación quedó confirmada.
+
+Folio: {{ folio }}
+Llegada: {{ check_in_date }}
+Salida: {{ check_out_date }}
+
+Gracias por elegirnos. Te esperamos.
+{% endblock %}

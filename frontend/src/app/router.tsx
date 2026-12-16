@@ -1,19 +1,101 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { LoadingScreen } from '../features/loading/LoadingScreen'
-import { LOGIN_PATH, requireHotelSession, setLoginNavigator } from '../shared/auth'
+import { RouteErrorBoundary, StandaloneRouteErrorBoundary } from '../features/system/RouteErrorBoundary'
+import {
+  LOGIN_PATH,
+  redirectSignedInHotelUser,
+  requireHotelSession,
+  setLoginNavigator,
+} from '../shared/auth'
+import { ACCOUNT_PATH, accessFor, accessForAnyRole, type PrivatePath } from './route-access'
+
+type PlaceholderPageName = keyof typeof import('../features/placeholders/placeholder-pages')
+
+/** Pages of modules without a screen yet: one lazy chunk shared by all of them. */
+function lazyPlaceholder(pageName: PlaceholderPageName): RouteObject['lazy'] {
+  return async () => {
+    const pages = await import('../features/placeholders/placeholder-pages')
+    return { Component: pages[pageName] }
+  }
+}
+
+/** A private page: lazy, and declaring the modules it needs (the gate shows the 403 otherwise). */
+function privatePage(path: PrivatePath, lazy: RouteObject['lazy']): RouteObject {
+  return { path, lazy, handle: accessFor(path) }
+}
 
 // Every route loads its code on demand: nothing but the router is in the main bundle.
 export const routes: RouteObject[] = [
-  { path: LOGIN_PATH, lazy: () => import('../features/login/LoginPage') },
+  {
+    path: LOGIN_PATH,
+    loader: redirectSignedInHotelUser,
+    lazy: () => import('../features/login/LoginPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  // Public: the person arrives from an email (or from the login) without a session.
+  {
+    path: '/recuperar',
+    lazy: () => import('../features/password/ForgotPasswordPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  {
+    path: '/restablecer',
+    lazy: () => import('../features/password/SetPasswordPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  {
+    path: '/activar-cuenta',
+    lazy: () => import('../features/password/SetPasswordPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
   {
     // Everything under this route is private: the session is restored (or the user is sent to the
-    // login) in the loader, before any of the pages renders.
+    // login) in the loader, before any of the pages renders. The layout (staff or housekeeping)
+    // depends on the role of that session.
     loader: requireHotelSession,
     HydrateFallback: LoadingScreen,
-    children: [{ path: '/', lazy: () => import('../features/home/HomePage') }],
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+    lazy: () => import('./layouts/PrivateLayout'),
+    children: [
+      {
+        // Checks the modules each page declares; its own boundary keeps the layout on screen.
+        lazy: () => import('./layouts/RouteAccessGate'),
+        ErrorBoundary: RouteErrorBoundary,
+        children: [
+          privatePage('/', () => import('../features/home/HomePage')),
+          privatePage('/disponibilidad', lazyPlaceholder('AvailabilityPage')),
+          privatePage('/reservaciones', lazyPlaceholder('ReservationsPage')),
+          privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
+          privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
+          privatePage('/caja', lazyPlaceholder('CashPage')),
+          privatePage('/mantenimiento', lazyPlaceholder('MaintenancePage')),
+          privatePage('/reportes', lazyPlaceholder('ReportsPage')),
+          privatePage('/configuracion', () => import('../features/settings/SettingsPage')),
+          privatePage('/config/locaciones', () => import('../features/locations/LocationsPage')),
+          privatePage('/config/usuarios', () => import('../features/users/UsersPage')),
+          privatePage('/config/usuarios/:id', () => import('../features/users/UserDetailPage')),
+          privatePage('/mis-tareas', lazyPlaceholder('MyTasksPage')),
+          privatePage('/pendientes', lazyPlaceholder('PendingTasksPage')),
+          privatePage('/reportar-falla', lazyPlaceholder('ReportIssuePage')),
+          privatePage('/notificaciones', lazyPlaceholder('NotificationsPage')),
+          {
+            path: ACCOUNT_PATH,
+            lazy: () => import('../features/account/AccountPage'),
+            handle: accessForAnyRole(),
+          },
+        ],
+      },
+    ],
   },
-  { path: '*', lazy: () => import('../features/not-found/NotFoundPage') },
+  ...(import.meta.env.DEV
+    ? [{ path: '/dev/componentes', lazy: () => import('../features/dev/ComponentGalleryPage') }]
+    : []),
+  {
+    path: '*',
+    lazy: () => import('../features/not-found/NotFoundPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
 ]
 
 export function createAppRouter() {

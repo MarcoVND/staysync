@@ -1,0 +1,132 @@
+# StaySync · Frontend
+
+SPA con Vite, React, TypeScript, React Router, TanStack Query, React Hook Form y Zod.
+
+```bash
+npm ci
+npm run dev          # http://localhost:5173 (proxy de /api a http://localhost:8000)
+npm test             # Vitest + React Testing Library
+npm run lint         # ESLint
+npm run typecheck    # tsc
+npm run build
+```
+
+## Sistema de diseño
+
+Vive en `src/shared/design-system/`. Estilos con variables CSS (tokens) y CSS Modules por componente; sin Tailwind ni CSS-in-JS. Los primitivos accesibles son de Radix UI, las fechas de `react-day-picker` (locale `es`) y los íconos de `lucide-react`.
+
+```
+src/shared/design-system/
+  tokens.css            Tokens (colores, tipografía, espaciado, radios, sombras, capas, tamaños)
+  base.css              Reset, tipografía base y anillo de foco global
+  breakpoints.ts        Móvil <= 767 px, escritorio >= 1024 px
+  status/status-map.ts  Fuente única de los colores de estado
+  contrast*.ts          Pares texto/fondo documentados y su prueba de contraste (WCAG AA)
+  components/           Un componente por carpeta: .tsx + .module.css + .test.tsx
+  index.ts              Todo lo público se importa de aquí
+src/shared/format/      Moneda MXN y fechas/horas es-MX en la zona horaria del hotel
+```
+
+### Tokens
+
+- **Base** (azul acero, `--color-base-50…900`): neutros, superficies, bordes y texto.
+- **Primary** (azul, `--color-primary-*`): acciones y foco. **Secondary** (ámbar/latón, `--color-secondary-*`): resaltar y advertir.
+- **Semánticos**: `--color-success-*`, `--color-danger-*`, `--color-info-*`.
+- Los componentes usan los tokens **semánticos** (`--surface-*`, `--text-*`, `--border-*`, `--action-*`, `--status-*`, `--feedback-*`), no las escalas directamente.
+- Tipografía: Figtree (variable, autoalojada) con pila de respaldo; escala `--text-xs…3xl`, pesos y alturas de línea.
+- Espaciado de 4 px (`--space-1…16`), radios (`--radius-sm` controles, `md` tarjetas, `lg` modales), sombras solo para lo que flota (`--shadow-sm/md/lg`), capas (`--z-*`).
+- Tamaños táctiles: `--touch-target` (44 px) y `--touch-target-housekeeping` (48 px).
+- Todo elemento interactivo muestra el mismo anillo de foco (`:focus-visible`, definido en `base.css`).
+- Contraste: cada par texto/fondo que usan los componentes está en `contrast-pairs.ts` y `contrast.test.ts` exige >= 4.5:1 (>= 3:1 para bordes de campos y anillo de foco). Si agregas un par, agrégalo ahí.
+
+### Usar los componentes
+
+```tsx
+import { Button, FormField, TextField, useToast } from '../shared/design-system'
+
+<FormField label="Correo" error={errors.email?.message} required>
+  <TextField type="email" {...register('email')} />
+</FormField>
+<Button type="submit" loading={isSubmitting}>Guardar</Button>
+```
+
+| Componente | Notas |
+| --- | --- |
+| `Button`, `IconButton` | `variant`: primary, secondary, ghost, danger; `size`: `md` (44 px) o `lg` (48 px, limpieza); `loading`, `icon`. `IconButton` exige `label`. |
+| `FormField` | Etiqueta + ayuda + error enlazados por id al control hijo (`TextField`, `Select`, `Checkbox`, `DatePicker`…). Funciona con `register` de React Hook Form; con `Controller` para las fechas. |
+| `TextField`, `Select` (nativo), `Checkbox`, `Switch` | Aceptan `ref`/`register` directamente. |
+| `DatePicker`, `DateRangePicker` | Valor controlado (`Date` / `{ from, to }`), calendario en español de México. |
+| `Table` + `Pagination` | Columnas tipadas; `page`/`pageSize` controlados por quien la usa; `isLoading` (filas esqueleto) y ranura `emptyState`. |
+| `Card`, `CardHeader`, `PageHeader` | Superficie con borde; `PageHeader` es el único `h1` de la pantalla. |
+| `StatusBadge` | `<StatusBadge kind="room" status="dirty" />`; siempre con su texto. `kind`: `room`, `reservation`, `user`, `location` (Activa / Inactiva) y `room_type` (Activo / Inactivo). |
+| `Modal`, `SidePanel` | Radix Dialog: foco atrapado, Escape, devuelven el foco a quien los abrió. |
+| `ToastProvider` + `useToast()` | `notify({ title, description, tone })`; región viva accesible (Radix Toast). El provider ya está en `App`. |
+| `EmptyState`, `Skeleton`, `Spinner`, `VisuallyHidden` | Piezas de estados vacío y de carga. |
+| `PageState` | Ver la regla siguiente. |
+
+### Regla de `PageState`
+
+**Toda pantalla que carga datos renderiza su contenido dentro de `PageState`**, para que cargando, vacío y error se vean y se comporten igual en todo el producto:
+
+```tsx
+<PageState isLoading={query.isPending} isError={query.isError} onRetry={() => void query.refetch()}
+           isEmpty={query.data?.length === 0} empty={{ title: 'Sin reservaciones', description: '…', action: <Button>…</Button> }}>
+  <ReservationsTable rows={query.data} />
+</PageState>
+```
+
+Prioridad: cargando, luego error (con «Reintentar» si hay `onRetry`), luego vacío. Las pantallas aún sin construir son `PlaceholderPage`, que ya usa `PageState`.
+
+### Colores de estado
+
+Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de token) y `tokens.css`; siempre se muestran con su etiqueta.
+
+| Tipo | Estado (`valor`) | Etiqueta | Color |
+| --- | --- | --- | --- |
+| Habitación | `available` | Disponible | Verde |
+| Habitación | `occupied` | Ocupada | Azul |
+| Habitación | `dirty` | Sucia | Ámbar |
+| Habitación | `cleaning` | En limpieza | Cian |
+| Habitación | `out_of_service` | Fuera de servicio | Azul acero oscuro (texto blanco) |
+| Reservación | `pending_deposit` | Pendiente de anticipo | Ámbar |
+| Reservación | `confirmed` | Confirmada | Azul |
+| Reservación | `in_house` | En estancia | Verde |
+| Reservación | `completed` | Finalizada | Azul acero claro |
+| Reservación | `cancelled` | Cancelada | Rojo claro |
+| Reservación | `no_show` | No-show | Rojo oscuro (texto blanco) |
+
+### Formato
+
+`src/shared/format/`: `formatMxn(1250.5)` da `$1,250.50`; `formatDate`, `formatTime` (24 h), `formatDateTime` y `formatLongDate` reciben un instante y la zona horaria IANA del hotel (`hotel_timezone` de la sesión).
+
+## Layouts
+
+- `StaffLayout` (gerente y recepcionista): navegación lateral en escritorio (>= 1024 px) y barra inferior con «Más» en celular; barra superior con hotel, selector de locación (solo si hay más de una), turno de caja, campana y menú de usuario.
+- `HousekeepingLayout` (limpieza): encabezado con su locación y barra inferior Mis tareas · Pendientes · Reportar falla · Notificaciones, con áreas táctiles de 48 px.
+- `PrivateLayout` elige uno u otro según el rol de la sesión. Los menús salen de `src/app/layouts/menu-config.ts` (cada ítem se muestra solo si el rol puede abrir su ruta).
+- Los datos de módulos aún inexistentes (locaciones, turno de caja, notificaciones) entran por `ShellDataContext` (`shell-data.ts`), hoy con valores por defecto.
+
+## Permisos (TEC-05)
+
+- `shared/auth/permissions.ts` es la única matriz de roles (`can(role, module)`, `canAny`, `homePathFor`); su prueba la compara con `backend/tests/fixtures/role-access.json`, la misma que verifica la API.
+- `app/route-access.ts` (`PATH_MODULES`) dice qué módulos necesita cada ruta privada; lo leen el menú y el router (`handle.access`). `RouteAccessGate` muestra «403 Sin permiso» dentro del layout si el rol no puede abrir la página (sin redirecciones); una página sin declaración se niega.
+- Botones condicionales: `<Can module="reports">…</Can>` o `useCan()`.
+- Pantallas de sistema en `features/system/`: 403, 404, «Sin conexión» y «Algo salió mal» (con «Reintentar» y «Volver al inicio»); `RouteErrorBoundary` las elige según el error de la ruta. La sesión expirada y el hotel suspendido se explican en `/login`.
+- Usuarios (HU-03): `/config/usuarios` (solo gerente, módulo `users`; entrada «Usuarios» del menú junto a Configuración) vive en `features/users/`: tabla paginada con filtros de rol y estado, panel «Nuevo usuario» (la locación aparece y es obligatoria solo para Personal de limpieza) y «Reenviar invitación» con confirmación. Editar (HU-04): `/config/usuarios/:id` (`UserDetailPage`; cada nombre de la lista enlaza ahí) muestra el **mismo formulario** del alta (`UserForm` + `user-form-schema.ts`, con los valores guardados), avisa «Se cerrarán sus sesiones abiertas» mientras el rol elegido difiera del guardado, deshabilita el rol en la propia cuenta del gerente con su explicación, muestra el 409 de correo junto al campo y, al guardar, avisa con un toast y **se queda en la pantalla** con «Última modificación: {nombre}, {fecha y hora del hotel}» o «Sin modificaciones». Desactivar (HU-05): «Desactivar» (oculto en la propia cuenta) está en cada fila de la lista y en el detalle, y abre `DeactivateUserDialog` (se cierran sus sesiones, se conserva su historial); los inactivos se ven atenuados (`Table` acepta `rowClassName`), siempre con la insignia «Inactivo», y ofrecen «Reactivar» (`useReactivateUser`, sin confirmación). Ambas acciones muestran un toast y refrescan la lista y el detalle. `StatusBadge kind="user"` muestra Activo, Inactivo y «Pendiente de activar».
+- Configuración (HU-06): `/configuracion` (solo gerente, módulo `configuration`) es el **centro de configuración** (`features/settings/`): una tarjeta por sección (Locaciones, Tipos de habitación, Habitaciones, Temporadas, Políticas, Cargos extra, Usuarios) tomadas de `settings-sections.ts`; las que aún no existen (`path: null`) son tarjetas deshabilitadas con «Próximamente» (no son enlaces) y cada historia solo les asigna su ruta. **«Usuarios» se queda también en el menú** (como antes) y además tiene su tarjeta: así sigue a un clic y el centro queda completo. Las pantallas de configuración abren con `ConfigBreadcrumb` («Configuración › Locaciones»), el enlace de regreso al centro.
+- Locaciones (HU-06): `/config/locaciones` (`features/locations/`, módulo `configuration`; la API se lee con el módulo `locations`, abierto a los tres roles). Tabla sin paginar (pocas filas) con filtro de estado, nombre, dirección, habitaciones activas y `StatusBadge kind="location"` (Activa / Inactiva); acciones con botones de ícono (`Editar {nombre}`, `Desactivar {nombre}`, `Reactivar {nombre}`). `LocationPanel` es **un solo panel y un solo esquema Zod** (`location-form-schema.ts`) para crear y editar; el 409 de nombre repetido sale junto al campo. «Desactivar» (`DeactivateLocationDialog`) explica que no hay opción de eliminar y muestra dentro del diálogo el motivo del 409 (habitaciones activas o personal de limpieza asignado). `['locations']` es el prefijo común de las consultas, así que guardar refresca también la lista del formulario de usuarios.
+- Pruebas de pantallas con API: `shared/testing/` (`mockApi`, `apiFailure`, `signInAsManager`, `renderWithProviders`) las comparten usuarios y locaciones.
+- Recuperar contraseña y activar cuenta (HU-02), rutas públicas en `features/password/`: `/recuperar` (correo; siempre el mismo mensaje) y `/restablecer?token=` / `/activar-cuenta?token=`, que son **una sola página** (`SetPasswordPage`): valida el token con la API al abrir (carga, y para 404/410 el aviso con «Pedir otro enlace»), el título depende del `purpose` que responde la API, dos campos con mostrar/ocultar e indicador en vivo (mínimo 10 caracteres, barra y texto). Al guardar va a `/login?motivo=contrasena-actualizada` o `cuenta-activada`. Comparten con el login `shared/standalone` (`StandalonePage`, `Notice`).
+- Mi cuenta (HU-44): `/mi-cuenta` (`features/account/`) está abierta a todos los roles del hotel: `route-access.ts` la declara con `accessForAnyRole()` (`handle.access = { anyRole: true }`; `roleCanOpen` decide). Muestra nombre, correo, rol y hotel, y el formulario «Cambiar contraseña» (actual, nueva con el mismo `PasswordStrengthIndicator` de HU-02 y confirmación; cada campo con su mostrar/ocultar vía `PasswordInput`, compartido con `SetPasswordPage`). Los 422 se asignan a su campo (`ApiError.fieldMessage`), el 429 se muestra en el formulario y el éxito avisa con un toast y limpia el formulario. El menú de usuario (`UserMenu`, de ambos layouts, con áreas de 48 px en limpieza) trae «Mi cuenta» antes de «Cerrar sesión».
+- Tras el login: gerente y recepcionista a `/`, limpieza a `/mis-tareas` (`homePathFor`; el formulario es HU-01).
+
+## Galería de componentes
+
+Solo en desarrollo (`import.meta.env.DEV`; no existe en `npm run build`):
+
+```bash
+npm run dev
+# abrir http://localhost:5173/dev/componentes
+```
+
+Muestra colores, estados, tipografía, contraste medido, todos los componentes y sus estados, las piezas de la barra superior y los layouts en 360 px y 1280 px.

@@ -1,11 +1,10 @@
-import { Link } from 'react-router'
+import { NotFoundScreen } from '../system/system-screens'
 
+/** Address that matches no route. Outside the private layout, so it also works without a session. */
 export function Component() {
   return (
     <main>
-      <h1>Página no encontrada</h1>
-      <p>La dirección que buscas no existe.</p>
-      <Link to="/">Volver al inicio</Link>
+      <NotFoundScreen />
     </main>
   )
 }

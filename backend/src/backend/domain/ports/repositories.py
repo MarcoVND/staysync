@@ -2,10 +2,13 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 
 from backend.domain.auth import LoginAttemptWindow
-from backend.domain.enums import LoginScope
+from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.hotels import HotelAccess, HotelProfile
+from backend.domain.locations import Location, LocationValues
+from backend.domain.pagination import Page, PageRequest
 from backend.domain.sessions import NewSession, Session
-from backend.domain.users import NewUser, User
+from backend.domain.tokens import AuthToken, NewAuthToken
+from backend.domain.users import NewUser, User, UserFilters, UserUpdate
 
 
 class UserRepository(ABC):
@@ -28,7 +31,82 @@ class UserRepository(ABC):
         """Persist a user. Raises EmailAlreadyRegisteredError if the email is taken."""
 
     @abstractmethod
+    async def list_page(self, filters: UserFilters, page_request: PageRequest) -> Page[User]:
+        """Users of the hotel in the tenant context, ordered by name (then id) so pages are stable."""
+
+    @abstractmethod
+    async def update(self, user_id: int, new_values: UserUpdate) -> User:
+        """Save the editable fields and return the user. Raises EmailAlreadyRegisteredError if the email is taken."""
+
+    @abstractmethod
+    async def set_active(self, user_id: int, is_active: bool) -> None: ...
+
+    @abstractmethod
     async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None: ...
+
+    @abstractmethod
+    async def set_password_hash(self, user_id: int, password_hash: str) -> None: ...
+
+
+class AuthTokenRepository(ABC):
+    """Single-use links (`auth_tokens`) of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def add(self, new_token: NewAuthToken) -> None: ...
+
+    @abstractmethod
+    async def find_hotel_id_by_hash(self, token_hash: str) -> int | None:
+        """Hotel that owns the token, or None if unknown.
+
+        Not hotel-scoped: it tells which hotel to activate before opening a link. It does not set
+        the tenant context; the caller does that explicitly.
+        """
+
+    @abstractmethod
+    async def get_by_hash(self, token_hash: str) -> AuthToken | None:
+        """The token of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def mark_as_used(self, token_id: int, used_at: datetime) -> bool:
+        """Set `used_at` only if it was still unused; False means someone else used it first."""
+
+    @abstractmethod
+    async def mark_unused_as_used(
+        self, user_id: int, purpose: AuthTokenPurpose, used_at: datetime
+    ) -> int:
+        """Set `used_at` on every unused token of the user and purpose; returns how many there were."""
+
+    @abstractmethod
+    async def mark_all_unused_as_used(self, user_id: int, used_at: datetime) -> int:
+        """Like `mark_unused_as_used` for every purpose: no pending link of the user stays valid."""
+
+
+class LocationRepository(ABC):
+    """Locations of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[Location]:
+        """Locations ordered by name (case insensitive), each with its number of active rooms."""
+
+    @abstractmethod
+    async def get_by_id(self, location_id: int) -> Location | None:
+        """The location of the hotel (active or not) with its active rooms count; None if unknown."""
+
+    @abstractmethod
+    async def get_active(self, location_id: int) -> Location | None:
+        """The location if it is active and belongs to the hotel; None otherwise."""
+
+    @abstractmethod
+    async def add(self, values: LocationValues) -> Location:
+        """Persist a location. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, location_id: int, values: LocationValues) -> Location:
+        """Save the fields and return the location. Raises DuplicateNameError if the name is taken."""
+
+    @abstractmethod
+    async def count_active_housekeeping_users(self, location_id: int) -> int:
+        """Active housekeeping users whose assigned location is this one."""
 
 
 class SessionRepository(ABC):
@@ -56,8 +134,10 @@ class SessionRepository(ABC):
     async def revoke(self, session_id: int, revoked_at: datetime) -> None: ...
 
     @abstractmethod
-    async def revoke_all_for_owner(self, owner_id: int, revoked_at: datetime) -> int:
-        """Close every open session of the user; returns how many were open."""
+    async def revoke_all_for_owner(
+        self, owner_id: int, revoked_at: datetime, except_session_id: int | None = None
+    ) -> int:
+        """Close every open session of the user, except `except_session_id`; returns how many were closed."""
 
 
 class UserSessionRepository(SessionRepository):

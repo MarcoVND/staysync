@@ -48,6 +48,8 @@ services:
       STAYSYNC_SUPPORT_TOKEN_SECRET: ${STAYSYNC_SUPPORT_TOKEN_SECRET:-dev-only-support-token-secret-change-me-003}
       # The refresh cookie is Secure by default; local development runs over plain http.
       STAYSYNC_COOKIE_SECURE: ${STAYSYNC_COOKIE_SECURE:-false}
+      # Base of the links in the emails (invitations): the address of the `web` service.
+      STAYSYNC_PUBLIC_APP_URL: ${STAYSYNC_PUBLIC_APP_URL:-http://localhost:3000}
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +59,29 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    restart: unless-stopped
+
+  # Sends the queued emails of every hotel (TEC-08). Without STAYSYNC_RESEND_API_KEY it uses the console
+  # sender: the message is written to this service's log and nothing leaves the machine.
+  email-worker:
+    build:
+      context: ./backend
+      target: runtime
+    image: staysync-backend
+    command: ["staysync-email-worker"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      # Same role as the API: row-level security applies; the worker sets the hotel of each pass.
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync_app:${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}@db:5432/staysync
+      STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS: ${STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS:-15}
+      STAYSYNC_RESEND_API_KEY: ${STAYSYNC_RESEND_API_KEY:-}
+      STAYSYNC_EMAIL_FROM: ${STAYSYNC_EMAIL_FROM:-}
+    depends_on:
+      # The backend applies the migrations before it starts answering.
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
   web:

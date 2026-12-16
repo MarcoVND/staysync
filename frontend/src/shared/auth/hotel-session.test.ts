@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { requestHotelRefresh } from './hotel-session'
+import {
+  hotelSessionStore,
+  loginHotelUser,
+  logoutHotelUser,
+  requestHotelRefresh,
+  setLoginNavigator,
+  type HotelUser,
+} from './hotel-session'
 
 describe('requestHotelRefresh', () => {
   afterEach(() => {
@@ -33,5 +40,90 @@ describe('requestHotelRefresh', () => {
       '/api/auth/refresh',
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     )
+  })
+})
+
+describe('logoutHotelUser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    hotelSessionStore.clear()
+  })
+
+  function startSession() {
+    hotelSessionStore.setSession({ accessToken: 'abc', user: { id: 1 } as HotelUser })
+  }
+
+  it('calls the API with the token, clears the session and goes to the login', async () => {
+    startSession()
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const navigate = vi.fn()
+    setLoginNavigator(navigate)
+
+    await logoutHotelUser()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ Authorization: 'Bearer abc' }) as unknown,
+      }),
+    )
+    expect(hotelSessionStore.getSession()).toBeNull()
+    expect(navigate).toHaveBeenCalledWith('/login')
+  })
+
+  it('leaves anyway when the API cannot be reached', async () => {
+    startSession()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const navigate = vi.fn()
+    setLoginNavigator(navigate)
+
+    await logoutHotelUser()
+
+    expect(hotelSessionStore.getSession()).toBeNull()
+    expect(navigate).toHaveBeenCalledWith('/login')
+  })
+})
+
+describe('loginHotelUser', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    hotelSessionStore.clear()
+  })
+
+  it('stores the session in memory with the access token and the user', async () => {
+    const user = { id: 1, hotel_name: 'Hotel Real del Gorrión' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ access_token: 'abc', token_type: 'bearer', expires_in: 900, user }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+
+    await loginHotelUser({ email: 'ana@hotel.mx', password: 'x' })
+
+    expect(hotelSessionStore.getSession()).toEqual({ accessToken: 'abc', user })
+  })
+
+  it('leaves the store empty when the API refuses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 'invalid_credentials', message: 'Correo o contraseña incorrectos', details: null }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+
+    await expect(loginHotelUser({ email: 'ana@hotel.mx', password: 'x' })).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(hotelSessionStore.getSession()).toBeNull()
   })
 })

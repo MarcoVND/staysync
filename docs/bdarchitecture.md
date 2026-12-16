@@ -156,6 +156,8 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 | `ip_address` | inet | Sí |  | IP de origen |
 | `attempted_at` | timestamptz | No | now() | Momento del intento |
 
+La solicitud de «olvidé mi contraseña» (HU-02) usa la misma tabla con `scope = hotel` y, en `email`, la llave `forgot-password:` seguida del SHA-256 del correo: cuenta cada solicitud (exista o no la cuenta) y no se confunde con los intentos de inicio de sesión.
+
 El índice `ix_login_attempts_key (scope, lower(email), ip_address, attempted_at)` sirve a la consulta del límite.
 
 ### Cómo se aíslan los hoteles
@@ -178,7 +180,7 @@ El índice `ix_login_attempts_key (scope, lower(email), ip_address, attempted_at
 | `auth_find_user_by_email(email)` | Login y "olvidé mi contraseña": encuentra al usuario y su hotel antes de que exista contexto | `staysync_app` |
 | `auth_find_session(refresh_token_hash)` | Encuentra la sesión y su hotel por el hash de un token. La renovación ya no la usa (el hotel sale del `hid` firmado del refresh token); se conserva para quien la necesite | `staysync_app` |
 | `auth_find_token(token_hash)` | Abrir el enlace de recuperación o de alta | `staysync_app` |
-| `jobs_active_hotels()` | Las tareas programadas obtienen los hoteles activos con su zona horaria y procesan uno por uno | `staysync_app` |
+| `jobs_active_hotels()` | Las tareas programadas (el worker de correos, el recordatorio) obtienen los hoteles activos con su zona horaria y procesan uno por uno | `staysync_app` |
 | `provision_hotel(nombre, slug, zona)` | Alta de un hotel: crea `hotels`, `hotel_settings` y los cuatro cargos extra iniciales. Después, el panel fija el contexto del hotel nuevo e invita al primer gerente | `staysync_platform` (la API del panel la permite solo a `super_admin`) |
 
 Las funciones `auth_*`, `jobs_*` y `provision_hotel` son `SECURITY DEFINER`: se saltan el RLS para una tarea concreta. Las de autenticación y tareas solo devuelven lo mínimo para identificar el hotel; con ese dato, la API fija el contexto y sigue con consultas normales. El panel no las necesita para su propio login, porque las tablas `platform_*` no tienen RLS.
@@ -274,7 +276,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre de la locación; no se repite dentro del hotel |
+| `name` | varchar(80) | No | Índice único `(hotel_id, lower(name))` | Nombre de la locación; no se repite dentro del hotel, sin distinguir mayúsculas de minúsculas |
 | `address` | varchar(255) | No |  | Dirección |
 | `is_active` | boolean | No | true | `false` = desactivada |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
@@ -559,7 +561,9 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 
 ### email_notifications
 
-**Función:** bitácora y cola de correos. Guarda cada confirmación, recordatorio, aviso de cambio o cancelación, comprobante de pago y correo de cuenta, con su estado de envío. La tarea programada del recordatorio la usa para no enviar dos veces y para reenviar según la nueva fecha si la reservación se reprogramó. El remitente muestra el nombre del hotel (`hotels.name`). **Satisface:** RF-02, RF-33, RF-44, RF-45, RF-46; HU-02, HU-03, HU-21, HU-29, HU-30.
+**Función:** bitácora y cola de correos. Guarda cada confirmación, recordatorio, aviso de cambio o cancelación, comprobante de pago y correo de cuenta, con su estado de envío. La tarea programada del recordatorio la usa para no enviar dos veces y para reenviar según la nueva fecha si la reservación se reprogramó. El remitente muestra el nombre del hotel (`hotels.name`). **Satisface:** RF-02, RF-33, RF-44, RF-45, RF-46; HU-02, HU-03, HU-21, HU-29, HU-30, TEC-08.
+
+**Cola y reintentos.** Los procesos solo insertan la fila con estado `queued`, dentro de su propia transacción (si esta se revierte, el correo desaparece). Un proceso en segundo plano (`staysync-email-worker`) recorre los hoteles activos (`jobs_active_hotels()`) y, por hotel, toma en una transacción los correos `queued` cuya hora ya llegó (`coalesce(next_attempt_at, scheduled_for, created_at) <= now()`) con `FOR UPDATE SKIP LOCKED`, de modo que dos procesos nunca envían el mismo. Si Resend lo acepta, la fila pasa a `sent` con `provider_message_id` y `sent_at`. Si falla por algo pasajero (red, tiempo agotado, límite de peticiones, error del proveedor), `attempt_count` sube en 1 y `next_attempt_at` se fija 1, 5 y 25 minutos después; si falla de nuevo tras el tercer reintento, pasa a `failed` con `error_message`. Un rechazo definitivo (datos inválidos) pasa a `failed` sin reintentos. Cada petición a Resend lleva una llave de idempotencia por fila e intento, para no duplicar el correo si el proceso se detiene antes de confirmar. Las variables secretas de `template_data` (enlaces de activación y de restablecimiento) se eliminan de la fila cuando queda `sent` o `failed`.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -571,10 +575,15 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 | `user_id` | bigint | Sí | FK → users | Usuario, para correos de cuenta |
 | `status` | email_status | No | queued | En cola, enviado o fallido |
 | `scheduled_for` | timestamptz | Sí |  | Momento programado (recordatorio un día antes) |
+| `attempt_count` | smallint | No | 0 | Reintentos ya usados (0 a 3: `CHECK attempt_count BETWEEN 0 AND 3`) |
+| `next_attempt_at` | timestamptz | Sí |  | Cuándo puede correr el siguiente intento; nulo = de inmediato (o en `scheduled_for`) |
+| `template_data` | jsonb | No | `'{}'` | Variables de la plantilla (nombre, fechas, enlace). Las secretas se borran al terminar |
 | `provider_message_id` | varchar(100) | Sí |  | Id que devuelve Resend |
-| `error_message` | text | Sí |  | Error si falló |
+| `error_message` | text | Sí |  | Último error (máximo 500 caracteres); queda también si el correo terminó enviándose tras un reintento |
 | `sent_at` | timestamptz | Sí |  | Momento del envío; obligatorio si el estado es enviado |
 | `created_at` | timestamptz | No | now() | Alta del registro |
+
+Índice de la cola: `ix_email_notifications_due` sobre `(hotel_id, coalesce(next_attempt_at, scheduled_for, created_at)) WHERE status = 'queued'`; solo contiene los correos pendientes. Los correos del equipo de StaySync (invitaciones del panel) no pasan por esta tabla: se envían directo y quedan en `platform_audit_logs` (`email_sent`).
 
 ### staff_notifications
 
@@ -632,6 +641,7 @@ Las dos vistas se crean con `security_invoker = true`, así respetan el RLS de q
 | `tenant_isolation` (política RLS) | Todas salvo `hotels` y `platform_*` | Cada hotel solo ve y escribe sus propias filas | Todos |
 | FKs compuestas `(hotel_id, x_id)` | Todas las tablas hijas | Ningún registro apunta a un registro de otro hotel | Todos |
 | `users_email_lower_uq` (índice único) | users | Un correo identifica a un solo usuario en toda la plataforma | RF-01 |
+| `locations_name_lower_uq` (índice único) | locations | El nombre de una locación no se repite dentro del hotel, sin distinguir mayúsculas | RF-07 |
 | `platform_users_email_lower_uq` (índice único) | platform_users | Un correo identifica a un solo miembro del equipo de StaySync | — |
 | `audit_logs_single_actor` (CHECK) | audit_logs | Cada acción tiene un solo autor: usuario del hotel, miembro de StaySync o sistema | RF-06 |
 | `reservation_rooms_no_overlap` (EXCLUDE con `btree_gist`) | reservation_rooms | Una habitación no puede tener dos rangos de fechas activos que se traslapen, aunque dos usuarios reserven al mismo tiempo | RF-16 |

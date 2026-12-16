@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import paragraph, details, button %}
+{% block content %}
+{% call paragraph() %}Hola {{ guest_name }}, te recordamos que mañana llegas a {{ location_name }}.{% endcall %}
+{{ details([("Folio", folio), ("Llegada", check_in_date), ("Sucursal", location_name)]) }}
+{% call paragraph() %}Si necesitas cambiar tu llegada, avísanos con tiempo. Te esperamos.{% endcall %}
+{% endblock %}

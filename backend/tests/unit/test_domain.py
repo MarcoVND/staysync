@@ -64,16 +64,17 @@ def test_receptionist_access_excludes_reports_configuration_and_users():
         Module.FRONT_DESK,
         Module.CASH_REGISTER,
         Module.HOUSEKEEPING,
+        Module.LOCATIONS,
     }
     assert not access.allows(Module.REPORTS)
     assert not access.allows(Module.CONFIGURATION)
     assert not access.allows(Module.USERS)
 
 
-def test_housekeeping_access_is_only_housekeeping():
+def test_housekeeping_access_is_housekeeping_and_reading_the_locations():
     access = ROLE_ACCESS[UserRole.HOUSEKEEPING]
     assert access.home_module == Module.HOUSEKEEPING
-    assert access.modules == (Module.HOUSEKEEPING,)
+    assert access.modules == (Module.HOUSEKEEPING, Module.LOCATIONS)
 
 
 def test_every_role_has_access_defined_and_home_is_allowed():
