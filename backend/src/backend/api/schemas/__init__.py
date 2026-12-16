@@ -18,6 +18,12 @@ from backend.api.schemas.room_types import (
     UpdateRoomTypeRequest,
 )
 from backend.api.schemas.rooms import CreateRoomRequest, RoomResponse, UpdateRoomRequest
+from backend.api.schemas.seasons import (
+    CreateSeasonRequest,
+    SeasonResponse,
+    StayQuoteResponse,
+    UpdateSeasonRequest,
+)
 from backend.api.schemas.users import (
     CreateUserRequest,
     UpdateUserRequest,
@@ -32,6 +38,7 @@ __all__ = [
     "CreateLocationRequest",
     "CreateRoomRequest",
     "CreateRoomTypeRequest",
+    "CreateSeasonRequest",
     "CreateUserRequest",
     "CurrentUserResponse",
     "ForgotPasswordRequest",
@@ -42,10 +49,13 @@ __all__ = [
     "ResetPasswordRequest",
     "RoomResponse",
     "RoomTypeResponse",
+    "SeasonResponse",
     "SessionResponse",
+    "StayQuoteResponse",
     "UpdateLocationRequest",
     "UpdateRoomRequest",
     "UpdateRoomTypeRequest",
+    "UpdateSeasonRequest",
     "UpdateUserRequest",
     "UserDetailResponse",
     "UserPageResponse",

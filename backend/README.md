@@ -213,6 +213,26 @@ Lectura para el gerente y la recepcionista (módulo `room_types`: la recepción 
 - **Bitácora** (`entity_type = room_type`, solo los campos que cambian; los importes como texto de 2 decimales): `room_type_created`, `room_type_updated`, y `room_type_deactivated` / `room_type_reactivated` cuando el estado es lo único que cambió.
 - Código: `application/room_types`, `api/routers/room_types.py`, `infrastructure/database/room_type_repository.py`. Las reglas de los campos viven en `RoomTypeFieldRules`.
 
+## Temporadas y tarifas (HU-10)
+
+Lectura para el gerente y la recepcionista (módulo `seasons`: la recepción cotiza; limpieza no); escritura solo para el gerente (`configuration`). Sin `DELETE`: una temporada se desactiva (`is_active = false`) porque las noches de las reservaciones recuerdan qué temporada las cobró.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/temporadas` | Temporadas **activas** ordenadas por fecha de inicio. `?include_inactive=true` agrega las cerradas, solo para el gerente (otro rol: 403) |
+| `POST /api/temporadas` | 201. Obligatorios: `name`, `start_date`, `end_date`. Opcionales: `priority` (0 por defecto) y `rates`. Nace activa |
+| `PATCH /api/temporadas/{id}` | 200. Edición parcial de `name`, `start_date`, `end_date`, `priority`, `rates` (si se envía, **reemplaza todas**) e `is_active`. Otro hotel o inexistente: 404 |
+| `GET /api/tarifas/cotizacion` | Precio de cada noche de una estancia: `room_type_id`, `check_in`, `check_out`, `guests` (1 por defecto). No guarda nada; lo reutilizarán HU-12 y HU-13 |
+
+- **Fechas inclusivas.** `start_date` y `end_date` son noches de la temporada; `end_date >= start_date` (422 junto a `end_date`). Una estancia es `[entrada, salida)`: la noche del día de salida no se cobra.
+- **Precio por tipo.** `rates` es una lista `{room_type_id, price_per_night}` (decimal con 2 decimales, nunca flotante). Solo tipos **activos** del hotel (422 junto a `rates.<room_type_id>`; un tipo que ya tenía precio y se cerró después lo conserva al editar). **Un tipo sin precio en la temporada usa su precio base**; el precio base y el costo por persona extra viven en el tipo (HU-07) y no se duplican aquí.
+- **Nombre único** sin distinguir mayúsculas (índice `seasons_name_lower_uq`, migración `0007`): 409 `season_name_unavailable` junto a `name`. Una temporada desactivada conserva su nombre.
+- **Traslapes.** Se guardan igual. Cada temporada de la respuesta (crear, editar y listar) trae `overlapping_seasons: [{id, name, start_date, end_date, priority}]`: las **otras temporadas activas** cuyas fechas se cruzan con las suyas (solo fechas: dos temporadas pueden fijar precio a tipos distintos). Una temporada desactivada ni traslapa ni es traslapada.
+- **Servicio de tarifas** (`domain/seasons/rates.py`, puro): `nightly_rate(room_type, seasons, night)` devuelve la temporada **activa** que cubre la noche (extremos incluidos) y tiene precio para el tipo, con la mayor `priority`; si no hay, el precio base. Empates: la de inicio más reciente y, después, la de menor `id`, así el resultado no depende del orden. `extra_person_cost(room_type, seasons, night)` devuelve hoy el `extra_person_price` del tipo (`season_rates` no tiene precio por persona extra); la firma ya recibe la noche y las temporadas para que el día que cambie no cambien quienes lo llaman. La consulta `QuoteStay` (`application/rates`) arma las noches de una estancia con él; `GET /api/tarifas/cotizacion` es su endpoint (`total` por noche = tarifa + personas extra × costo; `guests` no puede pasar de la capacidad máxima del tipo, 422 junto a `guests`).
+- **Los cambios no tocan `reservation_room_nights`.** Ninguna operación de temporadas ni de tarifas escribe esa tabla: las reservaciones congelan su precio al crearse y un cambio de tarifa solo aplica a las nuevas.
+- **Bitácora** (`entity_type = season`, solo los campos que cambian; `rates` viaja como `{room_type_id: precio}`): `season_created`, `season_updated`, y `season_deactivated` / `season_reactivated` cuando el estado es lo único que cambió.
+- Código: `domain/seasons`, `application/seasons`, `application/rates`, `api/routers/seasons.py`, `api/routers/rates.py`, `infrastructure/database/season_repository.py`. Las reglas de los campos viven en `SeasonFieldRules`; la validación de importes (`validated_money`) se comparte con los tipos de habitación.
+
 ## Habitaciones (HU-08)
 
 Lectura para los tres roles (módulo `rooms`: limpieza trabaja habitación por habitación); escritura solo para el gerente (`configuration`). Sin `DELETE`.

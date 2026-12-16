@@ -22,6 +22,7 @@ from backend.domain.ports import (
     PlatformSessionRepository,
     RoomRepository,
     RoomTypeRepository,
+    SeasonRepository,
     SessionRepository,
     TenantContext,
     UserRepository,
@@ -36,6 +37,7 @@ from backend.domain.rooms import (
     RoomTypeSummary,
     RoomValues,
 )
+from backend.domain.seasons import Season, SeasonValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
 
@@ -352,6 +354,54 @@ class InMemoryRoomTypeRepository(RoomTypeRepository):
 
 def asdict_of(values: RoomTypeValues) -> dict[str, object]:
     return {field: getattr(values, field) for field in RoomTypeValues.__dataclass_fields__}
+
+
+class InMemorySeasonRepository(SeasonRepository):
+    def __init__(self) -> None:
+        self.seasons: dict[int, Season] = {}
+        self.writes = 0
+
+    def seed(self, season: Season) -> Season:
+        self.seasons[season.id] = season
+        return season
+
+    def _name_taken(self, name: str, except_id: int | None = None) -> bool:
+        return any(
+            other.name.lower() == name.lower()
+            for other in self.seasons.values()
+            if other.id != except_id
+        )
+
+    async def list_all(self, *, include_inactive: bool) -> list[Season]:
+        found = [s for s in self.seasons.values() if include_inactive or s.is_active]
+        return sorted(found, key=lambda s: (s.start_date, s.id))
+
+    async def list_active_covering(self, first_night: date, last_night: date) -> list[Season]:
+        return [
+            s
+            for s in await self.list_all(include_inactive=False)
+            if s.start_date <= last_night and s.end_date >= first_night
+        ]
+
+    async def get_by_id(self, season_id: int) -> Season | None:
+        return self.seasons.get(season_id)
+
+    async def add(self, values: SeasonValues) -> Season:
+        if self._name_taken(values.name):
+            raise DuplicateNameError
+        self.writes += 1
+        return self.seed(Season(len(self.seasons) + 1, **season_fields_of(values)))
+
+    async def update(self, season_id: int, values: SeasonValues) -> Season:
+        if self._name_taken(values.name, except_id=season_id):
+            raise DuplicateNameError
+        self.writes += 1
+        self.seasons[season_id] = Season(season_id, **season_fields_of(values))
+        return self.seasons[season_id]
+
+
+def season_fields_of(values: SeasonValues) -> dict[str, object]:
+    return {field: getattr(values, field) for field in SeasonValues.__dataclass_fields__}
 
 
 class InMemoryRoomRepository(RoomRepository):

@@ -51,7 +51,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     title: 'Temporadas',
     description: 'Tarifas por rango de fechas.',
     icon: CalendarRange,
-    path: null,
+    path: '/config/temporadas',
   },
   {
     id: 'policies',

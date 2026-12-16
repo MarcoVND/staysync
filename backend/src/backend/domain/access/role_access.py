@@ -23,6 +23,9 @@ class Module(StrEnum):
     # The room inventory: read by every role (housekeeping works room by room), written with
     # `CONFIGURATION`.
     ROOMS = "rooms"
+    # The seasonal rates and the price of a stay: read by the manager and the receptionist (who
+    # quotes), written with `CONFIGURATION`.
+    SEASONS = "seasons"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +53,7 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.LOCATIONS,
                 Module.ROOM_TYPES,
                 Module.ROOMS,
+                Module.SEASONS,
             ),
         ),
         UserRole.RECEPTIONIST: RoleAccess(
@@ -62,6 +66,7 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.LOCATIONS,
                 Module.ROOM_TYPES,
                 Module.ROOMS,
+                Module.SEASONS,
             ),
         ),
         UserRole.HOUSEKEEPING: RoleAccess(
