@@ -1,7 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import paragraph, details, button %}
+{% from "_macros.html" import paragraph, details, items_table %}
 {% block content %}
 {% call paragraph() %}Hola {{ guest_name }}, recibimos tu pago. Este es tu comprobante.{% endcall %}
-{{ details([("Folio", folio), ("Concepto", payment_concept), ("Monto", amount), ("Forma de pago", payment_method), ("Fecha", paid_at)]) }}
+{{ details([("Comprobante", receipt_number), ("Hotel", hotel_name), ("Locación", location_name), ("Folio", folio), ("Fecha", paid_at), ("Concepto", payment_concept)]) }}
+{{ items_table("Forma de pago", lines) }}
+{{ details([("Total pagado", amount), ("Cambio", change), ("Saldo restante", remaining_balance)]) }}
 {% call paragraph() %}Gracias por tu pago.{% endcall %}
 {% endblock %}

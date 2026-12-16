@@ -3,12 +3,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from backend.application.payments.receipt_email import format_pesos
+from backend.application.emails import GuestNotifier
 from backend.application.shared.require_found import require_found
 from backend.domain.audit import AuditActor, AuditEntry
-from backend.domain.emails import NewEmail, format_date
-from backend.domain.enums import EmailType, PaymentConcept, ReservationStatus
-from backend.domain.errors import FieldValidationError, InvalidReferenceError
+from backend.domain.emails import format_pesos
+from backend.domain.enums import PaymentConcept, ReservationStatus
+from backend.domain.errors import FieldValidationError
 from backend.domain.payments import (
     NewPayment,
     NoOpenShiftError,
@@ -23,8 +23,6 @@ from backend.domain.ports import (
     CashShiftRepository,
     Clock,
     DocumentNumberGenerator,
-    EmailQueue,
-    GuestRepository,
     PaymentRepository,
     ReservationRepository,
 )
@@ -69,18 +67,16 @@ class RegisterPayment:
         shifts: CashShiftRepository,
         payments: PaymentRepository,
         reservations: ReservationRepository,
-        guests: GuestRepository,
         numbers: DocumentNumberGenerator,
-        email_queue: EmailQueue,
+        notifier: GuestNotifier,
         audit_log: AuditLog,
         clock: Clock,
     ) -> None:
         self._shifts = shifts
         self._payments = payments
         self._reservations = reservations
-        self._guests = guests
         self._numbers = numbers
-        self._email_queue = email_queue
+        self._notifier = notifier
         self._audit_log = audit_log
         self._clock = clock
 
@@ -159,21 +155,4 @@ class RegisterPayment:
                 ip_address=command.ip_address,
             )
         )
-        guest = await self._guests.get_by_id(account.guest_id)
-        if guest is None:
-            raise InvalidReferenceError("guest_id")
-        if guest.email:
-            # HU-29 completes the confirmation message; the queue and the template already exist.
-            await self._email_queue.enqueue(
-                NewEmail(
-                    email_type=EmailType.RESERVATION_CONFIRMED,
-                    recipient_email=guest.email,
-                    template_data={
-                        "guest_name": guest.full_name,
-                        "folio": account.folio,
-                        "check_in_date": format_date(account.check_in_date),
-                        "check_out_date": format_date(account.check_out_date),
-                    },
-                    reservation_id=account.reservation_id,
-                )
-            )
+        await self._notifier.notify_confirmed(account.reservation_id)

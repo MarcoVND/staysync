@@ -1,6 +1,8 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from backend.application.emails import DispatchSummary, EmailDispatcher, EmailWorker
 from backend.application.emails.dispatch_emails import MAX_ERROR_MESSAGE_LENGTH
 from backend.domain.emails import RetryPolicy
@@ -223,3 +225,28 @@ async def test_the_worker_stops_immediately_when_signalled_during_the_wait():
         return DispatchSummary()
 
     await asyncio.wait_for(EmailWorker(run_once, 3600).run(stop), timeout=2)
+
+
+GUEST_EMAIL_TYPES = [
+    EmailType.RESERVATION_CONFIRMED,
+    EmailType.RESERVATION_CHANGED,
+    EmailType.RESERVATION_RESCHEDULED,
+    EmailType.RESERVATION_CANCELLED,
+    EmailType.PAYMENT_RECEIPT,
+]
+
+
+@pytest.mark.parametrize("email_type", GUEST_EMAIL_TYPES)
+async def test_every_email_to_the_guest_shows_the_hotel_as_sender_and_in_the_header(email_type):
+    setup = Setup()
+    setup.hotels.add_hotel(1, "Hotel Real del Gorrión").add(
+        10, 1, email_type, SAMPLE_HOTEL_DATA[email_type]
+    )
+
+    summary = await setup.dispatcher.run_once()
+
+    assert summary == DispatchSummary(sent=1)
+    [message] = setup.sender.sent
+    assert message.sender == "Hotel Real del Gorrión <noreply@staysync.mx>"
+    assert 'color:#ffffff;">Hotel Real del Gorrión</td>' in message.html
+    assert message.text.startswith("Hotel Real del Gorrión\n")

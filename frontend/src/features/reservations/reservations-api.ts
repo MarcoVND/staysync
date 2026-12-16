@@ -1,6 +1,6 @@
 import { ApiError } from '../../shared/api'
 import { hotelClient } from '../../shared/auth'
-import type { ReservationStatus } from '../../shared/design-system'
+import type { EmailStatus, ReservationStatus } from '../../shared/design-system'
 import type { RoomCategory } from '../../shared/room-kind'
 import type { Guest, GuestInput } from '../guests/guests-api'
 
@@ -102,4 +102,39 @@ export function createReservation(request: CreateReservationRequest): Promise<Cr
 /** True when a room of the reservation was taken by someone else: the wizard goes back to step 1. */
 export function isRoomNotAvailable(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 409 && error.code === ROOM_NOT_AVAILABLE_CODE
+}
+
+/** The emails of a reservation that can show up in «Correos enviados» (HU-29). */
+export type SentEmailType =
+  | 'reservation_confirmed'
+  | 'arrival_reminder'
+  | 'reservation_changed'
+  | 'reservation_rescheduled'
+  | 'reservation_cancelled'
+  | 'payment_receipt'
+
+export const SENT_EMAIL_TYPE_LABELS: Record<SentEmailType, string> = {
+  reservation_confirmed: 'Confirmación de reservación',
+  arrival_reminder: 'Recordatorio de llegada',
+  reservation_changed: 'Cambios en la reservación',
+  reservation_rescheduled: 'Reprogramación de fechas',
+  reservation_cancelled: 'Cancelación',
+  payment_receipt: 'Comprobante de pago',
+}
+
+/** One row of `GET /api/reservaciones/{id}/correos`. `sent_at` is empty until the provider accepts it. */
+export interface SentEmail {
+  id: number
+  type: SentEmailType
+  recipient_email: string
+  status: EmailStatus
+  created_at: string
+  sent_at: string | null
+}
+
+export const reservationEmailsQueryKey = (reservationId: number) =>
+  ['reservations', 'emails', reservationId] as const
+
+export function fetchReservationEmails(reservationId: number): Promise<SentEmail[]> {
+  return hotelClient.request<SentEmail[]>(`/reservaciones/${String(reservationId)}/correos`)
 }

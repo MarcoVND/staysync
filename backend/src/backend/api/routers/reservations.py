@@ -7,15 +7,18 @@ from backend.api.dependencies import (
     RequestContext,
     get_create_reservation,
     get_current_user,
+    get_list_reservation_emails,
     get_quote_reservation,
     get_request_context,
 )
+from backend.api.schemas.emails import SentEmailResponse
 from backend.api.schemas.reservations import (
     CreatedReservationResponse,
     CreateReservationRequest,
     QuoteReservationRequest,
     ReservationQuoteResponse,
 )
+from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
     CreateReservation,
     CreateReservationCommand,
@@ -67,3 +70,13 @@ async def create_reservation(
         )
     )
     return CreatedReservationResponse.from_created(created)
+
+
+@router.get("/{reservation_id}/correos", response_model=list[SentEmailResponse])
+async def list_reservation_emails(
+    reservation_id: int,
+    list_emails_use_case: Annotated[ListReservationEmails, Depends(get_list_reservation_emails)],
+) -> list[SentEmailResponse]:
+    """The emails tied to the reservation (tab «Correos enviados»), the newest first; 404 if it does not exist."""
+    entries = await list_emails_use_case.execute(reservation_id)
+    return [SentEmailResponse.from_entry(entry) for entry in entries]

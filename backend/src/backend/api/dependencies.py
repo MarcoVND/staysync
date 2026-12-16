@@ -25,6 +25,7 @@ from backend.application.availability import (
     HotelInventoryLoader,
 )
 from backend.application.cash import GetCurrentShift, OpenCashShift
+from backend.application.emails import GuestNotifier, ListReservationEmails
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.guests import (
     CreateGuest,
@@ -88,6 +89,7 @@ from backend.domain.ports import (
     Clock,
     DatabaseHealthCheck,
     DocumentNumberGenerator,
+    EmailLogReader,
     EmailQueue,
     ExtraChargeRepository,
     GuestRepository,
@@ -97,6 +99,7 @@ from backend.domain.ports import (
     LoginAttemptRepository,
     PasswordHasher,
     PaymentRepository,
+    ReservationEmailContextReader,
     ReservationRepository,
     RoomBookingRepository,
     RoomRepository,
@@ -140,6 +143,10 @@ from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.reservation_emails import (
+    SqlAlchemyEmailLogReader,
+    SqlAlchemyReservationEmailContextReader,
+)
 from backend.infrastructure.database.reservation_repository import (
     SqlAlchemyReservationRepository,
 )
@@ -924,6 +931,35 @@ def get_create_reservation(
     return CreateReservation(planner, guests, bookings, reservations, numbers, audit_log)
 
 
+# --- Emails to the guest (HU-29) ---
+
+
+def get_reservation_email_context_reader(
+    session: HotelScopedSession,
+) -> ReservationEmailContextReader:
+    return SqlAlchemyReservationEmailContextReader(session)
+
+
+def get_guest_notifier(
+    contexts: Annotated[
+        ReservationEmailContextReader, Depends(get_reservation_email_context_reader)
+    ],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+) -> GuestNotifier:
+    return GuestNotifier(contexts, policies, email_queue)
+
+
+def get_email_log_reader(session: HotelScopedSession) -> EmailLogReader:
+    return SqlAlchemyEmailLogReader(session)
+
+
+def get_list_reservation_emails(
+    email_log: Annotated[EmailLogReader, Depends(get_email_log_reader)],
+) -> ListReservationEmails:
+    return ListReservationEmails(email_log)
+
+
 # --- Cash shifts (HU-22) ---
 
 
@@ -961,15 +997,12 @@ def get_register_payment(
     shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
     payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
     reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
-    guests: Annotated[GuestRepository, Depends(get_guest_repository)],
     numbers: Annotated[DocumentNumberGenerator, Depends(get_document_number_generator)],
-    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> RegisterPayment:
-    return RegisterPayment(
-        shifts, payments, reservations, guests, numbers, email_queue, audit_log, clock
-    )
+    return RegisterPayment(shifts, payments, reservations, numbers, notifier, audit_log, clock)
 
 
 def get_get_receipt(

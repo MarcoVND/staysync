@@ -1,4 +1,5 @@
-from backend.domain.emails.formatting import format_date, format_local_datetime
+from backend.domain.emails.formatting import format_date, format_local_datetime, format_pesos
+from backend.domain.emails.log import EmailLogEntry
 from backend.domain.emails.message import (
     MAX_RECIPIENT_LENGTH,
     NewEmail,
@@ -22,6 +23,7 @@ __all__ = [
     "MAX_RECIPIENT_LENGTH",
     "MAX_RETRIES",
     "PLATFORM_EMAIL_TEMPLATES",
+    "EmailLogEntry",
     "EmailTemplateSpec",
     "NewEmail",
     "OutgoingEmail",
@@ -32,6 +34,7 @@ __all__ = [
     "TemplateData",
     "format_date",
     "format_local_datetime",
+    "format_pesos",
     "format_sender",
     "validate_recipient",
 ]

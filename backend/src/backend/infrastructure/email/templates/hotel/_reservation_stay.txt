@@ -1,0 +1,9 @@
+Folio: {{ folio }}
+Locación: {{ location_name }}
+Llegada: {{ check_in_date }}
+Salida: {{ check_out_date }}
+
+Habitaciones:
+{% for room in rooms %}
+- {{ room.label }}: {{ room.value }}
+{% endfor %}
