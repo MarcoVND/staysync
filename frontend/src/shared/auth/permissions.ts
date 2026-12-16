@@ -25,6 +25,8 @@ export type HotelModule =
   | 'room_types'
   | 'rooms'
   | 'seasons'
+  | 'policies'
+  | 'extra_charges'
 
 export const ROLE_MODULES: Readonly<Record<HotelRole, readonly HotelModule[]>> = {
   manager: [
@@ -40,6 +42,8 @@ export const ROLE_MODULES: Readonly<Record<HotelRole, readonly HotelModule[]>> =
     'room_types',
     'rooms',
     'seasons',
+    'policies',
+    'extra_charges',
   ],
   receptionist: [
     'reservations',
@@ -50,6 +54,8 @@ export const ROLE_MODULES: Readonly<Record<HotelRole, readonly HotelModule[]>> =
     'room_types',
     'rooms',
     'seasons',
+    'policies',
+    'extra_charges',
   ],
   housekeeping: ['housekeeping', 'locations', 'rooms'],
 }

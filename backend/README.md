@@ -233,6 +233,39 @@ Lectura para el gerente y la recepcionista (módulo `seasons`: la recepción cot
 - **Bitácora** (`entity_type = season`, solo los campos que cambian; `rates` viaja como `{room_type_id: precio}`): `season_created`, `season_updated`, y `season_deactivated` / `season_reactivated` cuando el estado es lo único que cambió.
 - Código: `domain/seasons`, `application/seasons`, `application/rates`, `api/routers/seasons.py`, `api/routers/rates.py`, `infrastructure/database/season_repository.py`. Las reglas de los campos viven en `SeasonFieldRules`; la validación de importes (`validated_money`) se comparte con los tipos de habitación.
 
+## Políticas del hotel (HU-11)
+
+Lectura para el gerente y la recepcionista (módulo `policies`); escritura solo para el gerente (`configuration`). Viven en `hotel_settings` (una fila por hotel, creada con sus valores por defecto por `provision_hotel()`).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/politicas` | Las políticas del hotel y quién las cambió por última vez |
+| `PUT /api/politicas` | Reemplaza **todas** (se envían todos los campos; falta uno: 422). Gerente |
+
+- **Campos y reglas** (422 junto al campo): `deposit_percentage` de 0 a 100 con máximo 2 decimales (50 por defecto); `hold_hours` de 1 a 8760 (24); `reschedule_validity_value` de 1 a 999 y `reschedule_validity_unit` `day` o `month` (3 meses); `check_in_time` y `check_out_time` como `HH:MM` (15:00 y 12:00); `timezone` es un nombre IANA que se valida con `zoneinfo` (`America/Mexico_City`). La migración `0008` cambia el CHECK de `hold_hours` de `>= 0` a `> 0`.
+- **Último cambio.** Cada cambio guarda `updated_by` y `updated_at`; la respuesta trae `updated_by: {id, full_name}` (vacío mientras nadie cambie los valores iniciales) y `updated_at`. Un `PUT` que no cambia nada no escribe, no audita y no mueve el «último cambio».
+- **Aplican a las reservaciones nuevas.** Cada reservación guarda su propia copia del anticipo (`reservations.deposit_percentage`, ya existe): cambiar la política no altera las que existen (`test_changing_the_policies_does_not_alter_the_reservations_that_exist`).
+- **Zona horaria.** Vive en `hotel_settings.timezone`, no en `hotels`; el rol `staysync_app` ya puede actualizar esa tabla y el aislamiento lo da RLS (política `tenant_isolation`): una consulta desde un hotel solo ve y cambia su fila. No hizo falta ningún permiso nuevo ni una función `SECURITY DEFINER`. `GET /api/auth/me` lee la zona en cada petición, así que `hotel_timezone` ya trae la nueva en la siguiente llamada. Las pruebas comprueban que desde un hotel no se puede escribir la zona de otro (`UPDATE … WHERE hotel_id = <otro>` afecta 0 filas) y que `staysync_app` sigue sin poder actualizar `hotels`.
+- **Bitácora** (`entity_type = hotel_settings`, `entity_id` = el hotel): `policies_updated` con solo los campos que cambian (las horas como `HH:MM`).
+- Código: `domain/policies`, `application/policies`, `api/routers/policies.py`, `infrastructure/database/policies_repository.py`. `GetPolicies` es la consulta que usarán HU-13 (anticipo y apartado) y los recordatorios.
+
+## Cargos extra (HU-11)
+
+Lectura para el gerente y la recepcionista (módulo `extra_charges`: la recepción aplica cargos); escritura solo para el gerente (`configuration`). Sin `DELETE`.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/cargos-extra` | Cargos **activos** por nombre. `?include_inactive=true` agrega los cerrados, solo para el gerente (otro rol: 403) |
+| `POST /api/cargos-extra` | 201. `name` y `suggested_amount` (decimal ≥ 0, 0 por defecto). Nace activo y sin `system_code` |
+| `PATCH /api/cargos-extra/{id}` | 200. Edición parcial de `name`, `suggested_amount` e `is_active`. Otro hotel o inexistente: 404 |
+
+- **Respuesta.** `{id, name, suggested_amount, is_system, is_active}`; `is_system` es «tiene `system_code`». El código nunca se expone ni se puede cambiar.
+- **Nombre único** sin distinguir mayúsculas (índice `extra_charge_types_name_lower_uq`, migración `0008`): 409 `extra_charge_name_unavailable` junto a `name`, y el índice cubre la carrera. Otro hotel puede repetirlo.
+- **Cargos del sistema** (`system_code`): no se desactivan (409 `extra_charge_is_system`, «Los cargos del sistema no se pueden desactivar»). **Sí se pueden renombrar y cambiarles el monto**: el sistema los encuentra por su `system_code` (`late_checkout`…), nunca por el nombre, así que cada hotel puede llamarlos como quiera. Uno que ya estuviera inactivo se puede reactivar.
+- **Catálogo inicial.** `provision_hotel()` crea Persona adicional (`additional_person`), Salida tardía (`late_checkout`), Mascota (`pet`) y Daños (`damages`), con monto 0, y las políticas por defecto; no hizo falta cambiar la función (la prueba `test_every_provisioned_hotel_gets_its_own_initial_catalog` lo comprueba por la API).
+- **Bitácora** (`entity_type = extra_charge_type`, solo los campos que cambian): `extra_charge_created`, `extra_charge_updated`, y `extra_charge_deactivated` / `extra_charge_reactivated` cuando el estado es lo único que cambió.
+- Código: `domain/extra_charges`, `application/extra_charges`, `api/routers/extra_charges.py`, `infrastructure/database/extra_charge_repository.py`.
+
 ## Habitaciones (HU-08)
 
 Lectura para los tres roles (módulo `rooms`: limpieza trabaja habitación por habitación); escritura solo para el gerente (`configuration`). Sin `DELETE`.

@@ -149,3 +149,16 @@ def test_the_seasons_and_the_quote_are_read_by_the_manager_and_the_receptionist(
         UserRole.MANAGER,
         UserRole.RECEPTIONIST,
     }
+
+
+def test_the_policies_and_the_extra_charges_are_read_by_the_manager_and_the_receptionist():
+    assert _module_of("GET", "/api/politicas") is Module.POLICIES
+    assert _module_of("PUT", "/api/politicas") is Module.CONFIGURATION
+    assert _module_of("GET", "/api/cargos-extra") is Module.EXTRA_CHARGES
+    assert _module_of("POST", "/api/cargos-extra") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/cargos-extra/{extra_charge_id}") is Module.CONFIGURATION
+    for module in (Module.POLICIES, Module.EXTRA_CHARGES):
+        assert {role for role in UserRole if ROLE_ACCESS[role].allows(module)} == {
+            UserRole.MANAGER,
+            UserRole.RECEPTIONIST,
+        }

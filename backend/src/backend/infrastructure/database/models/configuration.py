@@ -130,7 +130,7 @@ class HotelSettingsModel(Base):
     __table_args__ = (
         tenant_foreign_key("updated_by", "users"),
         CheckConstraint("deposit_percentage BETWEEN 0 AND 100", name="deposit_percentage_range"),
-        CheckConstraint("hold_hours >= 0", name="hold_hours_non_negative"),
+        CheckConstraint("hold_hours > 0", name="hold_hours_positive"),
         CheckConstraint("reschedule_validity_value > 0", name="reschedule_validity_positive"),
     )
 
@@ -154,7 +154,8 @@ class ExtraChargeTypeModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "extra_charge_types"
     __table_args__ = (
         tenant_unique(),
-        UniqueConstraint("hotel_id", "name"),
+        # «Mascota» and «mascota» are the same name within a hotel.
+        Index("extra_charge_types_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
         UniqueConstraint("hotel_id", "system_code"),
         CheckConstraint("suggested_amount >= 0", name="suggested_amount_non_negative"),
     )

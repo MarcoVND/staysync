@@ -12,7 +12,9 @@
       "locations",
       "room_types",
       "rooms",
-      "seasons"
+      "seasons",
+      "policies",
+      "extra_charges"
     ],
     "receptionist": [
       "reservations",
@@ -22,7 +24,9 @@
       "locations",
       "room_types",
       "rooms",
-      "seasons"
+      "seasons",
+      "policies",
+      "extra_charges"
     ],
     "housekeeping": ["housekeeping", "locations", "rooms"]
   },

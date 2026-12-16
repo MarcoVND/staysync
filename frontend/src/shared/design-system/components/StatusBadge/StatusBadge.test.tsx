@@ -55,6 +55,21 @@ describe('StatusBadge', () => {
     }
   })
 
+  it('calls a season «Activa» or «Inactiva» and an extra charge «Activo» or «Inactivo»', () => {
+    render(
+      <>
+        <StatusBadge kind="season" status="active" />
+        <StatusBadge kind="season" status="inactive" />
+        <StatusBadge kind="extra_charge" status="active" />
+        <StatusBadge kind="extra_charge" status="inactive" />
+      </>,
+    )
+
+    for (const label of ['Activa', 'Inactiva', 'Activo', 'Inactivo']) {
+      expect(screen.getByText(label)).toBeVisible()
+    }
+  })
+
   it('uses the labels the product defines', () => {
     expect(Object.values(ROOM_STATUS_APPEARANCE).map(({ label }) => label)).toEqual([
       'Disponible',

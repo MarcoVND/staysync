@@ -3,9 +3,11 @@ from datetime import date, datetime
 
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.enums import AuthTokenPurpose, LoginScope
+from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
+from backend.domain.policies import HotelPolicies, PolicyValues
 from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
 from backend.domain.seasons import Season, SeasonValues
@@ -154,6 +156,38 @@ class SeasonRepository(ABC):
     @abstractmethod
     async def update(self, season_id: int, values: SeasonValues) -> Season:
         """Save the fields and replace the rates. Raises DuplicateNameError if the name is taken."""
+
+
+class HotelPoliciesRepository(ABC):
+    """The policies of the hotel in the tenant context (`hotel_settings`: one row per hotel)."""
+
+    @abstractmethod
+    async def get(self) -> HotelPolicies | None:
+        """The policies of the hotel with who changed them last; None only if the hotel has no settings."""
+
+    @abstractmethod
+    async def save(self, values: PolicyValues, updated_by: int | None) -> HotelPolicies:
+        """Replace every policy, stamp `updated_by` and `updated_at`, and return them."""
+
+
+class ExtraChargeRepository(ABC):
+    """The catalog of extra charges of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[ExtraCharge]:
+        """Charges ordered by name (case insensitive); by default only the active ones."""
+
+    @abstractmethod
+    async def get_by_id(self, extra_charge_id: int) -> ExtraCharge | None:
+        """The charge of the hotel (active or not); None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: ExtraChargeValues) -> ExtraCharge:
+        """Persist a charge without `system_code`. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, extra_charge_id: int, values: ExtraChargeValues) -> ExtraCharge:
+        """Save the fields (never the `system_code`). Raises DuplicateNameError if the name is taken."""
 
 
 class RoomRepository(ABC):

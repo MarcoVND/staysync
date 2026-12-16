@@ -19,6 +19,7 @@ from backend.application.auth import (
     LogoutUser,
     RefreshSession,
 )
+from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.health import CheckHealth
 from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
 from backend.application.passwords import (
@@ -29,6 +30,7 @@ from backend.application.passwords import (
     RequestPasswordReset,
     ResetPassword,
 )
+from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
@@ -62,6 +64,8 @@ from backend.domain.ports import (
     Clock,
     DatabaseHealthCheck,
     EmailQueue,
+    ExtraChargeRepository,
+    HotelPoliciesRepository,
     HotelProfileReader,
     LocationRepository,
     LoginAttemptRepository,
@@ -88,11 +92,17 @@ from backend.infrastructure.database.engine import (
     create_app_session_factory,
     create_platform_session_factory,
 )
+from backend.infrastructure.database.extra_charge_repository import (
+    SqlAlchemyExtraChargeRepository,
+)
 from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
 from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
 from backend.infrastructure.database.location_repository import SqlAlchemyLocationRepository
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
+)
+from backend.infrastructure.database.policies_repository import (
+    SqlAlchemyHotelPoliciesRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
 from backend.infrastructure.database.room_repository import SqlAlchemyRoomRepository
@@ -738,3 +748,44 @@ def get_quote_stay(
     seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
 ) -> QuoteStay:
     return QuoteStay(room_types, seasons)
+
+
+def get_hotel_policies_repository(session: HotelScopedSession) -> HotelPoliciesRepository:
+    return SqlAlchemyHotelPoliciesRepository(session)
+
+
+def get_get_policies(
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+) -> GetPolicies:
+    return GetPolicies(policies)
+
+
+def get_update_policies(
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdatePolicies:
+    return UpdatePolicies(policies, audit_log)
+
+
+def get_extra_charge_repository(session: HotelScopedSession) -> ExtraChargeRepository:
+    return SqlAlchemyExtraChargeRepository(session)
+
+
+def get_list_extra_charges(
+    extra_charges: Annotated[ExtraChargeRepository, Depends(get_extra_charge_repository)],
+) -> ListExtraCharges:
+    return ListExtraCharges(extra_charges)
+
+
+def get_create_extra_charge(
+    extra_charges: Annotated[ExtraChargeRepository, Depends(get_extra_charge_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateExtraCharge:
+    return CreateExtraCharge(extra_charges, audit_log)
+
+
+def get_update_extra_charge(
+    extra_charges: Annotated[ExtraChargeRepository, Depends(get_extra_charge_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateExtraCharge:
+    return UpdateExtraCharge(extra_charges, audit_log)

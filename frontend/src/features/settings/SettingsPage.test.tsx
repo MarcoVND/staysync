@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
 import { PATH_MODULES } from '../../app/route-access'
-import { Component as SettingsPage } from './SettingsPage'
+import { Component as SettingsPage, SettingsGrid } from './SettingsPage'
 import { SETTINGS_SECTIONS } from './settings-sections'
 
 function renderHub() {
@@ -52,27 +52,43 @@ describe('SettingsPage (the Configuración hub)', () => {
       'href',
       '/config/temporadas',
     )
+    expect(screen.getByRole('link', { name: /Políticas/ })).toHaveAttribute(
+      'href',
+      '/config/politicas',
+    )
+    expect(screen.getByRole('link', { name: /Cargos extra/ })).toHaveAttribute(
+      'href',
+      '/config/cargos-extra',
+    )
     expect(screen.getByRole('link', { name: /Usuarios/ })).toHaveAttribute(
       'href',
       '/config/usuarios',
     )
   })
 
-  it('shows the sections not built yet as disabled cards that say «Próximamente»', () => {
+  it('has every section of the hotel setup built: none is left as «Próximamente»', () => {
+    expect(SETTINGS_SECTIONS.filter((section) => section.path === null)).toEqual([])
     renderHub()
 
-    const pending = SETTINGS_SECTIONS.filter((section) => section.path === null)
-    expect(pending.map((section) => section.title)).toEqual([
-      'Políticas',
-      'Cargos extra',
-    ])
-    for (const section of pending) {
-      expect(screen.queryByRole('link', { name: new RegExp(section.title) })).not.toBeInTheDocument()
-    }
-    expect(screen.getAllByText('Próximamente')).toHaveLength(pending.length)
-    expect(
-      screen.getByText('Políticas').closest('[aria-disabled="true"]'),
-    ).toBeInTheDocument()
+    expect(screen.queryByText('Próximamente')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Políticas/ })).toHaveAttribute('href', '/config/politicas')
+    expect(screen.getByRole('link', { name: /Cargos extra/ })).toHaveAttribute(
+      'href',
+      '/config/cargos-extra',
+    )
+  })
+
+  it('shows a section not built yet as a disabled card that says «Próximamente»', () => {
+    const [built] = SETTINGS_SECTIONS
+    render(
+      <MemoryRouter>
+        <SettingsGrid sections={[{ ...built!, id: 'pending', title: 'Reportes', path: null }]} />
+      </MemoryRouter>,
+    )
+
+    expect(screen.queryByRole('link', { name: /Reportes/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Próximamente')).toBeInTheDocument()
+    expect(screen.getByText('Reportes').closest('[aria-disabled="true"]')).toBeInTheDocument()
   })
 
   it('only links to pages the manager can open', () => {
