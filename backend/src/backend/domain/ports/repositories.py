@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from datetime import date, datetime
 
 from backend.domain.auth import LoginAttemptWindow
+from backend.domain.availability import RoomBooking
 from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.hotels import HotelAccess, HotelProfile
@@ -224,6 +225,17 @@ class RoomRepository(ABC):
 
         A reservation holds the room while its stay has not ended (`check_out_date > from_date`)
         and the room was not released. Ordered by check-in date, then folio.
+        """
+
+
+class RoomBookingRepository(ABC):
+    """Reads the rooms held by reservations of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_holding(self, check_in: date, check_out: date) -> list[RoomBooking]:
+        """Bookings that still hold a room (`released_at` empty) and share a night with `[check_in, check_out)`.
+
+        Ordered by room, then by check-in date, so the calendar bars come in sequence.
         """
 
 

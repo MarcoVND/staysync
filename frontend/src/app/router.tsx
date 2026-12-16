@@ -64,8 +64,11 @@ export const routes: RouteObject[] = [
         ErrorBoundary: RouteErrorBoundary,
         children: [
           privatePage('/', () => import('../features/home/HomePage')),
-          privatePage('/disponibilidad', lazyPlaceholder('AvailabilityPage')),
+          privatePage('/disponibilidad', () => import('../features/availability/AvailabilityPage')),
           privatePage('/reservaciones', lazyPlaceholder('ReservationsPage')),
+          // HU-13 and HU-14 replace these two placeholders; availability already links to them.
+          privatePage('/reservaciones/nueva', lazyPlaceholder('NewReservationPage')),
+          privatePage('/reservaciones/:id', lazyPlaceholder('ReservationDetailPage')),
           privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
           privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
           privatePage('/caja', lazyPlaceholder('CashPage')),

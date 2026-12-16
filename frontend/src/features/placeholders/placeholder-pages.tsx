@@ -2,12 +2,16 @@ import { PlaceholderPage } from './PlaceholderPage'
 
 /** One lightweight page per module that has no screen yet. Each is lazy-loaded by the router. */
 
-export function AvailabilityPage() {
-  return <PlaceholderPage title="Disponibilidad" description="Consulta qué habitaciones están libres en un rango de fechas." />
-}
-
 export function ReservationsPage() {
   return <PlaceholderPage title="Reservaciones" description="Crea, consulta y administra las reservaciones del hotel." />
+}
+
+export function NewReservationPage() {
+  return <PlaceholderPage title="Nueva reservación" description="El asistente para crear una reservación." />
+}
+
+export function ReservationDetailPage() {
+  return <PlaceholderPage title="Reservación" description="El detalle, los pagos y el estado de la reservación." />
 }
 
 export function RoomsPage() {

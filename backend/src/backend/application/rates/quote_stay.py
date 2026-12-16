@@ -1,11 +1,13 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from backend.application.shared.require_found import require_found
 from backend.domain.errors import FieldValidationError
 from backend.domain.ports import RoomTypeRepository, SeasonRepository
-from backend.domain.seasons import extra_person_cost, nightly_rate
+from backend.domain.room_types import RoomType
+from backend.domain.seasons import Season, extra_person_cost, nightly_rate
 
 MAX_QUOTED_NIGHTS = 366
 CHECK_OUT_AFTER_CHECK_IN_MESSAGE = "La salida debe ser posterior a la entrada"
@@ -47,6 +49,42 @@ class StayQuote:
     def total(self) -> Decimal:
         return sum((night.total for night in self.nights), Decimal(0))
 
+    @property
+    def average_night_total(self) -> Decimal:
+        """What a night costs on average (people included), to the cent: for stays that cross a season."""
+        return (self.total / len(self.nights)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def build_stay_quote(
+    room_type: RoomType,
+    seasons: Sequence[Season],
+    check_in: date,
+    check_out: date,
+    guests: int,
+) -> StayQuote:
+    """Price every night of `[check_in, check_out)` with already loaded seasons: no database access.
+
+    The rule shared by the quote and by the availability search, which loads the seasons once and
+    prices every room type with them. The caller has validated the dates and the guests.
+    """
+    season_names = {season.id: season.name for season in seasons}
+    extra_persons = max(0, guests - room_type.included_capacity)
+    nights = []
+    for offset in range((check_out - check_in).days):
+        night = check_in + timedelta(days=offset)
+        rate = nightly_rate(room_type, seasons, night)
+        nights.append(
+            QuotedNight(
+                night=night,
+                room_rate=rate.price,
+                season_id=rate.season_id,
+                season_name=season_names.get(rate.season_id) if rate.season_id else None,
+                extra_persons=extra_persons,
+                extra_person_rate=extra_person_cost(room_type, seasons, night),
+            )
+        )
+    return StayQuote(room_type.id, check_in, check_out, guests, tuple(nights))
+
 
 class QuoteStay:
     """The price of every night of a stay in a room type (HU-10): the query HU-12 and HU-13 reuse.
@@ -77,20 +115,4 @@ class QuoteStay:
 
         last_night = check_out - timedelta(days=1)
         seasons = await self._seasons.list_active_covering(check_in, last_night)
-        season_names = {season.id: season.name for season in seasons}
-        extra_persons = max(0, guests - room_type.included_capacity)
-        nights = []
-        for offset in range((check_out - check_in).days):
-            night = check_in + timedelta(days=offset)
-            rate = nightly_rate(room_type, seasons, night)
-            nights.append(
-                QuotedNight(
-                    night=night,
-                    room_rate=rate.price,
-                    season_id=rate.season_id,
-                    season_name=season_names.get(rate.season_id) if rate.season_id else None,
-                    extra_persons=extra_persons,
-                    extra_person_rate=extra_person_cost(room_type, seasons, night),
-                )
-            )
-        return StayQuote(room_type_id, check_in, check_out, guests, tuple(nights))
+        return build_stay_quote(room_type, seasons, check_in, check_out, guests)
