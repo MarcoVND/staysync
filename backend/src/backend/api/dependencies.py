@@ -24,6 +24,7 @@ from backend.application.availability import (
     GetAvailabilityCalendar,
     HotelInventoryLoader,
 )
+from backend.application.cash import GetCurrentShift, OpenCashShift
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.guests import (
     CreateGuest,
@@ -77,6 +78,7 @@ from backend.domain.errors import InvalidSessionError
 from backend.domain.ports import (
     AuditLog,
     AuthTokenRepository,
+    CashShiftRepository,
     Clock,
     DatabaseHealthCheck,
     DocumentNumberGenerator,
@@ -107,6 +109,7 @@ from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.document_number_generator import (
     SqlAlchemyDocumentNumberGenerator,
 )
@@ -911,3 +914,25 @@ def get_create_reservation(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> CreateReservation:
     return CreateReservation(planner, guests, bookings, reservations, numbers, audit_log)
+
+
+# --- Cash shifts (HU-22) ---
+
+
+def get_cash_shift_repository(session: HotelScopedSession) -> CashShiftRepository:
+    return SqlAlchemyCashShiftRepository(session)
+
+
+def get_open_cash_shift(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> OpenCashShift:
+    return OpenCashShift(shifts, locations, audit_log, clock)
+
+
+def get_get_current_shift(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+) -> GetCurrentShift:
+    return GetCurrentShift(shifts)

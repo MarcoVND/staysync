@@ -77,6 +77,8 @@ export const routes: RouteObject[] = [
           privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
           privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
           privatePage('/caja', lazyPlaceholder('CashPage')),
+          // The shift of the signed-in user; HU-23 (the cut) replaces this placeholder.
+          privatePage('/caja/mi-turno', lazyPlaceholder('MyShiftPage')),
           privatePage('/mantenimiento', lazyPlaceholder('MaintenancePage')),
           privatePage('/reportes', lazyPlaceholder('ReportsPage')),
           privatePage('/configuracion', () => import('../features/settings/SettingsPage')),

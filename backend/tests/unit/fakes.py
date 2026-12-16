@@ -1,8 +1,10 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from backend.domain.audit import AuditEntry
 from backend.domain.auth import LoginAttemptWindow
+from backend.domain.cash import CashShift, OpenShiftAlreadyExistsError
 from backend.domain.enums import HotelStatus, LoginScope, RoomStatus
 from backend.domain.errors import (
     DuplicateNameError,
@@ -14,6 +16,7 @@ from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.ports import (
     AuditLog,
+    CashShiftRepository,
     Clock,
     HotelProfileReader,
     LocationRepository,
@@ -475,3 +478,28 @@ class InMemoryRoomRepository(RoomRepository):
             for reservation, check_out in self.holding.get(room_id, [])
             if check_out > from_date
         ]
+
+
+class InMemoryCashShiftRepository(CashShiftRepository):
+    def __init__(self, location_names: dict[int, str] | None = None) -> None:
+        self.shifts: list[CashShift] = []
+        self._location_names = location_names or {}
+
+    async def get_open_by_user(self, user_id: int) -> CashShift | None:
+        return next((s for s in self.shifts if s.user_id == user_id and s.is_open), None)
+
+    async def open(
+        self, user_id: int, location_id: int, opening_float: Decimal, opened_at: datetime
+    ) -> CashShift:
+        if await self.get_open_by_user(user_id) is not None:
+            raise OpenShiftAlreadyExistsError
+        shift = CashShift(
+            id=len(self.shifts) + 1,
+            user_id=user_id,
+            location_id=location_id,
+            location_name=self._location_names.get(location_id, "Centro"),
+            opening_float=opening_float,
+            opened_at=opened_at,
+        )
+        self.shifts.append(shift)
+        return shift
