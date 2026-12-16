@@ -1,17 +1,19 @@
 import { z } from 'zod'
 
+import {
+  checkedText,
+  isNegativeNumber,
+  moneyRule,
+  WHOLE_NUMBER,
+} from '../../shared/forms/field-rules'
 import type { RoomCategory, RoomTypeInput } from './room-types-api'
 
 const MAX_NAME_LENGTH = 80
 const MAX_DESCRIPTION_LENGTH = 1000
 const MIN_INCLUDED_CAPACITY = 1
 const MAX_CAPACITY = 99
-const MAX_MONEY = 99_999_999.99
 
 const CATEGORIES = ['room', 'apartment'] as const satisfies readonly RoomCategory[]
-const WHOLE_NUMBER = /^\d+$/
-const MONEY = /^\d+(\.\d+)?$/
-const NEGATIVE_NUMBER = /^-\s*\d/
 
 export const ROOM_TYPE_FORM_FIELDS = [
   'name',
@@ -23,22 +25,9 @@ export const ROOM_TYPE_FORM_FIELDS = [
   'extra_person_price',
 ] as const
 
-/**
- * A text field whose rule returns the message to show, or nothing when the value is fine. The issue
- * is `continue`able: the form-level rule (máxima ≥ incluida) still runs while another field is wrong.
- */
-function checkedText(rule: (value: string) => string | undefined) {
-  return z.string().trim().check((context) => {
-    const message = rule(context.value)
-    if (message) {
-      context.issues.push({ code: 'custom', message, input: context.value, continue: true })
-    }
-  })
-}
-
 function includedCapacityRule(value: string): string | undefined {
   if (value === '') return 'Escribe la capacidad incluida'
-  if (NEGATIVE_NUMBER.test(value)) return `La capacidad incluida debe ser al menos ${MIN_INCLUDED_CAPACITY}`
+  if (isNegativeNumber(value)) return `La capacidad incluida debe ser al menos ${MIN_INCLUDED_CAPACITY}`
   if (!WHOLE_NUMBER.test(value)) return 'Usa un número entero'
   const capacity = Number(value)
   if (capacity < MIN_INCLUDED_CAPACITY) {
@@ -50,20 +39,9 @@ function includedCapacityRule(value: string): string | undefined {
 
 function maxCapacityRule(value: string): string | undefined {
   if (value === '') return 'Escribe la capacidad máxima'
-  if (NEGATIVE_NUMBER.test(value) || !WHOLE_NUMBER.test(value)) return 'Usa un número entero'
+  if (isNegativeNumber(value) || !WHOLE_NUMBER.test(value)) return 'Usa un número entero'
   if (Number(value) > MAX_CAPACITY) return `La capacidad no puede ser mayor que ${MAX_CAPACITY}`
   return undefined
-}
-
-function moneyRule(emptyMessage: string, negativeMessage: string) {
-  return (value: string): string | undefined => {
-    if (value === '') return emptyMessage
-    if (NEGATIVE_NUMBER.test(value)) return negativeMessage
-    if (!MONEY.test(value)) return 'Escribe un monto, por ejemplo 850 o 850.50'
-    if (/\.\d{3,}$/.test(value)) return 'Usa máximo 2 decimales'
-    if (Number(value) > MAX_MONEY) return 'El monto es demasiado grande'
-    return undefined
-  }
 }
 
 /**

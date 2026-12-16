@@ -55,6 +55,10 @@ export const LOCATION_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance>
   inactive: { label: 'Inactiva', token: '--status-catalog-inactive' },
 }
 
+/** Seasons are feminine too. */
+export const SEASON_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> =
+  LOCATION_STATUS_APPEARANCE
+
 export const ROOM_TYPE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> = {
   active: { label: 'Activo', token: '--status-catalog-active' },
   inactive: { label: 'Inactivo', token: '--status-catalog-inactive' },

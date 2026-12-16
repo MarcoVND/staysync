@@ -99,6 +99,8 @@ class SeasonModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "seasons"
     __table_args__ = (
         tenant_unique(),
+        # «Semana Santa» and «semana santa» are the same name within a hotel.
+        Index("seasons_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
         CheckConstraint("end_date >= start_date", name="valid_date_range"),
     )
 

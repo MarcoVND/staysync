@@ -48,6 +48,10 @@ describe('SettingsPage (the Configuración hub)', () => {
       'href',
       '/config/habitaciones',
     )
+    expect(screen.getByRole('link', { name: /Temporadas/ })).toHaveAttribute(
+      'href',
+      '/config/temporadas',
+    )
     expect(screen.getByRole('link', { name: /Usuarios/ })).toHaveAttribute(
       'href',
       '/config/usuarios',
@@ -59,7 +63,6 @@ describe('SettingsPage (the Configuración hub)', () => {
 
     const pending = SETTINGS_SECTIONS.filter((section) => section.path === null)
     expect(pending.map((section) => section.title)).toEqual([
-      'Temporadas',
       'Políticas',
       'Cargos extra',
     ])
@@ -68,7 +71,7 @@ describe('SettingsPage (the Configuración hub)', () => {
     }
     expect(screen.getAllByText('Próximamente')).toHaveLength(pending.length)
     expect(
-      screen.getByText('Temporadas').closest('[aria-disabled="true"]'),
+      screen.getByText('Políticas').closest('[aria-disabled="true"]'),
     ).toBeInTheDocument()
   })
 

@@ -29,8 +29,15 @@ from backend.application.passwords import (
     RequestPasswordReset,
     ResetPassword,
 )
+from backend.application.rates import QuoteStay
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
+from backend.application.seasons import (
+    CreateSeason,
+    ListSeasons,
+    SeasonFieldRules,
+    UpdateSeason,
+)
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
 from backend.application.users import (
     CreateUser,
@@ -61,6 +68,7 @@ from backend.domain.ports import (
     PasswordHasher,
     RoomRepository,
     RoomTypeRepository,
+    SeasonRepository,
     TenantContext,
     TokenGenerator,
     TokenHasher,
@@ -89,6 +97,7 @@ from backend.infrastructure.database.login_attempt_repository import (
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
 from backend.infrastructure.database.room_repository import SqlAlchemyRoomRepository
 from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomTypeRepository
+from backend.infrastructure.database.season_repository import SqlAlchemySeasonRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from backend.infrastructure.security import (
@@ -690,3 +699,42 @@ def get_update_room(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> UpdateRoom:
     return UpdateRoom(rooms, field_rules, hotel_profiles, clock, audit_log)
+
+
+def get_season_repository(session: HotelScopedSession) -> SeasonRepository:
+    return SqlAlchemySeasonRepository(session)
+
+
+def get_season_field_rules(
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+) -> SeasonFieldRules:
+    return SeasonFieldRules(room_types)
+
+
+def get_list_seasons(
+    seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
+) -> ListSeasons:
+    return ListSeasons(seasons)
+
+
+def get_create_season(
+    seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
+    field_rules: Annotated[SeasonFieldRules, Depends(get_season_field_rules)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateSeason:
+    return CreateSeason(seasons, field_rules, audit_log)
+
+
+def get_update_season(
+    seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
+    field_rules: Annotated[SeasonFieldRules, Depends(get_season_field_rules)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateSeason:
+    return UpdateSeason(seasons, field_rules, audit_log)
+
+
+def get_quote_stay(
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+    seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
+) -> QuoteStay:
+    return QuoteStay(room_types, seasons)

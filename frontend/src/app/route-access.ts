@@ -14,6 +14,7 @@ export const PATH_MODULES = {
   '/config/locaciones': ['configuration'],
   '/config/tipos': ['configuration'],
   '/config/habitaciones': ['configuration'],
+  '/config/temporadas': ['configuration'],
   '/config/usuarios': ['users'],
   '/config/usuarios/:id': ['users'],
   '/mis-tareas': ['housekeeping'],

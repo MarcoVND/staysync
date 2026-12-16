@@ -8,6 +8,7 @@ from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
+from backend.domain.seasons import Season, SeasonValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.tokens import AuthToken, NewAuthToken
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
@@ -129,6 +130,30 @@ class RoomTypeRepository(ABC):
     @abstractmethod
     async def update(self, room_type_id: int, values: RoomTypeValues) -> RoomType:
         """Save the fields and return the room type. Raises DuplicateNameError if the name is taken."""
+
+
+class SeasonRepository(ABC):
+    """Seasons of the hotel, with their rates, in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[Season]:
+        """Seasons ordered by start date, then id; by default only the active ones."""
+
+    @abstractmethod
+    async def list_active_covering(self, first_night: date, last_night: date) -> list[Season]:
+        """The active seasons with any night between the two dates (both included)."""
+
+    @abstractmethod
+    async def get_by_id(self, season_id: int) -> Season | None:
+        """The season of the hotel (active or not); None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: SeasonValues) -> Season:
+        """Persist a season with its rates. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, season_id: int, values: SeasonValues) -> Season:
+        """Save the fields and replace the rates. Raises DuplicateNameError if the name is taken."""
 
 
 class RoomRepository(ABC):

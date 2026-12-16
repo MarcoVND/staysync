@@ -315,12 +315,12 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 
 ### seasons
 
-**Función:** define las temporadas de cada hotel por rango de fechas. Si dos temporadas se traslapan, el sistema avisa y se aplica la de mayor `priority`. **Satisface:** RF-09, RF-10; HU-10.
+**Función:** define las temporadas de cada hotel por rango de fechas. Si dos temporadas se traslapan, el sistema avisa (el traslape se guarda igual) y se aplica la de mayor `priority`; si empatan, la que empezó más tarde y, si también empatan, la de menor `id`. Una temporada no se borra: se desactiva (`is_active = false`). **Satisface:** RF-09, RF-10; HU-10.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No |  | Nombre (por ejemplo, Semana Santa) |
+| `name` | varchar(80) | No | Índice único `(hotel_id, lower(name))` | Nombre (por ejemplo, Semana Santa); no se repite dentro del hotel, sin distinguir mayúsculas de minúsculas, ni siquiera con una temporada desactivada |
 | `start_date` | date | No |  | Primer día |
 | `end_date` | date | No |  | Último día, inclusivo; no anterior al inicio |
 | `priority` | smallint | No | 0 | Desempate cuando se traslapan |
@@ -329,7 +329,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 
 ### season_rates
 
-**Función:** guarda el precio por noche de cada tipo de habitación dentro de cada temporada. Es una tabla intermedia (relación muchos a muchos entre temporadas y tipos); las llaves compuestas exigen que temporada y tipo sean del mismo hotel. **Satisface:** RF-09, RF-10; HU-10.
+**Función:** guarda el precio por noche de cada tipo de habitación dentro de cada temporada. Un tipo sin renglón aquí usa su `base_price` en esa temporada. El costo por persona extra no varía por temporada: siempre es el `extra_person_price` del tipo. Es una tabla intermedia (relación muchos a muchos entre temporadas y tipos); las llaves compuestas exigen que temporada y tipo sean del mismo hotel. **Satisface:** RF-09, RF-10; HU-10.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |

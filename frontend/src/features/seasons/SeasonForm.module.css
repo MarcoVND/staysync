@@ -1,0 +1,42 @@
+/* Two related fields side by side when there is room, stacked on a phone. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  column-gap: var(--space-4);
+}
+
+.ratesSection {
+  margin-top: var(--space-2);
+}
+
+.ratesTitle {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.ratesHelp {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.typeName {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.basePrice {
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.rateInput {
+  min-width: 7rem;
+}
+
+.rateError {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-danger);
+}
