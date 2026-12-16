@@ -19,6 +19,11 @@ from backend.application.auth import (
     LogoutUser,
     RefreshSession,
 )
+from backend.application.availability import (
+    FindAvailableRooms,
+    GetAvailabilityCalendar,
+    HotelInventoryLoader,
+)
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.health import CheckHealth
 from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
@@ -71,6 +76,7 @@ from backend.domain.ports import (
     LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
+    RoomBookingRepository,
     RoomRepository,
     RoomTypeRepository,
     SeasonRepository,
@@ -109,6 +115,9 @@ from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.room_booking_repository import (
+    SqlAlchemyRoomBookingRepository,
+)
 from backend.infrastructure.database.room_repository import SqlAlchemyRoomRepository
 from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomTypeRepository
 from backend.infrastructure.database.season_repository import SqlAlchemySeasonRepository
@@ -756,6 +765,31 @@ def get_quote_stay(
     seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
 ) -> QuoteStay:
     return QuoteStay(room_types, seasons)
+
+
+def get_room_booking_repository(session: HotelScopedSession) -> RoomBookingRepository:
+    return SqlAlchemyRoomBookingRepository(session)
+
+
+def get_hotel_inventory_loader(
+    rooms: Annotated[RoomRepository, Depends(get_room_repository)],
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+    bookings: Annotated[RoomBookingRepository, Depends(get_room_booking_repository)],
+) -> HotelInventoryLoader:
+    return HotelInventoryLoader(rooms, room_types, bookings)
+
+
+def get_find_available_rooms(
+    inventory: Annotated[HotelInventoryLoader, Depends(get_hotel_inventory_loader)],
+    seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
+) -> FindAvailableRooms:
+    return FindAvailableRooms(inventory, seasons)
+
+
+def get_get_availability_calendar(
+    inventory: Annotated[HotelInventoryLoader, Depends(get_hotel_inventory_loader)],
+) -> GetAvailabilityCalendar:
+    return GetAvailabilityCalendar(inventory)
 
 
 def get_hotel_policies_repository(session: HotelScopedSession) -> HotelPoliciesRepository:

@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 from backend.api.error_handlers import register_error_handlers
 from backend.api.routers import (
     auth,
+    availability,
     extra_charges,
     health,
     locations,
@@ -37,6 +38,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(rates.router)
     api_router.include_router(policies.router)
     api_router.include_router(extra_charges.router)
+    api_router.include_router(availability.router)
     return api_router
 
 
