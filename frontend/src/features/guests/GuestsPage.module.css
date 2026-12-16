@@ -1,0 +1,9 @@
+.search {
+  max-width: 28rem;
+  margin-bottom: var(--space-4);
+}
+
+.nameLink {
+  color: var(--text-link);
+  font-weight: var(--weight-semibold);
+}

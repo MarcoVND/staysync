@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date
 
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from backend.infrastructure.database.models import (
     GuestModel,
     ReservationModel,
     ReservationRoomModel,
+    RoomModel,
 )
 
 
@@ -57,3 +59,12 @@ class SqlAlchemyRoomBookingRepository(RoomBookingRepository):
             )
             for row in rows
         ]
+
+    async def lock_rooms(self, room_ids: Sequence[int]) -> None:
+        # Ordered by id: two reservations of overlapping room sets lock them in the same order.
+        await self._session.execute(
+            select(RoomModel.id)
+            .where(RoomModel.id.in_(room_ids))
+            .order_by(RoomModel.id)
+            .with_for_update()
+        )

@@ -13,6 +13,7 @@ describe('menu config', () => {
       'Inicio',
       'Disponibilidad',
       'Reservaciones',
+      'Huéspedes',
       'Habitaciones',
       'Limpieza',
       'Caja',
@@ -27,6 +28,7 @@ describe('menu config', () => {
     const labels = labelsFor('receptionist')
 
     expect(labels).toContain('Caja')
+    expect(labels).toContain('Huéspedes')
     expect(labels).not.toContain('Reportes')
     expect(labels).not.toContain('Configuración')
     expect(labels).not.toContain('Usuarios')

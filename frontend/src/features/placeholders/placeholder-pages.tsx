@@ -6,10 +6,6 @@ export function ReservationsPage() {
   return <PlaceholderPage title="Reservaciones" description="Crea, consulta y administra las reservaciones del hotel." />
 }
 
-export function NewReservationPage() {
-  return <PlaceholderPage title="Nueva reservación" description="El asistente para crear una reservación." />
-}
-
 export function ReservationDetailPage() {
   return <PlaceholderPage title="Reservación" description="El detalle, los pagos y el estado de la reservación." />
 }

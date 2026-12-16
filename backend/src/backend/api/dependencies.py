@@ -25,6 +25,12 @@ from backend.application.availability import (
     HotelInventoryLoader,
 )
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
+from backend.application.guests import (
+    CreateGuest,
+    GetGuest,
+    SearchGuests,
+    UpdateGuest,
+)
 from backend.application.health import CheckHealth
 from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
 from backend.application.passwords import (
@@ -37,6 +43,11 @@ from backend.application.passwords import (
 )
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
+from backend.application.reservations import (
+    CreateReservation,
+    QuoteReservation,
+    ReservationPlanner,
+)
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
 from backend.application.seasons import (
@@ -71,11 +82,13 @@ from backend.domain.ports import (
     DocumentNumberGenerator,
     EmailQueue,
     ExtraChargeRepository,
+    GuestRepository,
     HotelPoliciesRepository,
     HotelProfileReader,
     LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
+    ReservationRepository,
     RoomBookingRepository,
     RoomRepository,
     RoomTypeRepository,
@@ -105,6 +118,7 @@ from backend.infrastructure.database.engine import (
 from backend.infrastructure.database.extra_charge_repository import (
     SqlAlchemyExtraChargeRepository,
 )
+from backend.infrastructure.database.guest_repository import SqlAlchemyGuestRepository
 from backend.infrastructure.database.health import SqlAlchemyDatabaseHealthCheck
 from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
 from backend.infrastructure.database.location_repository import SqlAlchemyLocationRepository
@@ -115,6 +129,9 @@ from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.reservation_repository import (
+    SqlAlchemyReservationRepository,
+)
 from backend.infrastructure.database.room_booking_repository import (
     SqlAlchemyRoomBookingRepository,
 )
@@ -792,6 +809,34 @@ def get_get_availability_calendar(
     return GetAvailabilityCalendar(inventory)
 
 
+def get_guest_repository(session: HotelScopedSession) -> GuestRepository:
+    return SqlAlchemyGuestRepository(session)
+
+
+def get_search_guests(
+    guests: Annotated[GuestRepository, Depends(get_guest_repository)],
+) -> SearchGuests:
+    return SearchGuests(guests)
+
+
+def get_get_guest(guests: Annotated[GuestRepository, Depends(get_guest_repository)]) -> GetGuest:
+    return GetGuest(guests)
+
+
+def get_create_guest(
+    guests: Annotated[GuestRepository, Depends(get_guest_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateGuest:
+    return CreateGuest(guests, audit_log)
+
+
+def get_update_guest(
+    guests: Annotated[GuestRepository, Depends(get_guest_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateGuest:
+    return UpdateGuest(guests, audit_log)
+
+
 def get_hotel_policies_repository(session: HotelScopedSession) -> HotelPoliciesRepository:
     return SqlAlchemyHotelPoliciesRepository(session)
 
@@ -831,3 +876,38 @@ def get_update_extra_charge(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> UpdateExtraCharge:
     return UpdateExtraCharge(extra_charges, audit_log)
+
+
+# --- Reservations (HU-13) ---
+
+
+def get_reservation_repository(session: HotelScopedSession) -> ReservationRepository:
+    return SqlAlchemyReservationRepository(session)
+
+
+def get_reservation_planner(
+    rooms: Annotated[RoomRepository, Depends(get_room_repository)],
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+    seasons: Annotated[SeasonRepository, Depends(get_season_repository)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    bookings: Annotated[RoomBookingRepository, Depends(get_room_booking_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ReservationPlanner:
+    return ReservationPlanner(rooms, room_types, seasons, policies, bookings, clock)
+
+
+def get_quote_reservation(
+    planner: Annotated[ReservationPlanner, Depends(get_reservation_planner)],
+) -> QuoteReservation:
+    return QuoteReservation(planner)
+
+
+def get_create_reservation(
+    planner: Annotated[ReservationPlanner, Depends(get_reservation_planner)],
+    guests: Annotated[GuestRepository, Depends(get_guest_repository)],
+    bookings: Annotated[RoomBookingRepository, Depends(get_room_booking_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    numbers: Annotated[DocumentNumberGenerator, Depends(get_document_number_generator)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateReservation:
+    return CreateReservation(planner, guests, bookings, reservations, numbers, audit_log)

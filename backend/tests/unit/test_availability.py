@@ -1,5 +1,6 @@
 """HU-12: the availability rule, the stay range and the two queries, without a database."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -175,6 +176,7 @@ class InMemoryRoomBookingRepository(RoomBookingRepository):
     def __init__(self) -> None:
         self.bookings: list[RoomBooking] = []
         self.calls = 0
+        self.locked: list[list[int]] = []
 
     async def list_holding(self, check_in: date, check_out: date) -> list[RoomBooking]:
         self.calls += 1
@@ -183,6 +185,9 @@ class InMemoryRoomBookingRepository(RoomBookingRepository):
             for b in self.bookings
             if b.released_at is None and b.check_in < check_out and b.check_out > check_in
         ]
+
+    async def lock_rooms(self, room_ids: Sequence[int]) -> None:
+        self.locked.append(list(room_ids))
 
 
 class World:

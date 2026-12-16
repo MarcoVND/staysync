@@ -1,14 +1,17 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import date, datetime
 
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.availability import RoomBooking
 from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
+from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.policies import HotelPolicies, PolicyValues
+from backend.domain.reservations import NewReservation
 from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
 from backend.domain.seasons import Season, SeasonValues
@@ -236,6 +239,50 @@ class RoomBookingRepository(ABC):
         """Bookings that still hold a room (`released_at` empty) and share a night with `[check_in, check_out)`.
 
         Ordered by room, then by check-in date, so the calendar bars come in sequence.
+        """
+
+    @abstractmethod
+    async def lock_rooms(self, room_ids: Sequence[int]) -> None:
+        """Lock the rooms until the end of the transaction (`SELECT ... FOR UPDATE`, in id order).
+
+        Two reservations of the same room take the lock one after the other: the second one waits,
+        then reads the bookings of the first one. The fixed order prevents deadlocks.
+        """
+
+
+class GuestRepository(ABC):
+    """The guest catalog of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def search(self, terms: Sequence[str], limit: int) -> list[Guest]:
+        """Guests whose name, phone or email contain every term (already normalized), ordered by name.
+
+        The comparison ignores letter case and accents. No terms lists the first `limit` guests.
+        """
+
+    @abstractmethod
+    async def get_by_id(self, guest_id: int) -> Guest | None: ...
+
+    @abstractmethod
+    async def add(self, values: GuestValues) -> Guest: ...
+
+    @abstractmethod
+    async def update(self, guest_id: int, values: GuestValues) -> Guest: ...
+
+    @abstractmethod
+    async def list_reservations(self, guest_id: int) -> list[GuestReservation]:
+        """Every reservation of the guest, the newest first."""
+
+
+class ReservationRepository(ABC):
+    """Stores reservations of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def add(self, new_reservation: NewReservation) -> int:
+        """Persist the reservation with its rooms, frozen nights and first status; returns its id.
+
+        Raises RoomNotAvailableError if the database refuses an overlapping stay
+        (`reservation_rooms_no_overlap`): the last defense when two requests race.
         """
 
 
