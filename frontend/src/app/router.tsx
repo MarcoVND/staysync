@@ -73,6 +73,7 @@ export const routes: RouteObject[] = [
           privatePage('/reportes', lazyPlaceholder('ReportsPage')),
           privatePage('/configuracion', () => import('../features/settings/SettingsPage')),
           privatePage('/config/locaciones', () => import('../features/locations/LocationsPage')),
+          privatePage('/config/tipos', () => import('../features/room-types/RoomTypesPage')),
           privatePage('/config/usuarios', () => import('../features/users/UsersPage')),
           privatePage('/config/usuarios/:id', () => import('../features/users/UserDetailPage')),
           privatePage('/mis-tareas', lazyPlaceholder('MyTasksPage')),

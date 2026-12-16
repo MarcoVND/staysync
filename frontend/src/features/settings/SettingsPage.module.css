@@ -26,12 +26,17 @@
 }
 
 .link {
+  text-decoration: none;
   transition: border-color var(--duration-fast) var(--ease-out);
 }
 
 .link:hover {
   border-color: var(--text-secondary);
   background: var(--surface-hover);
+}
+
+.link:hover .title {
+  text-decoration: underline;
 }
 
 .icon {

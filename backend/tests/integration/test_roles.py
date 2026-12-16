@@ -67,7 +67,14 @@ async def test_housekeeping_is_forbidden_from_reports(
         (
             UserRole.RECEPTIONIST,
             "reservations",
-            ["reservations", "front_desk", "cash_register", "housekeeping", "locations"],
+            [
+                "reservations",
+                "front_desk",
+                "cash_register",
+                "housekeeping",
+                "locations",
+                "room_types",
+            ],
         ),
         (UserRole.MANAGER, "dashboard", None),
     ],

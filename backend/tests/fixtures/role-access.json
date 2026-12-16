@@ -9,9 +9,17 @@
       "reports",
       "configuration",
       "users",
-      "locations"
+      "locations",
+      "room_types"
     ],
-    "receptionist": ["reservations", "front_desk", "cash_register", "housekeeping", "locations"],
+    "receptionist": [
+      "reservations",
+      "front_desk",
+      "cash_register",
+      "housekeeping",
+      "locations",
+      "room_types"
+    ],
     "housekeeping": ["housekeeping", "locations"]
   },
   "platform": {

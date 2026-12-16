@@ -76,6 +76,8 @@ recursos (`{"resource": ...}`), en 422 y 409 de campo (`{campo: [mensajes]}`, el
 | 409 | `location_name_unavailable` | Ya hay una locación con ese nombre en el hotel (sin distinguir mayúsculas). `details: {"name": [mensaje]}` |
 | 409 | `location_has_active_rooms` | «Desactiva primero sus habitaciones». `details: {"active_rooms": n}` |
 | 409 | `location_has_housekeeping_users` | La locación aún tiene personal de limpieza activo asignado (el mensaje dice cuántas personas). `details: {"housekeeping_users": n}` |
+| 409 | `room_type_name_unavailable` | Ya hay un tipo de habitación con ese nombre en el hotel (sin distinguir mayúsculas). `details: {"name": [mensaje]}` |
+| 409 | `room_type_has_active_rooms` | «Desactiva primero sus habitaciones». `details: {"active_rooms": n}` |
 | 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
@@ -148,7 +150,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 - **Proteger una ruta.** Cada ruta no pública declara su permiso con `dependencies=[Depends(require_module(Module.REPORTS))]`
   o, si es de cualquier rol autenticado, `Depends(require_authenticated_role())` (`api/access_control.py`). Sin sesión: 401;
   rol sin el módulo: 403 `forbidden` «No tienes permiso para realizar esta acción».
-- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations`: los tres roles) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones.
+- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations`: los tres roles; `room_types`: gerente y recepcionista) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones y de tipos de habitación.
 - **Pruebas.** `tests/unit/test_access_matrix.py` recorre todas las rutas y falla si alguna no pública no declara su permiso;
   `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
@@ -194,6 +196,23 @@ Lectura para los tres roles (módulo `locations`); escritura solo para el gerent
 - **Bitácora** (`entity_type = location`, solo los campos que cambian): `location_created`, `location_updated`, y `location_deactivated` / `location_reactivated` cuando el estado es lo único que cambió.
 - Código: `application/locations`, `api/routers/locations.py`, `infrastructure/database/location_repository.py`. Las reglas de los campos viven en `LocationFieldRules`.
 
+## Tipos de habitación (HU-07)
+
+Lectura para el gerente y la recepcionista (módulo `room_types`: la recepción lo necesitará para la disponibilidad; limpieza no); escritura solo para el gerente (`configuration`). Sin `DELETE`. El departamento (HU-09) es un tipo con `category = apartment`: la categoría solo cambia la etiqueta, ninguna regla la consulta.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/tipos-habitacion` | Tipos **activos** por nombre, con `rooms_count` (habitaciones asignadas) y `active_rooms_count`. `?include_inactive=true` agrega los cerrados, solo para el gerente (otro rol: 403) |
+| `POST /api/tipos-habitacion` | 201 con el tipo. Obligatorios: `name`, `included_capacity`, `max_capacity`, `base_price`. Opcionales: `category` (`room` por defecto o `apartment`), `description`, `extra_person_price` (0 por defecto) |
+| `PATCH /api/tipos-habitacion/{id}` | 200 con el tipo. Edición parcial de todos los campos más `is_active`; `description: null` borra la descripción (un `null` en los demás campos cuenta como no enviado). Otro hotel o inexistente: 404 |
+
+- **Importes en JSON.** `base_price` y `extra_person_price` son **cadenas decimales con 2 decimales** (`"850.00"`), nunca flotantes; en Python son `Decimal` (`numeric(10,2)` en la base de datos). Al recibirlos se aceptan cadenas o números, se rechazan más de 2 decimales y se normalizan a 2 (`"800"` y `"800.00"` son el mismo valor para la comparación y la bitácora). Esta es la convención para todos los importes de la API.
+- **Validaciones (422, un mensaje junto al campo):** nombre obligatorio (máx. 80); capacidad incluida de 1 a 99; capacidad máxima no menor que la incluida (mensaje en `max_capacity`, también si solo se edita una de las dos) y de 99 como máximo; precios no negativos, de 2 decimales como máximo y hasta `99999999.99`; descripción de 1000 caracteres como máximo. La base de datos repite los CHECK (`max_capacity_min`, `base_price_non_negative`...).
+- **Nombre único sin distinguir mayúsculas** por hotel: índice único `room_types_name_lower_uq (hotel_id, lower(name))` (migración `0005`); 409 `room_type_name_unavailable` junto al campo `name`, y el índice cubre la carrera.
+- **Desactivar** se rechaza con 409 `room_type_has_active_rooms` mientras el tipo tenga habitaciones activas (HU-08 las creará; las pruebas las insertan directo). Un tipo con habitaciones solo inactivas sí se puede desactivar y conserva sus habitaciones. Reactivar siempre se puede.
+- **Bitácora** (`entity_type = room_type`, solo los campos que cambian; los importes como texto de 2 decimales): `room_type_created`, `room_type_updated`, y `room_type_deactivated` / `room_type_reactivated` cuando el estado es lo único que cambió.
+- Código: `application/room_types`, `api/routers/room_types.py`, `infrastructure/database/room_type_repository.py`. Las reglas de los campos viven en `RoomTypeFieldRules`.
+
 ## Recuperar contraseña y activar cuenta (HU-02)
 
 Tres rutas públicas (sin sesión; el hotel sale del correo o del enlace). Una sola pantalla del frontend atiende los dos enlaces: el de recuperación (`/restablecer`) y el de alta de HU-03 (`/activar-cuenta`).
@@ -230,7 +249,7 @@ uv run mypy src                                   # tipos (estricto)
 ## Base de datos multi-tenant
 
 El esquema (31 tablas, 19 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md`. Lo crea
-la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`; `0003_email_delivery` los datos de entrega de correos; `0004_location_name_case_insensitive` el índice único del nombre de las locaciones. Los modelos SQLAlchemy están en
+la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`; `0003_email_delivery` los datos de entrega de correos; `0004_location_name_case_insensitive` y `0005_room_type_name_case_insensitive` los índices únicos (sin distinguir mayúsculas) del nombre de las locaciones y de los tipos de habitación. Los modelos SQLAlchemy están en
 `src/backend/infrastructure/database/models/` (un módulo por área).
 
 - **Tres roles de PostgreSQL.** El dueño del esquema (`staysync`) solo migra. La API de los hoteles se

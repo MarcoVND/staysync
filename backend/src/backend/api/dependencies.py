@@ -29,6 +29,7 @@ from backend.application.passwords import (
     RequestPasswordReset,
     ResetPassword,
 )
+from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
 from backend.application.users import (
     CreateUser,
@@ -57,6 +58,7 @@ from backend.domain.ports import (
     LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
+    RoomTypeRepository,
     TenantContext,
     TokenGenerator,
     TokenHasher,
@@ -83,6 +85,7 @@ from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomTypeRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from backend.infrastructure.security import (
@@ -625,3 +628,27 @@ def get_update_location(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> UpdateLocation:
     return UpdateLocation(locations, audit_log)
+
+
+def get_room_type_repository(session: HotelScopedSession) -> RoomTypeRepository:
+    return SqlAlchemyRoomTypeRepository(session)
+
+
+def get_list_room_types(
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+) -> ListRoomTypes:
+    return ListRoomTypes(room_types)
+
+
+def get_create_room_type(
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateRoomType:
+    return CreateRoomType(room_types, audit_log)
+
+
+def get_update_room_type(
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateRoomType:
+    return UpdateRoomType(room_types, audit_log)

@@ -121,3 +121,13 @@ def test_the_locations_are_read_by_every_role_but_written_only_by_the_manager():
     assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.CONFIGURATION)} == {
         UserRole.MANAGER
     }
+
+
+def test_the_room_types_are_read_by_the_manager_and_the_receptionist_and_written_by_the_manager():
+    assert _module_of("GET", "/api/tipos-habitacion") is Module.ROOM_TYPES
+    assert _module_of("POST", "/api/tipos-habitacion") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/tipos-habitacion/{room_type_id}") is Module.CONFIGURATION
+    assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.ROOM_TYPES)} == {
+        UserRole.MANAGER,
+        UserRole.RECEPTIONIST,
+    }

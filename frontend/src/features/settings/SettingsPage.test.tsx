@@ -40,6 +40,10 @@ describe('SettingsPage (the Configuración hub)', () => {
       'href',
       '/config/locaciones',
     )
+    expect(screen.getByRole('link', { name: /Tipos de habitación/ })).toHaveAttribute(
+      'href',
+      '/config/tipos',
+    )
     expect(screen.getByRole('link', { name: /Usuarios/ })).toHaveAttribute(
       'href',
       '/config/usuarios',
@@ -51,7 +55,6 @@ describe('SettingsPage (the Configuración hub)', () => {
 
     const pending = SETTINGS_SECTIONS.filter((section) => section.path === null)
     expect(pending.map((section) => section.title)).toEqual([
-      'Tipos de habitación',
       'Habitaciones',
       'Temporadas',
       'Políticas',

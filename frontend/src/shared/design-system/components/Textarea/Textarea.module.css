@@ -1,0 +1,7 @@
+/* The shared control look has a fixed height for single-line fields: a text area grows instead. */
+.textarea {
+  min-height: calc(var(--control-height) * 2);
+  padding-block: var(--space-2);
+  line-height: var(--leading-normal, 1.5);
+  resize: vertical;
+}

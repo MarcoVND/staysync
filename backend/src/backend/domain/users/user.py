@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum, StrEnum
+from enum import StrEnum
 
 MAX_FULL_NAME_LENGTH = 120  # column `users.full_name`
 MAX_EMAIL_LENGTH = 160  # column `users.email`
@@ -50,15 +50,6 @@ def is_valid_email(normalized_email: str) -> bool:
 
 # Actions of the audit log that change a user; the latest of them is the "last modification".
 USER_MODIFICATION_ACTIONS = ("user_updated", "user_deactivated", "user_reactivated")
-
-
-class Unset(Enum):
-    """Marks a field the caller did not send in a partial update (`None` is a real value for a location)."""
-
-    UNSET = "unset"
-
-
-UNSET = Unset.UNSET
 
 
 @dataclass(frozen=True, slots=True)

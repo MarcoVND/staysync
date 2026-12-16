@@ -60,6 +60,7 @@ async def test_login_with_valid_credentials(client: httpx.AsyncClient, create_us
             "configuration",
             "users",
             "locations",
+            "room_types",
         ],
     }
 
