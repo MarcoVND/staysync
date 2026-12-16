@@ -76,6 +76,11 @@ export const routes: RouteObject[] = [
           privatePage('/config/tipos', () => import('../features/room-types/RoomTypesPage')),
           privatePage('/config/habitaciones', () => import('../features/rooms/RoomsPage')),
           privatePage('/config/temporadas', () => import('../features/seasons/SeasonsPage')),
+          privatePage('/config/politicas', () => import('../features/policies/PoliciesPage')),
+          privatePage(
+            '/config/cargos-extra',
+            () => import('../features/extra-charges/ExtraChargesPage'),
+          ),
           privatePage('/config/usuarios', () => import('../features/users/UsersPage')),
           privatePage('/config/usuarios/:id', () => import('../features/users/UserDetailPage')),
           privatePage('/mis-tareas', lazyPlaceholder('MyTasksPage')),

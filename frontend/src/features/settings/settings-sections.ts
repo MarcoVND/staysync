@@ -58,14 +58,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     title: 'Políticas',
     description: 'Anticipo, apartado, horarios y zona horaria.',
     icon: ScrollText,
-    path: null,
+    path: '/config/politicas',
   },
   {
     id: 'extra-charges',
     title: 'Cargos extra',
     description: 'Catálogo de cargos con su monto sugerido.',
     icon: CircleDollarSign,
-    path: null,
+    path: '/config/cargos-extra',
   },
   {
     id: 'users',

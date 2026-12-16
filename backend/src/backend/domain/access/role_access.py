@@ -26,6 +26,12 @@ class Module(StrEnum):
     # The seasonal rates and the price of a stay: read by the manager and the receptionist (who
     # quotes), written with `CONFIGURATION`.
     SEASONS = "seasons"
+    # The hotel policies (deposit, hold time, hours, time zone): read by the manager and the
+    # receptionist (who quotes deposits), written with `CONFIGURATION`.
+    POLICIES = "policies"
+    # The catalog of extra charges: read by the manager and the receptionist (who applies them),
+    # written with `CONFIGURATION`.
+    EXTRA_CHARGES = "extra_charges"
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +60,8 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.ROOM_TYPES,
                 Module.ROOMS,
                 Module.SEASONS,
+                Module.POLICIES,
+                Module.EXTRA_CHARGES,
             ),
         ),
         UserRole.RECEPTIONIST: RoleAccess(
@@ -67,6 +75,8 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.ROOM_TYPES,
                 Module.ROOMS,
                 Module.SEASONS,
+                Module.POLICIES,
+                Module.EXTRA_CHARGES,
             ),
         ),
         UserRole.HOUSEKEEPING: RoleAccess(

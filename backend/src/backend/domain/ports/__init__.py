@@ -10,6 +10,8 @@ from backend.domain.ports.emails import (
 )
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
+    ExtraChargeRepository,
+    HotelPoliciesRepository,
     HotelProfileReader,
     HotelRepository,
     LocationRepository,
@@ -42,8 +44,10 @@ __all__ = [
     "EmailQueue",
     "EmailRenderer",
     "EmailSender",
+    "ExtraChargeRepository",
     "HotelEmailScope",
     "HotelEmailScopeFactory",
+    "HotelPoliciesRepository",
     "HotelProfileReader",
     "HotelRepository",
     "LocationRepository",

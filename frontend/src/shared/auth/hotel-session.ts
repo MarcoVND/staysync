@@ -89,6 +89,22 @@ export async function loginHotelUser(credentials: LoginCredentials): Promise<Hot
 }
 
 /**
+ * Reads the user again from `GET /api/auth/me` and keeps the open session with it. The hotel
+ * policies change what the user object carries (the time zone of the hotel), so the screen that
+ * saves them calls this to see the change right away, without a new login.
+ */
+export async function refreshHotelUser(): Promise<HotelUser | null> {
+  const session = hotelSessionStore.getSession()
+  if (session === null) return null
+  const user = await hotelClient.request<HotelUser>('/auth/me')
+  const current = hotelSessionStore.getSession()
+  // The session may have been replaced or closed while the request was on its way.
+  if (current === null || current.accessToken !== session.accessToken) return null
+  hotelSessionStore.setSession({ accessToken: current.accessToken, user })
+  return user
+}
+
+/**
  * Ends the session: the API revokes it and clears the refresh cookie. Even if the request fails
  * (offline, already expired) the user must leave, so the local session is always cleared.
  */

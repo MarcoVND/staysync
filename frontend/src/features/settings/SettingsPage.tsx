@@ -14,14 +14,25 @@ export function Component() {
         title="Configuración"
         description="Define el inventario, las tarifas y el personal del hotel."
       />
-      <ul className={styles.grid}>
-        {SETTINGS_SECTIONS.map((section) => (
-          <li key={section.id} className={styles.item}>
-            <SectionCard section={section} />
-          </li>
-        ))}
-      </ul>
+      <SettingsGrid sections={SETTINGS_SECTIONS} />
     </>
+  )
+}
+
+export interface SettingsGridProps {
+  sections: readonly SettingsSection[]
+}
+
+/** The cards of the hub. A section without a `path` is a disabled card that says «Próximamente». */
+export function SettingsGrid({ sections }: SettingsGridProps) {
+  return (
+    <ul className={styles.grid}>
+      {sections.map((section) => (
+        <li key={section.id} className={styles.item}>
+          <SectionCard section={section} />
+        </li>
+      ))}
+    </ul>
   )
 }
 

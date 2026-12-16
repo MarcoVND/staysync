@@ -6,9 +6,11 @@ from fastapi import APIRouter, FastAPI
 from backend.api.error_handlers import register_error_handlers
 from backend.api.routers import (
     auth,
+    extra_charges,
     health,
     locations,
     passwords,
+    policies,
     rates,
     room_types,
     rooms,
@@ -33,6 +35,8 @@ def create_api_router() -> APIRouter:
     api_router.include_router(rooms.router)
     api_router.include_router(seasons.router)
     api_router.include_router(rates.router)
+    api_router.include_router(policies.router)
+    api_router.include_router(extra_charges.router)
     return api_router
 
 

@@ -64,6 +64,10 @@ export const ROOM_TYPE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance
   inactive: { label: 'Inactivo', token: '--status-catalog-inactive' },
 }
 
+/** Extra charges are masculine: «Activo» / «Inactivo». */
+export const EXTRA_CHARGE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> =
+  ROOM_TYPE_STATUS_APPEARANCE
+
 export const ROOM_STATUSES = Object.keys(ROOM_STATUS_APPEARANCE) as RoomStatus[]
 export const RESERVATION_STATUSES = Object.keys(RESERVATION_STATUS_APPEARANCE) as ReservationStatus[]
 export const USER_STATUSES = Object.keys(USER_STATUS_APPEARANCE) as UserStatus[]

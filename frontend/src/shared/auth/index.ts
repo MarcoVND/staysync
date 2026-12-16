@@ -9,6 +9,7 @@ export {
   loginHotelUser,
   logoutHotelUser,
   redirectSignedInHotelUser,
+  refreshHotelUser,
   type LoginCredentials,
   requireHotelSession,
   setLoginNavigator,
