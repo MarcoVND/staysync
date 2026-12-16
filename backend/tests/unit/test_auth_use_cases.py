@@ -295,7 +295,7 @@ async def test_logout_keeps_other_sessions_active(
         (
             UserRole.HOUSEKEEPING,
             Module.HOUSEKEEPING,
-            set(Module) - {Module.HOUSEKEEPING, Module.LOCATIONS},
+            set(Module) - {Module.HOUSEKEEPING, Module.LOCATIONS, Module.ROOMS},
         ),
     ],
 )

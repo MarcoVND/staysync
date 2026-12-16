@@ -44,7 +44,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     title: 'Habitaciones',
     description: 'El inventario de cada locación y su tipo.',
     icon: BedDouble,
-    path: null,
+    path: '/config/habitaciones',
   },
   {
     id: 'seasons',

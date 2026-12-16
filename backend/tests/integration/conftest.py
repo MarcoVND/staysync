@@ -218,16 +218,24 @@ def create_room_type(
     session_factory: async_sessionmaker[AsyncSession], hotel_id: int
 ) -> CreateRoomType:
     async def _create_room_type(
-        name: str = "Sencilla", hotel: int | None = None, is_active: bool = True
+        name: str = "Sencilla",
+        hotel: int | None = None,
+        is_active: bool = True,
+        category: str = "room",
     ) -> int:
         async with session_factory() as session, session.begin():
             result = await session.execute(
                 text(
                     "INSERT INTO room_types (hotel_id, name, included_capacity, max_capacity, "
-                    "base_price, is_active) VALUES (:hotel_id, :name, 2, 4, 800, :is_active) "
-                    "RETURNING id"
+                    "base_price, is_active, category) VALUES (:hotel_id, :name, 2, 4, 800, :is_active, "
+                    "CAST(:category AS room_category)) RETURNING id"
                 ),
-                {"hotel_id": hotel or hotel_id, "name": name, "is_active": is_active},
+                {
+                    "hotel_id": hotel or hotel_id,
+                    "name": name,
+                    "is_active": is_active,
+                    "category": category,
+                },
             )
             return result.scalar_one()
 
@@ -242,13 +250,14 @@ def create_room(session_factory: async_sessionmaker[AsyncSession], hotel_id: int
         code: str = "101",
         is_active: bool = True,
         hotel: int | None = None,
+        status: str = "available",
     ) -> int:
         async with session_factory() as session, session.begin():
             result = await session.execute(
                 text(
-                    "INSERT INTO rooms (hotel_id, location_id, room_type_id, code, is_active) "
-                    "VALUES (:hotel_id, :location_id, :room_type_id, :code, :is_active) "
-                    "RETURNING id"
+                    "INSERT INTO rooms (hotel_id, location_id, room_type_id, code, is_active, status) "
+                    "VALUES (:hotel_id, :location_id, :room_type_id, :code, :is_active, "
+                    "CAST(:status AS room_status)) RETURNING id"
                 ),
                 {
                     "hotel_id": hotel or hotel_id,
@@ -256,6 +265,7 @@ def create_room(session_factory: async_sessionmaker[AsyncSession], hotel_id: int
                     "room_type_id": room_type_id,
                     "code": code,
                     "is_active": is_active,
+                    "status": status,
                 },
             )
             return result.scalar_one()

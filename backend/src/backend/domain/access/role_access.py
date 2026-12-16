@@ -20,6 +20,9 @@ class Module(StrEnum):
     # The room type catalog: read by the manager and the receptionist (availability), written
     # with `CONFIGURATION`.
     ROOM_TYPES = "room_types"
+    # The room inventory: read by every role (housekeeping works room by room), written with
+    # `CONFIGURATION`.
+    ROOMS = "rooms"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +49,7 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.USERS,
                 Module.LOCATIONS,
                 Module.ROOM_TYPES,
+                Module.ROOMS,
             ),
         ),
         UserRole.RECEPTIONIST: RoleAccess(
@@ -57,11 +61,12 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.HOUSEKEEPING,
                 Module.LOCATIONS,
                 Module.ROOM_TYPES,
+                Module.ROOMS,
             ),
         ),
         UserRole.HOUSEKEEPING: RoleAccess(
             home_module=Module.HOUSEKEEPING,
-            modules=(Module.HOUSEKEEPING, Module.LOCATIONS),
+            modules=(Module.HOUSEKEEPING, Module.LOCATIONS, Module.ROOMS),
         ),
     }
 )

@@ -82,7 +82,8 @@ class RoomModel(HotelScopedMixin, TimestampsMixin, Base):
         tenant_unique(),
         tenant_foreign_key("location_id", "locations"),
         tenant_foreign_key("room_type_id", "room_types"),
-        UniqueConstraint("location_id", "code"),
+        # «101» and «101A» differ, «Suite» and «suite» do not: the code is unique per location.
+        Index("rooms_code_lower_uq", "location_id", text("lower(code)"), unique=True),
     )
 
     id: Mapped[PrimaryKey]

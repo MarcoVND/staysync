@@ -68,6 +68,10 @@ class DuplicateNameError(DomainError):
     """The name is already used (compared without regard to case) by another record of the same kind in the hotel."""
 
 
+class DuplicateRoomCodeError(DomainError):
+    """The room code is already used (compared without regard to case) by another room of the same location."""
+
+
 class ConflictError(DomainError):
     """The request clashes with the current state of the hotel's data: the API answers 409.
 

@@ -30,6 +30,7 @@ from backend.application.passwords import (
     ResetPassword,
 )
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
+from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
 from backend.application.users import (
     CreateUser,
@@ -58,6 +59,7 @@ from backend.domain.ports import (
     LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
+    RoomRepository,
     RoomTypeRepository,
     TenantContext,
     TokenGenerator,
@@ -85,6 +87,7 @@ from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.room_repository import SqlAlchemyRoomRepository
 from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomTypeRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
@@ -652,3 +655,38 @@ def get_update_room_type(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> UpdateRoomType:
     return UpdateRoomType(room_types, audit_log)
+
+
+def get_room_repository(session: HotelScopedSession) -> RoomRepository:
+    return SqlAlchemyRoomRepository(session)
+
+
+def get_room_field_rules(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+) -> RoomFieldRules:
+    return RoomFieldRules(locations, room_types)
+
+
+def get_list_rooms(
+    rooms: Annotated[RoomRepository, Depends(get_room_repository)],
+) -> ListRooms:
+    return ListRooms(rooms)
+
+
+def get_create_room(
+    rooms: Annotated[RoomRepository, Depends(get_room_repository)],
+    field_rules: Annotated[RoomFieldRules, Depends(get_room_field_rules)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateRoom:
+    return CreateRoom(rooms, field_rules, audit_log)
+
+
+def get_update_room(
+    rooms: Annotated[RoomRepository, Depends(get_room_repository)],
+    field_rules: Annotated[RoomFieldRules, Depends(get_room_field_rules)],
+    hotel_profiles: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateRoom:
+    return UpdateRoom(rooms, field_rules, hotel_profiles, clock, audit_log)

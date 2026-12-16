@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from datetime import datetime
+from datetime import date, datetime
 
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.enums import AuthTokenPurpose, LoginScope
@@ -7,6 +7,7 @@ from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.room_types import RoomType, RoomTypeValues
+from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.tokens import AuthToken, NewAuthToken
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
@@ -128,6 +129,43 @@ class RoomTypeRepository(ABC):
     @abstractmethod
     async def update(self, room_type_id: int, values: RoomTypeValues) -> RoomType:
         """Save the fields and return the room type. Raises DuplicateNameError if the name is taken."""
+
+
+class RoomRepository(ABC):
+    """Rooms of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, filters: RoomFilters) -> list[Room]:
+        """Rooms ordered by location name, then by code (shorter codes first: «9» before «10»)."""
+
+    @abstractmethod
+    async def list_operable(self, location_id: int | None = None) -> list[Room]:
+        """The rooms availability may offer: the active ones (an inactive room is never returned).
+
+        Ordered like `list_all`; `location_id` narrows it to one location.
+        """
+
+    @abstractmethod
+    async def get_by_id(self, room_id: int) -> Room | None:
+        """The room of the hotel (active or not); None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: RoomValues) -> Room:
+        """Persist a room as `available`. Raises DuplicateRoomCodeError if the code is taken in its location."""
+
+    @abstractmethod
+    async def update(self, room_id: int, values: RoomValues) -> Room:
+        """Save the fields and return the room. Raises DuplicateRoomCodeError if the code is taken in its location."""
+
+    @abstractmethod
+    async def list_reservations_holding(
+        self, room_id: int, from_date: date
+    ) -> list[BlockingReservation]:
+        """The alive reservations (see `ALIVE_RESERVATION_STATUSES`) that hold the room on or after `from_date`.
+
+        A reservation holds the room while its stay has not ended (`check_out_date > from_date`)
+        and the room was not released. Ordered by check-in date, then folio.
+        """
 
 
 class SessionRepository(ABC):

@@ -83,6 +83,8 @@ describe('private routes', () => {
     ['receptionist', '/config/usuarios'],
     ['receptionist', '/config/locaciones'],
     ['receptionist', '/config/tipos'],
+    ['receptionist', '/config/habitaciones'],
+    ['housekeeping', '/config/habitaciones'],
     ['housekeeping', '/config/tipos'],
     ['housekeeping', '/config/locaciones'],
     ['housekeeping', '/config/usuarios'],
