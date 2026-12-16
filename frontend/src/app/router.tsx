@@ -79,6 +79,8 @@ export const routes: RouteObject[] = [
           privatePage('/caja', lazyPlaceholder('CashPage')),
           // The shift of the signed-in user; HU-23 (the cut) replaces this placeholder.
           privatePage('/caja/mi-turno', lazyPlaceholder('MyShiftPage')),
+          // The receipt of a payment (HU-21): printed on letter or 80 mm paper, or sent by email.
+          privatePage('/comprobantes/:id', () => import('../features/payments/ReceiptPage')),
           privatePage('/mantenimiento', lazyPlaceholder('MaintenancePage')),
           privatePage('/reportes', lazyPlaceholder('ReportsPage')),
           privatePage('/configuracion', () => import('../features/settings/SettingsPage')),

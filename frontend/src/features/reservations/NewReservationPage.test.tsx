@@ -286,7 +286,7 @@ describe('NewReservationPage', () => {
           onCreate: () => created(QUOTE_FOR_TWO),
         }),
       )
-      const router = renderWizard()
+      renderWizard()
       await reachSummary(user)
 
       await user.click(screen.getByRole('button', { name: 'Crear reservación' }))
@@ -309,11 +309,11 @@ describe('NewReservationPage', () => {
       ])
 
       await user.click(screen.getByRole('button', { name: 'Registrar anticipo ahora' }))
-      await waitFor(() => {
-        expect(router.state.location.pathname + router.state.location.search).toBe(
-          '/reservaciones/44?registrar-anticipo=1',
-        )
-      })
+
+      const dialog = await screen.findByRole('dialog', { name: 'Registrar cobro' })
+      expect(within(dialog).getByRole('combobox', { name: /Concepto/ })).toHaveValue('deposit')
+      expect(within(dialog).getByRole('textbox', { name: /Monto/ })).toHaveValue('2400.00')
+      expect(within(dialog).getByText(/la reservación pasará a/)).toBeVisible()
     })
 
     it('opens the reservation from the success screen without asking to confirm', async () => {

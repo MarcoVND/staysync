@@ -1,4 +1,4 @@
-from backend.domain.emails.formatting import format_local_datetime
+from backend.domain.emails.formatting import format_date, format_local_datetime
 from backend.domain.emails.message import (
     MAX_RECIPIENT_LENGTH,
     NewEmail,
@@ -30,6 +30,7 @@ __all__ = [
     "RenderedEmail",
     "RetryPolicy",
     "TemplateData",
+    "format_date",
     "format_local_datetime",
     "format_sender",
     "validate_recipient",

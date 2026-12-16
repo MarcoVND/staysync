@@ -253,6 +253,9 @@ class InMemoryReservationRepository(ReservationRepository):
         self.saved.append(new_reservation)
         return len(self.saved)
 
+    async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
+        raise NotImplementedError
+
 
 class SequentialNumbers(DocumentNumberGenerator):
     def __init__(self) -> None:
