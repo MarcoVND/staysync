@@ -100,3 +100,24 @@ def test_public_routes_declare_no_permission():
 
     assert {route.path for route in routes} == PUBLIC_ROUTES
     assert all(not _guards(route.dependant) for route in routes)
+
+
+def _module_of(method: str, path: str) -> Module | None:
+    for route in api_routes(create_app()):
+        if route.path == path and method in route.methods:
+            modules = {guard.module for guard in _guards(route.dependant)}
+            assert len(modules) == 1, f"{method} {path} must declare exactly one module"
+            return modules.pop()
+    raise AssertionError(f"No route {method} {path}")
+
+
+def test_the_locations_are_read_by_every_role_but_written_only_by_the_manager():
+    assert _module_of("GET", "/api/locaciones") is Module.LOCATIONS
+    assert _module_of("POST", "/api/locaciones") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/locaciones/{location_id}") is Module.CONFIGURATION
+    assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.LOCATIONS)} == set(
+        UserRole
+    )
+    assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.CONFIGURATION)} == {
+        UserRole.MANAGER
+    }

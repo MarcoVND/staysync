@@ -4,7 +4,7 @@ from datetime import datetime
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.hotels import HotelAccess, HotelProfile
-from backend.domain.locations import Location
+from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.sessions import NewSession, Session
 from backend.domain.tokens import AuthToken, NewAuthToken
@@ -85,12 +85,28 @@ class LocationRepository(ABC):
     """Locations of the hotel in the tenant context."""
 
     @abstractmethod
-    async def list_active(self) -> list[Location]:
-        """Active locations ordered by name."""
+    async def list_all(self, *, include_inactive: bool) -> list[Location]:
+        """Locations ordered by name (case insensitive), each with its number of active rooms."""
+
+    @abstractmethod
+    async def get_by_id(self, location_id: int) -> Location | None:
+        """The location of the hotel (active or not) with its active rooms count; None if unknown."""
 
     @abstractmethod
     async def get_active(self, location_id: int) -> Location | None:
         """The location if it is active and belongs to the hotel; None otherwise."""
+
+    @abstractmethod
+    async def add(self, values: LocationValues) -> Location:
+        """Persist a location. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, location_id: int, values: LocationValues) -> Location:
+        """Save the fields and return the location. Raises DuplicateNameError if the name is taken."""
+
+    @abstractmethod
+    async def count_active_housekeeping_users(self, location_id: int) -> int:
+        """Active housekeeping users whose assigned location is this one."""
 
 
 class SessionRepository(ABC):

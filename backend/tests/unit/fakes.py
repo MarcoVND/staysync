@@ -1,14 +1,18 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from backend.domain.audit import AuditEntry
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.enums import HotelStatus, LoginScope
-from backend.domain.errors import EmailAlreadyRegisteredError
+from backend.domain.errors import DuplicateNameError, EmailAlreadyRegisteredError
 from backend.domain.hotels import HotelAccess, HotelProfile
+from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.ports import (
+    AuditLog,
     Clock,
     HotelProfileReader,
+    LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
     PlatformSessionRepository,
@@ -232,3 +236,63 @@ class InMemoryLoginAttemptRepository(LoginAttemptRepository):
 
     async def clear(self, scope: LoginScope, email: str, ip_address: str | None) -> None:
         self.attempts = [a for a in self.attempts if a[:3] != (scope, email, ip_address)]
+
+
+class RecordingAuditLog(AuditLog):
+    """Keeps the entries it receives, in order."""
+
+    def __init__(self) -> None:
+        self.entries: list[AuditEntry] = []
+
+    async def record(self, entry: AuditEntry) -> None:
+        self.entries.append(entry)
+
+
+class InMemoryLocationRepository(LocationRepository):
+    def __init__(self) -> None:
+        self.locations: dict[int, Location] = {}
+        self.active_housekeeping_users: dict[int, int] = {}
+        self.writes = 0
+
+    def seed(self, location: Location, housekeeping_users: int = 0) -> Location:
+        self.locations[location.id] = location
+        self.active_housekeeping_users[location.id] = housekeeping_users
+        return location
+
+    def _name_taken(self, name: str, except_id: int | None = None) -> bool:
+        return any(
+            other.name.lower() == name.lower()
+            for other in self.locations.values()
+            if other.id != except_id
+        )
+
+    async def list_all(self, *, include_inactive: bool) -> list[Location]:
+        found = [loc for loc in self.locations.values() if include_inactive or loc.is_active]
+        return sorted(found, key=lambda loc: (loc.name.lower(), loc.id))
+
+    async def get_by_id(self, location_id: int) -> Location | None:
+        return self.locations.get(location_id)
+
+    async def get_active(self, location_id: int) -> Location | None:
+        found = self.locations.get(location_id)
+        return found if found and found.is_active else None
+
+    async def add(self, values: LocationValues) -> Location:
+        if self._name_taken(values.name):
+            raise DuplicateNameError
+        self.writes += 1
+        location = Location(len(self.locations) + 1, values.name, values.address, values.is_active)
+        return self.seed(location)
+
+    async def update(self, location_id: int, values: LocationValues) -> Location:
+        if self._name_taken(values.name, except_id=location_id):
+            raise DuplicateNameError
+        self.writes += 1
+        current = self.locations[location_id]
+        self.locations[location_id] = replace(
+            current, name=values.name, address=values.address, is_active=values.is_active
+        )
+        return self.locations[location_id]
+
+    async def count_active_housekeeping_users(self, location_id: int) -> int:
+        return self.active_housekeeping_users.get(location_id, 0)

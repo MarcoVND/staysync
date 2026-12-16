@@ -8,10 +8,11 @@
       "housekeeping",
       "reports",
       "configuration",
-      "users"
+      "users",
+      "locations"
     ],
-    "receptionist": ["reservations", "front_desk", "cash_register", "housekeeping"],
-    "housekeeping": ["housekeeping"]
+    "receptionist": ["reservations", "front_desk", "cash_register", "housekeeping", "locations"],
+    "housekeeping": ["housekeeping", "locations"]
   },
   "platform": {
     "super_admin": [

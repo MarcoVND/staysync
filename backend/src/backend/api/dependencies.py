@@ -20,7 +20,7 @@ from backend.application.auth import (
     RefreshSession,
 )
 from backend.application.health import CheckHealth
-from backend.application.locations import ListActiveLocations
+from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
 from backend.application.passwords import (
     AuthTokenResolver,
     ChangePassword,
@@ -607,7 +607,21 @@ def get_change_password(
     )
 
 
-def get_list_active_locations(
+def get_list_locations(
     locations: Annotated[LocationRepository, Depends(get_location_repository)],
-) -> ListActiveLocations:
-    return ListActiveLocations(locations)
+) -> ListLocations:
+    return ListLocations(locations)
+
+
+def get_create_location(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> CreateLocation:
+    return CreateLocation(locations, audit_log)
+
+
+def get_update_location(
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> UpdateLocation:
+    return UpdateLocation(locations, audit_log)

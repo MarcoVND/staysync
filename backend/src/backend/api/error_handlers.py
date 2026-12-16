@@ -12,6 +12,7 @@ from backend.api.schemas.errors import ErrorResponse
 from backend.domain.errors import (
     CannotChangeOwnRoleError,
     CannotDeactivateSelfError,
+    ConflictError,
     EmailAlreadyRegisteredError,
     EmailUnavailableError,
     ExpiredAuthTokenError,
@@ -214,6 +215,10 @@ async def _handle_cannot_deactivate_self(_request: Request, _error: Exception) -
     )
 
 
+async def _handle_conflict(_request: Request, error: ConflictError) -> JSONResponse:
+    return error_response(status.HTTP_409_CONFLICT, error.code, error.message, error.details)
+
+
 async def _handle_field_validation(_request: Request, error: FieldValidationError) -> JSONResponse:
     return error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -290,6 +295,7 @@ def register_error_handlers(app: FastAPI) -> None:
         ExpiredAuthTokenError: _handle_expired_auth_token,
         CannotChangeOwnRoleError: _handle_cannot_change_own_role,
         CannotDeactivateSelfError: _handle_cannot_deactivate_self,
+        ConflictError: _handle_conflict,
         FieldValidationError: _handle_field_validation,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,

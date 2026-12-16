@@ -33,12 +33,15 @@ export { VisuallyHidden } from './components/VisuallyHidden/VisuallyHidden'
 export { classNames } from './class-names'
 export { DESKTOP_MEDIA_QUERY } from './breakpoints'
 export {
+  LOCATION_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   RESERVATION_STATUSES,
   ROOM_STATUS_APPEARANCE,
   ROOM_STATUSES,
+  ROOM_TYPE_STATUS_APPEARANCE,
   USER_STATUS_APPEARANCE,
   USER_STATUSES,
+  type CatalogStatus,
   type ReservationStatus,
   type RoomStatus,
   type UserStatus,

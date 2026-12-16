@@ -30,10 +30,6 @@ export function ReportsPage() {
   return <PlaceholderPage title="Reportes" description="Ocupación, ingresos y desempeño del hotel." />
 }
 
-export function SettingsPage() {
-  return <PlaceholderPage title="Configuración" description="Datos del hotel, locaciones, habitaciones y personal." />
-}
-
 export function MyTasksPage() {
   return <PlaceholderPage title="Mis tareas" description="Las habitaciones que tienes asignadas." />
 }

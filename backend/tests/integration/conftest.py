@@ -74,6 +74,8 @@ get_settings.cache_clear()
 PASSWORD = "Secreta123"
 CreateUser = Callable[..., Awaitable[int]]
 CreateLocation = Callable[..., Awaitable[int]]
+CreateRoomType = Callable[..., Awaitable[int]]
+CreateRoom = Callable[..., Awaitable[int]]
 CreateHotel = Callable[..., Awaitable[int]]
 TEST_HOTEL_SLUG = "hotel-test"
 
@@ -209,6 +211,56 @@ def create_location(
             return result.scalar_one()
 
     return _create_location
+
+
+@pytest.fixture
+def create_room_type(
+    session_factory: async_sessionmaker[AsyncSession], hotel_id: int
+) -> CreateRoomType:
+    async def _create_room_type(
+        name: str = "Sencilla", hotel: int | None = None, is_active: bool = True
+    ) -> int:
+        async with session_factory() as session, session.begin():
+            result = await session.execute(
+                text(
+                    "INSERT INTO room_types (hotel_id, name, included_capacity, max_capacity, "
+                    "base_price, is_active) VALUES (:hotel_id, :name, 2, 4, 800, :is_active) "
+                    "RETURNING id"
+                ),
+                {"hotel_id": hotel or hotel_id, "name": name, "is_active": is_active},
+            )
+            return result.scalar_one()
+
+    return _create_room_type
+
+
+@pytest.fixture
+def create_room(session_factory: async_sessionmaker[AsyncSession], hotel_id: int) -> CreateRoom:
+    async def _create_room(
+        location_id: int,
+        room_type_id: int,
+        code: str = "101",
+        is_active: bool = True,
+        hotel: int | None = None,
+    ) -> int:
+        async with session_factory() as session, session.begin():
+            result = await session.execute(
+                text(
+                    "INSERT INTO rooms (hotel_id, location_id, room_type_id, code, is_active) "
+                    "VALUES (:hotel_id, :location_id, :room_type_id, :code, :is_active) "
+                    "RETURNING id"
+                ),
+                {
+                    "hotel_id": hotel or hotel_id,
+                    "location_id": location_id,
+                    "room_type_id": room_type_id,
+                    "code": code,
+                    "is_active": is_active,
+                },
+            )
+            return result.scalar_one()
+
+    return _create_room
 
 
 @pytest.fixture

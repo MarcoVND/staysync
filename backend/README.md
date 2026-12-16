@@ -58,7 +58,7 @@ contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error
 
 Toda respuesta de error es JSON `{"code": str, "message": str, "details": object | null}`; los mensajes
 están en español. El `code` es estable (el frontend se basa en él) y `details` solo se llena en 404 de
-recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retry_after_seconds": n}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
+recursos (`{"resource": ...}`), en 422 y 409 de campo (`{campo: [mensajes]}`, el mensaje sale junto al campo), en los 409 que bloquean una operación (un conteo) y en 429 (`{"retry_after_seconds": n}`). Los 401 incluyen `WWW-Authenticate: Bearer`.
 `/api/health` conserva su propio cuerpo.
 
 | Estado | `code` | Cuándo |
@@ -73,6 +73,9 @@ recursos (`{"resource": ...}`), en 422 (`{campo: [mensajes]}`) y en 429 (`{"retr
 | 409 | `email_unavailable` | El correo ya lo usa una cuenta de StaySync, de este hotel o de otro; el mensaje no revela de cuál. `details: {"email": [mensaje]}` |
 | 422 | `cannot_deactivate_self` | Un usuario intentó desactivar su propia cuenta |
 | 422 | `cannot_change_own_role` | Un gerente intentó cambiar su propio rol. `details: {"role": [mensaje]}` |
+| 409 | `location_name_unavailable` | Ya hay una locación con ese nombre en el hotel (sin distinguir mayúsculas). `details: {"name": [mensaje]}` |
+| 409 | `location_has_active_rooms` | «Desactiva primero sus habitaciones». `details: {"active_rooms": n}` |
+| 409 | `location_has_housekeeping_users` | La locación aún tiene personal de limpieza activo asignado (el mensaje dice cuántas personas). `details: {"housekeeping_users": n}` |
 | 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
@@ -145,6 +148,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 - **Proteger una ruta.** Cada ruta no pública declara su permiso con `dependencies=[Depends(require_module(Module.REPORTS))]`
   o, si es de cualquier rol autenticado, `Depends(require_authenticated_role())` (`api/access_control.py`). Sin sesión: 401;
   rol sin el módulo: 403 `forbidden` «No tienes permiso para realizar esta acción».
+- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations`: los tres roles) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones.
 - **Pruebas.** `tests/unit/test_access_matrix.py` recorre todas las rutas y falla si alguna no pública no declara su permiso;
   `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
@@ -152,7 +156,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 
 ## Usuarios del hotel (HU-03, HU-04, HU-05)
 
-Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
+Solo el gerente (módulo `users`).
 
 | Endpoint | Qué hace |
 | --- | --- |
@@ -163,7 +167,6 @@ Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
 | `PATCH /api/usuarios/{id}` | Edición parcial (200 con el detalle): `full_name`, `email`, `role`, `location_id`; solo cambia lo que se envía (`location_id: null` limpia la locación). Mismas reglas que el alta |
 | `POST /api/usuarios/{id}/desactivar` | 200 con el detalle. `is_active = false`, **todas** las sesiones revocadas (cada petición valida su sesión: el access token vigente falla en la siguiente), enlaces sin usar invalidados y entrada `user_deactivated`, en una transacción. Su cuenta propia: 422 `cannot_deactivate_self`. Ya inactivo: **idempotente** (200, sin escribir ni registrar bitácora) |
 | `POST /api/usuarios/{id}/reactivar` | 200 con el detalle. `is_active = true` y entrada `user_reactivated`. Sus sesiones siguen cerradas (vuelve a iniciar sesión). Ya activo: idempotente. Un usuario que nunca activó su cuenta necesita que se le reenvíe la invitación (el enlace se invalidó al desactivarlo) |
-| `GET /api/locaciones` | Locaciones activas del hotel (`id`, `name`). HU-06 agrega el CRUD completo sobre este mismo router |
 
 - **Correo único en toda la plataforma.** Antes de insertar se consulta `auth_find_user_by_email()` (cruza hoteles a propósito); el índice único `users_email_lower_uq` cubre la carrera y devuelve el mismo 409 `email_unavailable`.
 - **Una sola transacción** (la de la petición): usuario sin contraseña, token `account_setup`, correo `account_setup` en la cola y entrada de bitácora (`user_created`). Si algo falla, no queda nada. El token se genera con `secrets` (256 bits), solo se guarda su SHA-256 y vence en 72 h (configurable). El enlace `{STAYSYNC_PUBLIC_APP_URL}/activar-cuenta?token=…` viaja en la variable secreta `setup_link`, que el worker borra al enviar; el nombre del hotel es la marca del correo (encabezado, pie y saludo).
@@ -174,7 +177,22 @@ Solo el gerente (módulo `users`; la lista de locaciones usa `configuration`).
   - Cambio de rol: se revocan **todas** las sesiones del usuario (`RevokeAllSessions`). Un gerente no puede cambiar **su propio** rol (422 `cannot_change_own_role`, `details: {role: [...]}`) para no quedarse sin acceso; sí puede editar sus demás datos.
   - Bitácora: una entrada `user_updated` con solo los campos que cambiaron, `{antes}` en `old_values` y `{después}` en `new_values`.
 - **Desactivar (HU-05).** No borra nada: el usuario, sus sesiones (revocadas), sus tokens y las filas de bitácora quedan; las reservaciones, pagos y cortes que lo referencian siguen apuntando a él. Un usuario inactivo no puede iniciar sesión (401 `invalid_credentials`, el mismo de un correo desconocido), no recibe enlace de recuperación (202 igual que siempre, sin token ni correo) y no puede refrescar. La «última modificación» del detalle también cuenta desactivar y reactivar. Si el hotel se queda sin gerente activo, StaySync le da uno nuevo (`staysync-create-manager`; el panel es HU-41): no hay regla que lo impida.
-- Código: `application/users` (casos de uso), `application/locations`, `infrastructure/database/auth_tokens.py` y `location_repository.py`.
+- Código: `application/users` (casos de uso), `infrastructure/database/auth_tokens.py`. El formulario del usuario elige la locación de `GET /api/locaciones` (solo las activas).
+
+## Locaciones (HU-06)
+
+Lectura para los tres roles (módulo `locations`); escritura solo para el gerente (módulo `configuration`). Sin `DELETE`: una locación la referencian habitaciones, personal y reservaciones, así que solo se desactiva.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/locaciones` | Locaciones **activas** por nombre. Cada una trae `id`, `name`, `address`, `is_active` y `active_rooms_count` (habitaciones activas). `?include_inactive=true` agrega las cerradas, solo para el gerente (otro rol: 403) |
+| `POST /api/locaciones` | 201 con la locación. `name` (máx. 80) y `address` (máx. 255) obligatorios; se guardan sin espacios sobrantes. Nombre repetido: 409 `location_name_unavailable` junto al campo `name` |
+| `PATCH /api/locaciones/{id}` | 200 con la locación. Edición parcial de `name`, `address` e `is_active` (`false` desactiva, `true` reactiva). Otro hotel o inexistente: 404 |
+
+- **Nombre único sin distinguir mayúsculas** por hotel: el índice único `locations_name_lower_uq (hotel_id, lower(name))` (migración `0004`, reemplaza a `UNIQUE (hotel_id, name)`) decide, así que dos peticiones simultáneas con el mismo nombre no pueden ganar las dos: una responde 409 (sin consulta previa que pueda perder la carrera).
+- **Desactivar** se rechaza con 409 mientras haya **habitaciones activas** («Desactiva primero sus habitaciones», coherente con HU-07 para los tipos) o **personal de limpieza activo** asignado (el mensaje trae la cuenta). Los usuarios inactivos no cuentan. Reactivar siempre se puede; si no cambia nada, el PATCH no escribe ni audita.
+- **Bitácora** (`entity_type = location`, solo los campos que cambian): `location_created`, `location_updated`, y `location_deactivated` / `location_reactivated` cuando el estado es lo único que cambió.
+- Código: `application/locations`, `api/routers/locations.py`, `infrastructure/database/location_repository.py`. Las reglas de los campos viven en `LocationFieldRules`.
 
 ## Recuperar contraseña y activar cuenta (HU-02)
 
@@ -212,7 +230,7 @@ uv run mypy src                                   # tipos (estricto)
 ## Base de datos multi-tenant
 
 El esquema (31 tablas, 19 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md`. Lo crea
-la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`. Los modelos SQLAlchemy están en
+la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`; `0003_email_delivery` los datos de entrega de correos; `0004_location_name_case_insensitive` el índice único del nombre de las locaciones. Los modelos SQLAlchemy están en
 `src/backend/infrastructure/database/models/` (un módulo por área).
 
 - **Tres roles de PostgreSQL.** El dueño del esquema (`staysync`) solo migra. La API de los hoteles se

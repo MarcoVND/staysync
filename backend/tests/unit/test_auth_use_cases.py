@@ -292,7 +292,11 @@ async def test_logout_keeps_other_sessions_active(
             Module.RESERVATIONS,
             {Module.REPORTS, Module.CONFIGURATION, Module.USERS},
         ),
-        (UserRole.HOUSEKEEPING, Module.HOUSEKEEPING, set(Module) - {Module.HOUSEKEEPING}),
+        (
+            UserRole.HOUSEKEEPING,
+            Module.HOUSEKEEPING,
+            set(Module) - {Module.HOUSEKEEPING, Module.LOCATIONS},
+        ),
     ],
 )
 async def test_get_current_user_returns_home_module_and_allowed_modules(

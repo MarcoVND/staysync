@@ -64,6 +64,28 @@ class FieldValidationError(DomainError):
         self.message = message
 
 
+class DuplicateNameError(DomainError):
+    """The name is already used (compared without regard to case) by another record of the same kind in the hotel."""
+
+
+class ConflictError(DomainError):
+    """The request clashes with the current state of the hotel's data: the API answers 409.
+
+    `details` travels to the client as is: `{field: [message]}` puts the message next to a form
+    field, other keys carry facts (such as how many records block the operation).
+    """
+
+    def __init__(self, code: str, message: str, details: dict[str, object] | None = None) -> None:
+        super().__init__(code, message)
+        self.code = code
+        self.message = message
+        self.details = details
+
+    @classmethod
+    def on_field(cls, code: str, field: str, message: str) -> ConflictError:
+        return cls(code, message, {field: [message]})
+
+
 class InvalidAuthTokenError(DomainError):
     """No link of this kind exists (a mistyped or made up token)."""
 

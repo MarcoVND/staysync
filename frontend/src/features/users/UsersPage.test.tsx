@@ -4,11 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { hotelSessionStore } from '../../shared/auth'
 import { Component as UsersPage } from './UsersPage'
+import { apiFailure, mockApi, signInAsManager } from '../../shared/testing/api-test-helpers'
 import {
-  apiFailure,
-  mockApi,
   renderWithProviders,
-  signInAsManager,
   userPage,
   userSummary,
 } from './users-test-helpers'

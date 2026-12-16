@@ -21,6 +21,7 @@ export type HotelModule =
   | 'reports'
   | 'configuration'
   | 'users'
+  | 'locations'
 
 export const ROLE_MODULES: Readonly<Record<HotelRole, readonly HotelModule[]>> = {
   manager: [
@@ -32,9 +33,10 @@ export const ROLE_MODULES: Readonly<Record<HotelRole, readonly HotelModule[]>> =
     'reports',
     'configuration',
     'users',
+    'locations',
   ],
-  receptionist: ['reservations', 'front_desk', 'cash_register', 'housekeeping'],
-  housekeeping: ['housekeeping'],
+  receptionist: ['reservations', 'front_desk', 'cash_register', 'housekeeping', 'locations'],
+  housekeeping: ['housekeeping', 'locations'],
 }
 
 /** Where each role lands after the login (and when it opens `/`). */
