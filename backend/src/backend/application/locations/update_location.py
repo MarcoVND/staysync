@@ -7,7 +7,7 @@ from backend.domain.audit import AuditActor, AuditEntry
 from backend.domain.errors import ConflictError, DuplicateNameError
 from backend.domain.locations import Location, LocationValues
 from backend.domain.ports import AuditLog, LocationRepository
-from backend.domain.users import UNSET, Unset
+from backend.domain.unset import UNSET, Unset
 
 LOCATION_HAS_ACTIVE_ROOMS = "location_has_active_rooms"
 LOCATION_HAS_ACTIVE_ROOMS_MESSAGE = "Desactiva primero sus habitaciones"

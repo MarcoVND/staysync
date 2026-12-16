@@ -16,11 +16,13 @@ from backend.domain.ports import (
     LoginAttemptRepository,
     PasswordHasher,
     PlatformSessionRepository,
+    RoomTypeRepository,
     SessionRepository,
     TenantContext,
     UserRepository,
     UserSessionRepository,
 )
+from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
 
@@ -296,3 +298,44 @@ class InMemoryLocationRepository(LocationRepository):
 
     async def count_active_housekeeping_users(self, location_id: int) -> int:
         return self.active_housekeeping_users.get(location_id, 0)
+
+
+class InMemoryRoomTypeRepository(RoomTypeRepository):
+    def __init__(self) -> None:
+        self.room_types: dict[int, RoomType] = {}
+        self.writes = 0
+
+    def seed(self, room_type: RoomType) -> RoomType:
+        self.room_types[room_type.id] = room_type
+        return room_type
+
+    def _name_taken(self, name: str, except_id: int | None = None) -> bool:
+        return any(
+            other.name.lower() == name.lower()
+            for other in self.room_types.values()
+            if other.id != except_id
+        )
+
+    async def list_all(self, *, include_inactive: bool) -> list[RoomType]:
+        found = [rt for rt in self.room_types.values() if include_inactive or rt.is_active]
+        return sorted(found, key=lambda rt: (rt.name.lower(), rt.id))
+
+    async def get_by_id(self, room_type_id: int) -> RoomType | None:
+        return self.room_types.get(room_type_id)
+
+    async def add(self, values: RoomTypeValues) -> RoomType:
+        if self._name_taken(values.name):
+            raise DuplicateNameError
+        self.writes += 1
+        return self.seed(RoomType(len(self.room_types) + 1, **asdict_of(values)))
+
+    async def update(self, room_type_id: int, values: RoomTypeValues) -> RoomType:
+        if self._name_taken(values.name, except_id=room_type_id):
+            raise DuplicateNameError
+        self.writes += 1
+        self.room_types[room_type_id] = replace(self.room_types[room_type_id], **asdict_of(values))
+        return self.room_types[room_type_id]
+
+
+def asdict_of(values: RoomTypeValues) -> dict[str, object]:
+    return {field: getattr(values, field) for field in RoomTypeValues.__dataclass_fields__}

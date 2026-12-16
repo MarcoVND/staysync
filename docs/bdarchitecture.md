@@ -288,7 +288,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre del tipo; no se repite dentro del hotel |
+| `name` | varchar(80) | No | Índice único `(hotel_id, lower(name))` | Nombre del tipo; no se repite dentro del hotel, sin distinguir mayúsculas de minúsculas |
 | `category` | room_category | No | room | Habitación o departamento |
 | `description` | text | Sí |  | Características comunes |
 | `included_capacity` | smallint | No |  | Personas incluidas en la tarifa (mínimo 1) |
@@ -642,6 +642,7 @@ Las dos vistas se crean con `security_invoker = true`, así respetan el RLS de q
 | FKs compuestas `(hotel_id, x_id)` | Todas las tablas hijas | Ningún registro apunta a un registro de otro hotel | Todos |
 | `users_email_lower_uq` (índice único) | users | Un correo identifica a un solo usuario en toda la plataforma | RF-01 |
 | `locations_name_lower_uq` (índice único) | locations | El nombre de una locación no se repite dentro del hotel, sin distinguir mayúsculas | RF-07 |
+| `room_types_name_lower_uq` (índice único) | room_types | El nombre de un tipo de habitación no se repite dentro del hotel, sin distinguir mayúsculas | RF-08 |
 | `platform_users_email_lower_uq` (índice único) | platform_users | Un correo identifica a un solo miembro del equipo de StaySync | — |
 | `audit_logs_single_actor` (CHECK) | audit_logs | Cada acción tiene un solo autor: usuario del hotel, miembro de StaySync o sistema | RF-06 |
 | `reservation_rooms_no_overlap` (EXCLUDE con `btree_gist`) | reservation_rooms | Una habitación no puede tener dos rangos de fechas activos que se traslapen, aunque dos usuarios reserven al mismo tiempo | RF-16 |

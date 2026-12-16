@@ -37,7 +37,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     title: 'Tipos de habitación',
     description: 'Capacidad, precio base y costo por persona extra de cada tipo.',
     icon: LayoutList,
-    path: null,
+    path: '/config/tipos',
   },
   {
     id: 'rooms',

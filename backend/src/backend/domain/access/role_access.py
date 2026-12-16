@@ -17,6 +17,9 @@ class Module(StrEnum):
     # Read-only catalogs other screens need: the locations (every role, to choose or to show one).
     # Writing them is the manager's `CONFIGURATION`.
     LOCATIONS = "locations"
+    # The room type catalog: read by the manager and the receptionist (availability), written
+    # with `CONFIGURATION`.
+    ROOM_TYPES = "room_types"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +45,7 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.CONFIGURATION,
                 Module.USERS,
                 Module.LOCATIONS,
+                Module.ROOM_TYPES,
             ),
         ),
         UserRole.RECEPTIONIST: RoleAccess(
@@ -52,6 +56,7 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
                 Module.CASH_REGISTER,
                 Module.HOUSEKEEPING,
                 Module.LOCATIONS,
+                Module.ROOM_TYPES,
             ),
         ),
         UserRole.HOUSEKEEPING: RoleAccess(

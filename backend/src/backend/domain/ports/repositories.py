@@ -6,6 +6,7 @@ from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
+from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.tokens import AuthToken, NewAuthToken
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
@@ -107,6 +108,26 @@ class LocationRepository(ABC):
     @abstractmethod
     async def count_active_housekeeping_users(self, location_id: int) -> int:
         """Active housekeeping users whose assigned location is this one."""
+
+
+class RoomTypeRepository(ABC):
+    """Room types of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[RoomType]:
+        """Room types ordered by name (case insensitive), each with its room counts."""
+
+    @abstractmethod
+    async def get_by_id(self, room_type_id: int) -> RoomType | None:
+        """The room type of the hotel (active or not) with its room counts; None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: RoomTypeValues) -> RoomType:
+        """Persist a room type. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, room_type_id: int, values: RoomTypeValues) -> RoomType:
+        """Save the fields and return the room type. Raises DuplicateNameError if the name is taken."""
 
 
 class SessionRepository(ABC):

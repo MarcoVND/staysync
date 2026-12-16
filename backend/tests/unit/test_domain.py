@@ -65,6 +65,7 @@ def test_receptionist_access_excludes_reports_configuration_and_users():
         Module.CASH_REGISTER,
         Module.HOUSEKEEPING,
         Module.LOCATIONS,
+        Module.ROOM_TYPES,
     }
     assert not access.allows(Module.REPORTS)
     assert not access.allows(Module.CONFIGURATION)

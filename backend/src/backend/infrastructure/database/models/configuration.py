@@ -57,7 +57,8 @@ class RoomTypeModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "room_types"
     __table_args__ = (
         tenant_unique(),
-        UniqueConstraint("hotel_id", "name"),
+        # «Doble» and «doble» are the same name within a hotel.
+        Index("room_types_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
         CheckConstraint("included_capacity >= 1", name="included_capacity_min"),
         CheckConstraint("max_capacity >= included_capacity", name="max_capacity_min"),
         CheckConstraint("base_price >= 0", name="base_price_non_negative"),
