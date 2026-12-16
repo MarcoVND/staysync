@@ -4,13 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { hotelSessionStore } from '../../shared/auth'
 import { Component as UserDetailPage, USER_UPDATED_MESSAGE } from './UserDetailPage'
+import { apiFailure, mockApi, signInAsManager, type RequestHandler } from '../../shared/testing/api-test-helpers'
 import {
-  apiFailure,
-  mockApi,
   renderWithProviders,
-  signInAsManager,
   userDetail,
-  type RequestHandler,
 } from './users-test-helpers'
 import type { UserDetail } from './users-api'
 

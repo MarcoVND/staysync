@@ -153,6 +153,12 @@
   --status-user-pending-activation-bg: var(--color-secondary-200);
   --status-user-pending-activation-fg: var(--color-secondary-900);
 
+  /* Locations and room types: open or closed (same colors as an active or inactive user). */
+  --status-catalog-active-bg: var(--status-user-active-bg);
+  --status-catalog-active-fg: var(--status-user-active-fg);
+  --status-catalog-inactive-bg: var(--status-user-inactive-bg);
+  --status-catalog-inactive-fg: var(--status-user-inactive-fg);
+
   /* ---- Feedback (toasts, alerts) ---- */
   --feedback-success-bg: var(--color-success-50);
   --feedback-success-fg: var(--color-success-800);

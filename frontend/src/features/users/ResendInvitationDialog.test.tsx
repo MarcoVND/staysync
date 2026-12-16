@@ -4,14 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { hotelSessionStore } from '../../shared/auth'
 import { Component as UsersPage } from './UsersPage'
+import { apiFailure, mockApi, signInAsManager, type RequestHandler } from '../../shared/testing/api-test-helpers'
 import {
-  apiFailure,
-  mockApi,
   renderWithProviders,
-  signInAsManager,
   userPage,
   userSummary,
-  type RequestHandler,
 } from './users-test-helpers'
 
 const PENDING = userSummary({

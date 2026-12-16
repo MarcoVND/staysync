@@ -365,10 +365,10 @@ async def test_only_the_manager_reaches_the_user_endpoints(
         await client.get(USERS_URL, headers=headers),
         await client.post(USERS_URL, json=new_user_body(), headers=headers),
         await client.post(f"{USERS_URL}/{created_id}/reenviar-invitacion", headers=headers),
-        await client.get("/api/locaciones", headers=headers),
     ]
 
-    assert [response.status_code for response in responses] == [403] * 4
+    # The locations are readable by every role (HU-06), so they are not part of this list.
+    assert [response.status_code for response in responses] == [403] * 3
 
 
 async def test_the_endpoints_need_a_session(client: httpx.AsyncClient):
@@ -501,9 +501,9 @@ async def test_the_locations_endpoint_lists_the_active_locations_of_the_hotel(
     response = await client.get("/api/locaciones", headers=manager_headers)
 
     assert response.status_code == 200
-    assert response.json() == [
-        {"id": centro, "name": "Centro"},
-        {"id": playa, "name": "Playa"},
+    assert [(item["id"], item["name"]) for item in response.json()] == [
+        (centro, "Centro"),
+        (playa, "Playa"),
     ]
 
 

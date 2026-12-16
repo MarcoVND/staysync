@@ -16,6 +16,9 @@ export type ReservationStatus =
 
 export type UserStatus = 'active' | 'inactive' | 'pending_activation'
 
+/** Catalog records the manager can close without deleting (locations, room types). */
+export type CatalogStatus = 'active' | 'inactive'
+
 export interface StatusAppearance {
   /** Text shown to the user, in Spanish. */
   label: string
@@ -44,6 +47,17 @@ export const USER_STATUS_APPEARANCE: Record<UserStatus, StatusAppearance> = {
   active: { label: 'Activo', token: '--status-user-active' },
   inactive: { label: 'Inactivo', token: '--status-user-inactive' },
   pending_activation: { label: 'Pendiente de activar', token: '--status-user-pending-activation' },
+}
+
+/** Locations are feminine in Spanish: «Activa» / «Inactiva». */
+export const LOCATION_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> = {
+  active: { label: 'Activa', token: '--status-catalog-active' },
+  inactive: { label: 'Inactiva', token: '--status-catalog-inactive' },
+}
+
+export const ROOM_TYPE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> = {
+  active: { label: 'Activo', token: '--status-catalog-active' },
+  inactive: { label: 'Inactivo', token: '--status-catalog-inactive' },
 }
 
 export const ROOM_STATUSES = Object.keys(ROOM_STATUS_APPEARANCE) as RoomStatus[]

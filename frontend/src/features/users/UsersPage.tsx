@@ -17,6 +17,7 @@ import {
   type TableColumn,
 } from '../../shared/design-system'
 import { formatDateTime } from '../../shared/format'
+import { ConfigBreadcrumb } from '../settings/ConfigBreadcrumb'
 import { DeactivateUserDialog } from './DeactivateUserDialog'
 import { NewUserPanel } from './NewUserPanel'
 import { ResendInvitationDialog } from './ResendInvitationDialog'
@@ -154,6 +155,7 @@ export function Component() {
 
   return (
     <>
+      <ConfigBreadcrumb current="Usuarios" />
       <PageHeader
         title="Usuarios"
         description="Da acceso al personal del hotel y asigna su rol."

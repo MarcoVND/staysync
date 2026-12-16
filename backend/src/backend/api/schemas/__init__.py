@@ -1,5 +1,10 @@
 from backend.api.schemas.auth import CurrentUserResponse, LoginRequest, SessionResponse
-from backend.api.schemas.locations import LocationResponse
+from backend.api.schemas.locations import (
+    CreateLocationRequest,
+    LocationDetailResponse,
+    LocationResponse,
+    UpdateLocationRequest,
+)
 from backend.api.schemas.passwords import (
     AuthTokenSummaryResponse,
     ChangePasswordRequest,
@@ -18,14 +23,17 @@ from backend.api.schemas.users import (
 __all__ = [
     "AuthTokenSummaryResponse",
     "ChangePasswordRequest",
+    "CreateLocationRequest",
     "CreateUserRequest",
     "CurrentUserResponse",
     "ForgotPasswordRequest",
     "ForgotPasswordResponse",
+    "LocationDetailResponse",
     "LocationResponse",
     "LoginRequest",
     "ResetPasswordRequest",
     "SessionResponse",
+    "UpdateLocationRequest",
     "UpdateUserRequest",
     "UserDetailResponse",
     "UserPageResponse",

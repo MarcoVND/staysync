@@ -2,10 +2,12 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import {
+  LOCATION_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   RESERVATION_STATUSES,
   ROOM_STATUS_APPEARANCE,
   ROOM_STATUSES,
+  ROOM_TYPE_STATUS_APPEARANCE,
   USER_STATUS_APPEARANCE,
   USER_STATUSES,
 } from '../../status/status-map'
@@ -28,6 +30,29 @@ describe('StatusBadge', () => {
     render(<StatusBadge kind="user" status={status} />)
 
     expect(screen.getByText(USER_STATUS_APPEARANCE[status].label)).toBeVisible()
+  })
+
+  it('calls a location «Activa» or «Inactiva» and a room type «Activo» or «Inactivo»', () => {
+    render(
+      <>
+        <StatusBadge kind="location" status="active" />
+        <StatusBadge kind="location" status="inactive" />
+        <StatusBadge kind="room_type" status="active" />
+        <StatusBadge kind="room_type" status="inactive" />
+      </>,
+    )
+
+    expect(Object.values(LOCATION_STATUS_APPEARANCE).map(({ label }) => label)).toEqual([
+      'Activa',
+      'Inactiva',
+    ])
+    expect(Object.values(ROOM_TYPE_STATUS_APPEARANCE).map(({ label }) => label)).toEqual([
+      'Activo',
+      'Inactivo',
+    ])
+    for (const label of ['Activa', 'Inactiva', 'Activo', 'Inactivo']) {
+      expect(screen.getByText(label)).toBeVisible()
+    }
   })
 
   it('uses the labels the product defines', () => {
