@@ -307,7 +307,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 | `id` | bigint | No | PK | Identificador, único en toda la base |
 | `location_id` | bigint | No | FK → locations | Locación donde está (del mismo hotel) |
 | `room_type_id` | bigint | No | FK → room_types | Tipo de habitación (del mismo hotel) |
-| `code` | varchar(30) | No | UQ junto con `location_id` | Número o nombre; no se repite en la misma locación |
+| `code` | varchar(30) | No | Índice único `(location_id, lower(code))` | Número o nombre; no se repite en la misma locación, sin distinguir mayúsculas de minúsculas |
 | `status` | room_status | No | available | Disponible, Ocupada, Sucia, En limpieza o Fuera de servicio |
 | `is_active` | boolean | No | true | `false` = no aparece en disponibilidad |
 | `notes` | text | Sí |  | Notas internas |
@@ -643,6 +643,7 @@ Las dos vistas se crean con `security_invoker = true`, así respetan el RLS de q
 | `users_email_lower_uq` (índice único) | users | Un correo identifica a un solo usuario en toda la plataforma | RF-01 |
 | `locations_name_lower_uq` (índice único) | locations | El nombre de una locación no se repite dentro del hotel, sin distinguir mayúsculas | RF-07 |
 | `room_types_name_lower_uq` (índice único) | room_types | El nombre de un tipo de habitación no se repite dentro del hotel, sin distinguir mayúsculas | RF-08 |
+| `rooms_code_lower_uq` (índice único) | rooms | El número o nombre de una habitación no se repite dentro de su locación, sin distinguir mayúsculas | RF-08 |
 | `platform_users_email_lower_uq` (índice único) | platform_users | Un correo identifica a un solo miembro del equipo de StaySync | — |
 | `audit_logs_single_actor` (CHECK) | audit_logs | Cada acción tiene un solo autor: usuario del hotel, miembro de StaySync o sistema | RF-06 |
 | `reservation_rooms_no_overlap` (EXCLUDE con `btree_gist`) | reservation_rooms | Una habitación no puede tener dos rangos de fechas activos que se traslapen, aunque dos usuarios reserven al mismo tiempo | RF-16 |

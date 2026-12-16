@@ -13,6 +13,7 @@ export const PATH_MODULES = {
   '/configuracion': ['configuration'],
   '/config/locaciones': ['configuration'],
   '/config/tipos': ['configuration'],
+  '/config/habitaciones': ['configuration'],
   '/config/usuarios': ['users'],
   '/config/usuarios/:id': ['users'],
   '/mis-tareas': ['housekeeping'],

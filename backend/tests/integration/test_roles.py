@@ -74,6 +74,7 @@ async def test_housekeeping_is_forbidden_from_reports(
                 "housekeeping",
                 "locations",
                 "room_types",
+                "rooms",
             ],
         ),
         (UserRole.MANAGER, "dashboard", None),

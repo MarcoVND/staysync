@@ -1,0 +1,46 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.filter {
+  min-width: 11rem;
+}
+
+.code {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Deactivated rooms: dimmed text (their «Inactiva» badge says it too, color is never the only cue). */
+.inactiveRow td {
+  color: var(--text-tertiary);
+}
+
+.inactiveRow .code {
+  font-weight: var(--weight-regular);
+}
+
+/* «Departamento»: a small tag next to the type name (the category only changes this label). */
+.tag {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}

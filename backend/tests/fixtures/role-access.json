@@ -10,7 +10,8 @@
       "configuration",
       "users",
       "locations",
-      "room_types"
+      "room_types",
+      "rooms"
     ],
     "receptionist": [
       "reservations",
@@ -18,9 +19,10 @@
       "cash_register",
       "housekeeping",
       "locations",
-      "room_types"
+      "room_types",
+      "rooms"
     ],
-    "housekeeping": ["housekeeping", "locations"]
+    "housekeeping": ["housekeeping", "locations", "rooms"]
   },
   "platform": {
     "super_admin": [

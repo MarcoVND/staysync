@@ -150,7 +150,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 - **Proteger una ruta.** Cada ruta no pública declara su permiso con `dependencies=[Depends(require_module(Module.REPORTS))]`
   o, si es de cualquier rol autenticado, `Depends(require_authenticated_role())` (`api/access_control.py`). Sin sesión: 401;
   rol sin el módulo: 403 `forbidden` «No tienes permiso para realizar esta acción».
-- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations`: los tres roles; `room_types`: gerente y recepcionista) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones y de tipos de habitación.
+- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations` y `rooms`: los tres roles; `room_types`: gerente y recepcionista) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones, tipos de habitación y habitaciones.
 - **Pruebas.** `tests/unit/test_access_matrix.py` recorre todas las rutas y falla si alguna no pública no declara su permiso;
   `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
@@ -209,9 +209,28 @@ Lectura para el gerente y la recepcionista (módulo `room_types`: la recepción 
 - **Importes en JSON.** `base_price` y `extra_person_price` son **cadenas decimales con 2 decimales** (`"850.00"`), nunca flotantes; en Python son `Decimal` (`numeric(10,2)` en la base de datos). Al recibirlos se aceptan cadenas o números, se rechazan más de 2 decimales y se normalizan a 2 (`"800"` y `"800.00"` son el mismo valor para la comparación y la bitácora). Esta es la convención para todos los importes de la API.
 - **Validaciones (422, un mensaje junto al campo):** nombre obligatorio (máx. 80); capacidad incluida de 1 a 99; capacidad máxima no menor que la incluida (mensaje en `max_capacity`, también si solo se edita una de las dos) y de 99 como máximo; precios no negativos, de 2 decimales como máximo y hasta `99999999.99`; descripción de 1000 caracteres como máximo. La base de datos repite los CHECK (`max_capacity_min`, `base_price_non_negative`...).
 - **Nombre único sin distinguir mayúsculas** por hotel: índice único `room_types_name_lower_uq (hotel_id, lower(name))` (migración `0005`); 409 `room_type_name_unavailable` junto al campo `name`, y el índice cubre la carrera.
-- **Desactivar** se rechaza con 409 `room_type_has_active_rooms` mientras el tipo tenga habitaciones activas (HU-08 las creará; las pruebas las insertan directo). Un tipo con habitaciones solo inactivas sí se puede desactivar y conserva sus habitaciones. Reactivar siempre se puede.
+- **Desactivar** se rechaza con 409 `room_type_has_active_rooms` mientras el tipo tenga habitaciones activas (HU-08). Un tipo con habitaciones solo inactivas sí se puede desactivar y conserva sus habitaciones. Reactivar siempre se puede.
 - **Bitácora** (`entity_type = room_type`, solo los campos que cambian; los importes como texto de 2 decimales): `room_type_created`, `room_type_updated`, y `room_type_deactivated` / `room_type_reactivated` cuando el estado es lo único que cambió.
 - Código: `application/room_types`, `api/routers/room_types.py`, `infrastructure/database/room_type_repository.py`. Las reglas de los campos viven en `RoomTypeFieldRules`.
+
+## Habitaciones (HU-08)
+
+Lectura para los tres roles (módulo `rooms`: limpieza trabaja habitación por habitación); escritura solo para el gerente (`configuration`). Sin `DELETE`.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/habitaciones` | Habitaciones **activas** ordenadas por locación y código (`9` antes que `10`). Filtros: `location_id`, `room_type_id`, `status`. `?include_inactive=true` agrega las cerradas, solo para el gerente (otro rol: 403) |
+| `POST /api/habitaciones` | 201. Obligatorios: `code`, `location_id`, `room_type_id`. Opcional: `notes`. Nace `available` y activa; un `status` o `is_active` en el cuerpo se ignora |
+| `PATCH /api/habitaciones/{id}` | 200. Edición parcial de `code`, `location_id`, `room_type_id`, `notes` (`null` las borra) e `is_active`. **No hay `status`**: el estado operativo cambia con check-in/out, limpieza y mantenimiento. Otro hotel o inexistente: 404 |
+
+- **Respuesta.** `{id, code, location: {id, name}, room_type: {id, name, category}, status, is_active, notes}`. `room_type.category` (`room` o `apartment`) viaja aquí para que disponibilidad, calendario y detalle de la reservación etiqueten «Departamento» sin llamadas extra (HU-09).
+- **Locación y tipo.** Deben ser del hotel y estar **activos** al crear, al cambiarlos y al reactivar la habitación: 422 junto a `location_id` / `room_type_id` (un registro de otro hotel se ve igual que uno inexistente).
+- **Código único por locación sin distinguir mayúsculas:** índice único `rooms_code_lower_uq (location_id, lower(code))` (migración `0006`); 409 `room_code_unavailable` junto a `code`, y el índice cubre la carrera. El mismo código en otra locación sí se permite.
+- **Reservaciones que retienen la habitación.** Una reservación la retiene si su estado sigue vivo (`ALIVE_RESERVATION_STATUSES`: `pending_deposit`, `confirmed`, `in_house`), su `reservation_rooms` no está liberado (`released_at` vacío) y su salida es **posterior a hoy** (hoy según la zona horaria del hotel; una estancia que termina hoy ya no retiene). `completed`, `cancelled` y `no_show` no cuentan.
+- **409 `room_has_active_reservations`** al **desactivar** la habitación o al **cambiar su locación o su tipo** mientras algo la retiene (mensajes distintos, mismo código). `details` = `{"reservations": [{"id": 12, "folio": "R-0012"}]}`; la pantalla muestra los folios como enlaces a `/reservaciones/{id}`. Cambiar solo el código o las notas sí se puede.
+- **Disponibilidad.** `RoomRepository.list_operable(location_id=None)` devuelve solo las habitaciones **activas** y es la consulta que usarán disponibilidad y calendario (HU-12): una inactiva nunca aparece. Desactivar una locación o un tipo exige antes desactivar sus habitaciones, así que una habitación activa siempre tiene locación y tipo activos.
+- **Bitácora** (`entity_type = room`, solo los campos que cambian): `room_created`, `room_updated`, y `room_deactivated` / `room_reactivated` cuando el estado es lo único que cambió.
+- Código: `application/rooms`, `api/routers/rooms.py`, `infrastructure/database/room_repository.py`. Las reglas de los campos viven en `RoomFieldRules`.
 
 ## Recuperar contraseña y activar cuenta (HU-02)
 

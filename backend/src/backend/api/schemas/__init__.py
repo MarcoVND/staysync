@@ -17,6 +17,7 @@ from backend.api.schemas.room_types import (
     RoomTypeResponse,
     UpdateRoomTypeRequest,
 )
+from backend.api.schemas.rooms import CreateRoomRequest, RoomResponse, UpdateRoomRequest
 from backend.api.schemas.users import (
     CreateUserRequest,
     UpdateUserRequest,
@@ -29,6 +30,7 @@ __all__ = [
     "AuthTokenSummaryResponse",
     "ChangePasswordRequest",
     "CreateLocationRequest",
+    "CreateRoomRequest",
     "CreateRoomTypeRequest",
     "CreateUserRequest",
     "CurrentUserResponse",
@@ -38,9 +40,11 @@ __all__ = [
     "LocationResponse",
     "LoginRequest",
     "ResetPasswordRequest",
+    "RoomResponse",
     "RoomTypeResponse",
     "SessionResponse",
     "UpdateLocationRequest",
+    "UpdateRoomRequest",
     "UpdateRoomTypeRequest",
     "UpdateUserRequest",
     "UserDetailResponse",
