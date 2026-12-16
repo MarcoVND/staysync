@@ -1,6 +1,6 @@
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -429,3 +429,77 @@ async def two_hotels(
 async def manager_headers(create_user: CreateUser, client: httpx.AsyncClient) -> dict[str, str]:
     await create_user(email="gerente@hotel.mx", role=UserRole.MANAGER, full_name="Gerente Uno")
     return bearer(await login(client, "gerente@hotel.mx"))
+
+
+# The fake clock is 2026-01-01 08:00 UTC, so «today» for the hotel is 2026-01-01.
+FUTURE_STAY = (date(2026, 2, 10), date(2026, 2, 12))
+
+
+@pytest.fixture
+def reserve(
+    session_factory: async_sessionmaker[AsyncSession], hotel_id: int
+) -> Callable[..., Awaitable[int]]:
+    """Insert (as the owner) a reservation holding `room_id` for the dates; returns its id."""
+    counter = 0
+
+    async def _reserve(
+        room_id: int,
+        stay: tuple[date, date] = FUTURE_STAY,
+        status: str = "confirmed",
+        released: bool = False,
+        folio: str | None = None,
+    ) -> int:
+        nonlocal counter
+        counter += 1
+        async with session_factory() as session, session.begin():
+            params = {"hotel_id": hotel_id, "folio": folio or f"R-{counter:04d}"}
+            guest_id = (
+                await session.execute(
+                    text(
+                        "INSERT INTO guests (hotel_id, full_name, phone) "
+                        "VALUES (:hotel_id, 'Huésped', '5551234567') RETURNING id"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+            user_id = (
+                await session.execute(
+                    text(
+                        "INSERT INTO users (hotel_id, full_name, email, role) "
+                        f"VALUES (:hotel_id, 'Gerente', 'creador{counter}@hotel.mx', 'manager') "
+                        "RETURNING id"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+            cancellation = "'guest_request'" if status == "cancelled" else "NULL"
+            reservation_id = (
+                await session.execute(
+                    text(
+                        "INSERT INTO reservations (hotel_id, folio, guest_id, status, "
+                        "deposit_percentage, created_by, cancellation_type) VALUES "
+                        "(:hotel_id, :folio, :guest_id, CAST(:status AS reservation_status), 50, "
+                        f":user_id, {cancellation}) RETURNING id"
+                    ),
+                    params | {"guest_id": guest_id, "user_id": user_id, "status": status},
+                )
+            ).scalar_one()
+            await session.execute(
+                text(
+                    "INSERT INTO reservation_rooms (hotel_id, reservation_id, room_id, "
+                    "check_in_date, check_out_date, guests_count, released_at) VALUES "
+                    "(:hotel_id, :reservation_id, :room_id, :check_in, :check_out, 1, "
+                    "CASE WHEN :released THEN now() END)"
+                ),
+                params
+                | {
+                    "reservation_id": reservation_id,
+                    "room_id": room_id,
+                    "check_in": stay[0],
+                    "check_out": stay[1],
+                    "released": released,
+                },
+            )
+            return reservation_id
+
+    return _reserve

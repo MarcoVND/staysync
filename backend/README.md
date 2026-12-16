@@ -232,6 +232,17 @@ Lectura para los tres roles (módulo `rooms`: limpieza trabaja habitación por h
 - **Bitácora** (`entity_type = room`, solo los campos que cambian): `room_created`, `room_updated`, y `room_deactivated` / `room_reactivated` cuando el estado es lo único que cambió.
 - Código: `application/rooms`, `api/routers/rooms.py`, `infrastructure/database/room_repository.py`. Las reglas de los campos viven en `RoomFieldRules`.
 
+## Departamento (HU-09)
+
+El departamento **no tiene endpoints propios**: es un tipo de habitación con `category = apartment` (HU-07) más su habitación (HU-08). Cómo registrarlo:
+
+1. `POST /api/tipos-habitacion` con `"category": "apartment"` y su nombre, capacidad incluida, capacidad máxima y `base_price` (las temporadas, el anticipo y el costo por persona extra se manejan igual que en cualquier tipo).
+2. `POST /api/habitaciones` con el `code` (su nombre, por ejemplo «Depto 1»), la locación y ese tipo.
+
+- **La categoría solo cambia la etiqueta.** Ninguna regla de negocio la consulta (anticipo, temporadas, persona extra, check-in/out, limpieza, disponibilidad): cambiar la categoría de un tipo con habitaciones no se rechaza ni afecta nada. `tests/unit/test_category_is_only_a_label.py` recorre el código con `ast` y falla si algo compara la categoría, la filtra en una consulta o nombra `RoomCategory.ROOM` / `RoomCategory.APARTMENT` fuera de `domain/enums.py`; la categoría solo se copia, se guarda y se serializa.
+- **La etiqueta viaja en la API.** `GET /api/habitaciones` trae `room_type.category` en cada habitación y `GET /api/tipos-habitacion` trae `category`, así que disponibilidad, calendario y detalle de la reservación muestran «Departamento» sin llamadas extra.
+- Pruebas: `tests/integration/test_apartment_api.py`.
+
 ## Recuperar contraseña y activar cuenta (HU-02)
 
 Tres rutas públicas (sin sesión; el hotel sale del correo o del enlace). Una sola pantalla del frontend atiende los dos enlaces: el de recuperación (`/restablecer`) y el de alta de HU-03 (`/activar-cuenta`).

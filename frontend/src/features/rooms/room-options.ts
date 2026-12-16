@@ -1,6 +1,7 @@
 import type { SelectOption } from '../../shared/design-system'
 import type { LocationSummary } from '../locations/locations-api'
-import { ROOM_CATEGORY_LABELS, type RoomTypeSummary } from '../room-types/room-types-api'
+import { roomTypeNameWithKind } from '../../shared/room-kind'
+import type { RoomTypeSummary } from '../room-types/room-types-api'
 
 /**
  * The locations a room can be put in: the active ones, plus the room's own when it is closed (so
@@ -26,8 +27,10 @@ export function roomTypeOptionsFor(
   return roomTypes
     .filter((roomType) => roomType.is_active || roomType.id === currentRoomTypeId)
     .map((roomType) => {
-      const category = roomType.category === 'apartment' ? ` · ${ROOM_CATEGORY_LABELS.apartment}` : ''
       const closed = roomType.is_active ? '' : ' (inactivo)'
-      return { value: String(roomType.id), label: `${roomType.name}${category}${closed}` }
+      return {
+        value: String(roomType.id),
+        label: `${roomTypeNameWithKind(roomType.name, roomType.category)}${closed}`,
+      }
     })
 }
