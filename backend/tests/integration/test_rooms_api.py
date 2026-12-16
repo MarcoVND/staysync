@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from backend.domain.users import UserRole
 from backend.infrastructure.database.room_repository import SqlAlchemyRoomRepository
 from tests.integration.conftest import (
+    FUTURE_STAY,
     CreateHotel,
     CreateLocation,
     CreateRoom,
@@ -27,7 +28,7 @@ ROOMS_URL = "/api/habitaciones"
 # The fake clock of the tests is 2026-01-01 08:00 UTC, so «today» for the hotel is 2026-01-01.
 PAST = (date(2025, 12, 20), date(2025, 12, 28))
 ENDS_TODAY = (date(2025, 12, 30), date(2026, 1, 1))
-FUTURE = (date(2026, 2, 10), date(2026, 2, 12))
+FUTURE = FUTURE_STAY
 IN_PROGRESS = (date(2025, 12, 31), date(2026, 1, 3))
 
 
@@ -70,74 +71,6 @@ class Hotel:
 @pytest.fixture
 async def hotel(create_location: CreateLocation, create_room_type: CreateRoomType) -> Hotel:
     return Hotel(await create_location("Centro"), await create_room_type("Doble"))
-
-
-@pytest.fixture
-def reserve(session_factory: SessionFactory, hotel_id: int):
-    """Insert (as the owner) a reservation holding `room_id` for the dates; returns its id."""
-    counter = 0
-
-    async def _reserve(
-        room_id: int,
-        stay: tuple[date, date] = FUTURE,
-        status: str = "confirmed",
-        released: bool = False,
-        folio: str | None = None,
-    ) -> int:
-        nonlocal counter
-        counter += 1
-        async with session_factory() as session, session.begin():
-            params = {"hotel_id": hotel_id, "folio": folio or f"R-{counter:04d}"}
-            guest_id = (
-                await session.execute(
-                    text(
-                        "INSERT INTO guests (hotel_id, full_name, phone) "
-                        "VALUES (:hotel_id, 'Huésped', '5551234567') RETURNING id"
-                    ),
-                    params,
-                )
-            ).scalar_one()
-            user_id = (
-                await session.execute(
-                    text(
-                        "INSERT INTO users (hotel_id, full_name, email, role) "
-                        f"VALUES (:hotel_id, 'Gerente', 'creador{counter}@hotel.mx', 'manager') "
-                        "RETURNING id"
-                    ),
-                    params,
-                )
-            ).scalar_one()
-            cancellation = "'guest_request'" if status == "cancelled" else "NULL"
-            reservation_id = (
-                await session.execute(
-                    text(
-                        "INSERT INTO reservations (hotel_id, folio, guest_id, status, "
-                        "deposit_percentage, created_by, cancellation_type) VALUES "
-                        "(:hotel_id, :folio, :guest_id, CAST(:status AS reservation_status), 50, "
-                        f":user_id, {cancellation}) RETURNING id"
-                    ),
-                    params | {"guest_id": guest_id, "user_id": user_id, "status": status},
-                )
-            ).scalar_one()
-            await session.execute(
-                text(
-                    "INSERT INTO reservation_rooms (hotel_id, reservation_id, room_id, "
-                    "check_in_date, check_out_date, guests_count, released_at) VALUES "
-                    "(:hotel_id, :reservation_id, :room_id, :check_in, :check_out, 1, "
-                    "CASE WHEN :released THEN now() END)"
-                ),
-                params
-                | {
-                    "reservation_id": reservation_id,
-                    "room_id": room_id,
-                    "check_in": stay[0],
-                    "check_out": stay[1],
-                    "released": released,
-                },
-            )
-            return reservation_id
-
-    return _reserve
 
 
 # --- Criterion: a room has a number or name, a location and a type; it starts «Disponible» ---

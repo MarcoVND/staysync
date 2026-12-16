@@ -18,11 +18,8 @@ import {
   type TableColumn,
 } from '../../shared/design-system'
 import { fetchLocationCatalog, locationsQueryKeys } from '../locations/locations-api'
-import {
-  fetchRoomTypeCatalog,
-  ROOM_CATEGORY_LABELS,
-  roomTypesQueryKeys,
-} from '../room-types/room-types-api'
+import { RoomKindLabel } from '../../shared/room-kind'
+import { fetchRoomTypeCatalog, roomTypesQueryKeys } from '../room-types/room-types-api'
 import { ConfigBreadcrumb } from '../settings/ConfigBreadcrumb'
 import { DeactivateRoomDialog } from './DeactivateRoomDialog'
 import { RoomPanel } from './RoomPanel'
@@ -122,12 +119,7 @@ export function Component() {
       id: 'type',
       header: 'Tipo',
       cell: (room) => (
-        <span className={styles.kind}>
-          {room.room_type.name}
-          {room.room_type.category === 'apartment' && (
-            <span className={styles.tag}>{ROOM_CATEGORY_LABELS.apartment}</span>
-          )}
-        </span>
+        <RoomKindLabel name={room.room_type.name} category={room.room_type.category} />
       ),
     },
     {

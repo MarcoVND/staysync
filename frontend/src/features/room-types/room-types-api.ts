@@ -1,12 +1,8 @@
 import { hotelClient } from '../../shared/auth'
+import type { RoomCategory } from '../../shared/room-kind'
 
-export type RoomCategory = 'room' | 'apartment'
-
-/** How each category is called on screen. The category only changes the label, never a rule. */
-export const ROOM_CATEGORY_LABELS: Readonly<Record<RoomCategory, string>> = {
-  room: 'Habitación',
-  apartment: 'Departamento',
-}
+// The category and its labels live in the shared room-kind module (HU-09): the category only labels.
+export { ROOM_CATEGORY_LABELS, type RoomCategory } from '../../shared/room-kind'
 
 /** A row of `GET /api/tipos-habitacion?include_inactive=true`. Prices are decimal strings («850.00»). */
 export interface RoomTypeSummary {

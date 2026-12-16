@@ -15,6 +15,7 @@ import {
   type TableColumn,
 } from '../../shared/design-system'
 import { formatMxn } from '../../shared/format'
+import { roomTypeCategoryLabel } from '../../shared/room-kind'
 import { ConfigBreadcrumb } from '../settings/ConfigBreadcrumb'
 import { DeactivateRoomTypeDialog } from './DeactivateRoomTypeDialog'
 import { RoomTypePanel } from './RoomTypePanel'
@@ -90,7 +91,7 @@ export function Component() {
       header: 'Nombre',
       cell: (roomType) => <span className={styles.name}>{roomType.name}</span>,
     },
-    { id: 'category', header: 'Categoría', cell: (roomType) => ROOM_CATEGORY_LABELS[roomType.category] },
+    { id: 'category', header: 'Categoría', cell: (roomType) => roomTypeCategoryLabel(roomType.category) },
     {
       id: 'capacity',
       header: 'Capacidad',
