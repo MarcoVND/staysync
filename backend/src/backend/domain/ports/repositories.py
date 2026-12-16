@@ -313,3 +313,21 @@ class TenantContext(ABC):
     @abstractmethod
     async def activate(self, hotel_id: int) -> None:
         """Scope every following statement of the current transaction to one hotel."""
+
+
+class DocumentNumberGenerator(ABC):
+    """Consecutive folios and receipt numbers, each hotel with its own sequence.
+
+    It works inside the caller's transaction and never commits: the number is only taken if the
+    document that uses it is committed, so there are no gaps. Concurrent callers of the same hotel
+    and document type wait for each other until the transaction of the previous one ends, so
+    call it as late as possible, right before inserting the document.
+    """
+
+    @abstractmethod
+    async def next_reservation_folio(self, hotel_id: int) -> str:
+        """The next `R-000001` style folio of the hotel."""
+
+    @abstractmethod
+    async def next_receipt_number(self, hotel_id: int) -> str:
+        """The next `C-000001` style receipt number of the hotel."""

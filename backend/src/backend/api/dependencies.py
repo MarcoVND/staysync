@@ -63,6 +63,7 @@ from backend.domain.ports import (
     AuthTokenRepository,
     Clock,
     DatabaseHealthCheck,
+    DocumentNumberGenerator,
     EmailQueue,
     ExtraChargeRepository,
     HotelPoliciesRepository,
@@ -87,6 +88,9 @@ from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.document_number_generator import (
+    SqlAlchemyDocumentNumberGenerator,
+)
 from backend.infrastructure.database.email_queue import SqlAlchemyEmailQueue
 from backend.infrastructure.database.engine import (
     create_app_session_factory,
@@ -192,6 +196,10 @@ def get_user_session_repository(session: DbSession) -> UserSessionRepository:
 
 def get_tenant_context(session: DbSession) -> TenantContext:
     return PostgresTenantContext(session)
+
+
+def get_document_number_generator(session: DbSession) -> DocumentNumberGenerator:
+    return SqlAlchemyDocumentNumberGenerator(session)
 
 
 def get_hotel_profile_reader(session: DbSession) -> HotelProfileReader:
