@@ -26,6 +26,7 @@ export { StatusBadge, type StatusBadgeProps } from './components/StatusBadge/Sta
 export { Switch, type SwitchProps } from './components/Switch/Switch'
 export { Pagination, type PaginationProps } from './components/Table/Pagination'
 export { Table, type TableColumn, type TableProps } from './components/Table/Table'
+export { Textarea } from './components/Textarea/Textarea'
 export { TextField } from './components/TextField/TextField'
 export { ToastProvider } from './components/Toast/ToastProvider'
 export { useToast, type ToastOptions, type ToastTone } from './components/Toast/toast-context'
@@ -38,7 +39,9 @@ export {
   RESERVATION_STATUSES,
   ROOM_STATUS_APPEARANCE,
   ROOM_STATUSES,
+  EXTRA_CHARGE_STATUS_APPEARANCE,
   ROOM_TYPE_STATUS_APPEARANCE,
+  SEASON_STATUS_APPEARANCE,
   USER_STATUS_APPEARANCE,
   USER_STATUSES,
   type CatalogStatus,

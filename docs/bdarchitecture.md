@@ -172,6 +172,8 @@ El índice `ix_login_attempts_key (scope, lower(email), ip_address, attempted_at
 
 **Contexto por petición.** La API obtiene el `hotel_id` del token de acceso (JWT) y, al inicio de cada transacción, ejecuta `SELECT set_config('app.hotel_id', '<id>', true)`. El valor dura solo esa transacción, así una conexión reutilizada del pool nunca conserva el hotel de otra petición. Además, `hotel_id` tiene como valor por defecto `app_current_hotel_id()`: al insertar, la API no necesita enviarlo.
 
+**Zona horaria del hotel.** Vive en `hotel_settings.timezone`, no en `hotels`. `staysync_app` no puede modificar `hotels`, pero sí actualizar `hotel_settings` (tabla de hotel con RLS), así que el gerente cambia la zona de su hotel sin ningún permiso extra ni función `SECURITY DEFINER`: la política `tenant_isolation` hace que un `UPDATE` solo vea y cambie la fila del hotel de la sesión, y uno dirigido a otro hotel afecta 0 filas. Las pruebas (`test_policies_api.py`) lo comprueban con el rol real de la API. `GET /api/auth/me` lee la zona de esa fila en cada petición, por eso el cambio llega a la sesión sin volver a iniciar sesión.
+
 **Funciones de la plataforma** (todas en `staysync_constraints.sql`):
 
 | Función | Uso | Quién la ejecuta |
@@ -288,7 +290,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre del tipo; no se repite dentro del hotel |
+| `name` | varchar(80) | No | Índice único `(hotel_id, lower(name))` | Nombre del tipo; no se repite dentro del hotel, sin distinguir mayúsculas de minúsculas |
 | `category` | room_category | No | room | Habitación o departamento |
 | `description` | text | Sí |  | Características comunes |
 | `included_capacity` | smallint | No |  | Personas incluidas en la tarifa (mínimo 1) |
@@ -307,7 +309,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 | `id` | bigint | No | PK | Identificador, único en toda la base |
 | `location_id` | bigint | No | FK → locations | Locación donde está (del mismo hotel) |
 | `room_type_id` | bigint | No | FK → room_types | Tipo de habitación (del mismo hotel) |
-| `code` | varchar(30) | No | UQ junto con `location_id` | Número o nombre; no se repite en la misma locación |
+| `code` | varchar(30) | No | Índice único `(location_id, lower(code))` | Número o nombre; no se repite en la misma locación, sin distinguir mayúsculas de minúsculas |
 | `status` | room_status | No | available | Disponible, Ocupada, Sucia, En limpieza o Fuera de servicio |
 | `is_active` | boolean | No | true | `false` = no aparece en disponibilidad |
 | `notes` | text | Sí |  | Notas internas |
@@ -315,12 +317,12 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 
 ### seasons
 
-**Función:** define las temporadas de cada hotel por rango de fechas. Si dos temporadas se traslapan, el sistema avisa y se aplica la de mayor `priority`. **Satisface:** RF-09, RF-10; HU-10.
+**Función:** define las temporadas de cada hotel por rango de fechas. Si dos temporadas se traslapan, el sistema avisa (el traslape se guarda igual) y se aplica la de mayor `priority`; si empatan, la que empezó más tarde y, si también empatan, la de menor `id`. Una temporada no se borra: se desactiva (`is_active = false`). **Satisface:** RF-09, RF-10; HU-10.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No |  | Nombre (por ejemplo, Semana Santa) |
+| `name` | varchar(80) | No | Índice único `(hotel_id, lower(name))` | Nombre (por ejemplo, Semana Santa); no se repite dentro del hotel, sin distinguir mayúsculas de minúsculas, ni siquiera con una temporada desactivada |
 | `start_date` | date | No |  | Primer día |
 | `end_date` | date | No |  | Último día, inclusivo; no anterior al inicio |
 | `priority` | smallint | No | 0 | Desempate cuando se traslapan |
@@ -329,7 +331,7 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 
 ### season_rates
 
-**Función:** guarda el precio por noche de cada tipo de habitación dentro de cada temporada. Es una tabla intermedia (relación muchos a muchos entre temporadas y tipos); las llaves compuestas exigen que temporada y tipo sean del mismo hotel. **Satisface:** RF-09, RF-10; HU-10.
+**Función:** guarda el precio por noche de cada tipo de habitación dentro de cada temporada. Un tipo sin renglón aquí usa su `base_price` en esa temporada. El costo por persona extra no varía por temporada: siempre es el `extra_person_price` del tipo. Es una tabla intermedia (relación muchos a muchos entre temporadas y tipos); las llaves compuestas exigen que temporada y tipo sean del mismo hotel. **Satisface:** RF-09, RF-10; HU-10.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -345,25 +347,25 @@ Siete tablas describen el inventario de cada hotel y sus reglas: locaciones, tip
 | --- | --- | --- | --- | --- |
 | `hotel_id` | bigint | No | PK, FK → hotels | Hotel al que pertenecen las políticas (relación 1 a 1) |
 | `deposit_percentage` | numeric(5,2) | No | 50 | Porcentaje de anticipo (0 a 100) |
-| `hold_hours` | smallint | No | 24 | Horas de apartado sin anticipo |
+| `hold_hours` | smallint | No | 24 | Horas de apartado sin anticipo; mayor que 0 |
 | `reschedule_validity_value` | smallint | No | 3 | Cantidad de la vigencia del anticipo para reprogramar |
 | `reschedule_validity_unit` | validity_unit | No | month | Días o meses |
 | `check_in_time` | time | No | 15:00 | Hora de check-in |
 | `check_out_time` | time | No | 12:00 | Hora de check-out; base para sugerir salida tardía |
-| `timezone` | varchar(50) | No | America/Mexico_City | Zona horaria del hotel; las tareas programadas la usan para recordatorios y vencimientos |
-| `updated_by` | bigint | Sí | FK → users | Último gerente que la modificó |
+| `timezone` | varchar(50) | No | America/Mexico_City | Zona horaria del hotel (nombre IANA, validado por la API); las tareas programadas la usan para recordatorios y vencimientos. Vive aquí y no en `hotels`: ver «Cómo se aíslan los hoteles» |
+| `updated_by` | bigint | Sí | FK → users | Último gerente que la modificó; vacío mientras nadie cambie los valores iniciales |
 | `updated_at` | timestamptz | No | now() | Última modificación |
 
 ### extra_charge_types
 
-**Función:** catálogo de cargos extra de cada hotel con su monto sugerido. `provision_hotel()` crea cuatro iniciales: persona adicional, salida tardía, mascota y daños. `system_code` marca los que el sistema sugiere solo, como la salida tardía en el check-out. **Satisface:** RF-12, RF-29; HU-11, HU-19.
+**Función:** catálogo de cargos extra de cada hotel con su monto sugerido. `provision_hotel()` crea cuatro iniciales: persona adicional, salida tardía, mascota y daños. `system_code` marca los que el sistema sugiere solo, como la salida tardía en el check-out; esos no se desactivan. **Satisface:** RF-12, RF-29; HU-11, HU-19.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | No | PK | Identificador |
-| `name` | varchar(80) | No | UQ junto con `hotel_id` | Nombre del cargo; no se repite dentro del hotel |
+| `name` | varchar(80) | No | Índice único `(hotel_id, lower(name))` | Nombre del cargo; no se repite dentro del hotel, sin distinguir mayúsculas de minúsculas. Los cargos del sistema también se pueden renombrar: el sistema los busca por `system_code` |
 | `suggested_amount` | numeric(10,2) | No |  | Monto sugerido; se puede ajustar al aplicarlo |
-| `system_code` | varchar(30) | Sí | UQ junto con `hotel_id` | Código interno, por ejemplo `late_checkout`; uno por hotel |
+| `system_code` | varchar(30) | Sí | UQ junto con `hotel_id` | Código interno, por ejemplo `late_checkout`; uno por hotel. La API no lo muestra ni lo cambia, y un cargo con código no se puede desactivar |
 | `is_active` | boolean | No | true | `false` = no aparece en el catálogo |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
 
@@ -642,6 +644,8 @@ Las dos vistas se crean con `security_invoker = true`, así respetan el RLS de q
 | FKs compuestas `(hotel_id, x_id)` | Todas las tablas hijas | Ningún registro apunta a un registro de otro hotel | Todos |
 | `users_email_lower_uq` (índice único) | users | Un correo identifica a un solo usuario en toda la plataforma | RF-01 |
 | `locations_name_lower_uq` (índice único) | locations | El nombre de una locación no se repite dentro del hotel, sin distinguir mayúsculas | RF-07 |
+| `room_types_name_lower_uq` (índice único) | room_types | El nombre de un tipo de habitación no se repite dentro del hotel, sin distinguir mayúsculas | RF-08 |
+| `rooms_code_lower_uq` (índice único) | rooms | El número o nombre de una habitación no se repite dentro de su locación, sin distinguir mayúsculas | RF-08 |
 | `platform_users_email_lower_uq` (índice único) | platform_users | Un correo identifica a un solo miembro del equipo de StaySync | — |
 | `audit_logs_single_actor` (CHECK) | audit_logs | Cada acción tiene un solo autor: usuario del hotel, miembro de StaySync o sistema | RF-06 |
 | `reservation_rooms_no_overlap` (EXCLUDE con `btree_gist`) | reservation_rooms | Una habitación no puede tener dos rangos de fechas activos que se traslapen, aunque dos usuarios reserven al mismo tiempo | RF-16 |

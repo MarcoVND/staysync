@@ -55,10 +55,18 @@ export const LOCATION_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance>
   inactive: { label: 'Inactiva', token: '--status-catalog-inactive' },
 }
 
+/** Seasons are feminine too. */
+export const SEASON_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> =
+  LOCATION_STATUS_APPEARANCE
+
 export const ROOM_TYPE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> = {
   active: { label: 'Activo', token: '--status-catalog-active' },
   inactive: { label: 'Inactivo', token: '--status-catalog-inactive' },
 }
+
+/** Extra charges are masculine: «Activo» / «Inactivo». */
+export const EXTRA_CHARGE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> =
+  ROOM_TYPE_STATUS_APPEARANCE
 
 export const ROOM_STATUSES = Object.keys(ROOM_STATUS_APPEARANCE) as RoomStatus[]
 export const RESERVATION_STATUSES = Object.keys(RESERVATION_STATUS_APPEARANCE) as ReservationStatus[]

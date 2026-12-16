@@ -5,6 +5,8 @@ import {
   RESERVATION_STATUS_APPEARANCE,
   ROOM_STATUS_APPEARANCE,
   ROOM_TYPE_STATUS_APPEARANCE,
+  EXTRA_CHARGE_STATUS_APPEARANCE,
+  SEASON_STATUS_APPEARANCE,
   USER_STATUS_APPEARANCE,
   type CatalogStatus,
   type ReservationStatus,
@@ -19,6 +21,8 @@ export type StatusBadgeProps =
   | { kind: 'user'; status: UserStatus }
   | { kind: 'location'; status: CatalogStatus }
   | { kind: 'room_type'; status: CatalogStatus }
+  | { kind: 'season'; status: CatalogStatus }
+  | { kind: 'extra_charge'; status: CatalogStatus }
 
 function appearanceOf(props: StatusBadgeProps) {
   switch (props.kind) {
@@ -32,6 +36,10 @@ function appearanceOf(props: StatusBadgeProps) {
       return LOCATION_STATUS_APPEARANCE[props.status]
     case 'room_type':
       return ROOM_TYPE_STATUS_APPEARANCE[props.status]
+    case 'season':
+      return SEASON_STATUS_APPEARANCE[props.status]
+    case 'extra_charge':
+      return EXTRA_CHARGE_STATUS_APPEARANCE[props.status]
   }
 }
 

@@ -1,10 +1,14 @@
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from backend.domain.audit import AuditEntry
 from backend.domain.auth import LoginAttemptWindow
-from backend.domain.enums import HotelStatus, LoginScope
-from backend.domain.errors import DuplicateNameError, EmailAlreadyRegisteredError
+from backend.domain.enums import HotelStatus, LoginScope, RoomStatus
+from backend.domain.errors import (
+    DuplicateNameError,
+    DuplicateRoomCodeError,
+    EmailAlreadyRegisteredError,
+)
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
@@ -16,11 +20,24 @@ from backend.domain.ports import (
     LoginAttemptRepository,
     PasswordHasher,
     PlatformSessionRepository,
+    RoomRepository,
+    RoomTypeRepository,
+    SeasonRepository,
     SessionRepository,
     TenantContext,
     UserRepository,
     UserSessionRepository,
 )
+from backend.domain.room_types import RoomType, RoomTypeValues
+from backend.domain.rooms import (
+    BlockingReservation,
+    Room,
+    RoomFilters,
+    RoomLocationSummary,
+    RoomTypeSummary,
+    RoomValues,
+)
+from backend.domain.seasons import Season, SeasonValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
 
@@ -296,3 +313,165 @@ class InMemoryLocationRepository(LocationRepository):
 
     async def count_active_housekeeping_users(self, location_id: int) -> int:
         return self.active_housekeeping_users.get(location_id, 0)
+
+
+class InMemoryRoomTypeRepository(RoomTypeRepository):
+    def __init__(self) -> None:
+        self.room_types: dict[int, RoomType] = {}
+        self.writes = 0
+
+    def seed(self, room_type: RoomType) -> RoomType:
+        self.room_types[room_type.id] = room_type
+        return room_type
+
+    def _name_taken(self, name: str, except_id: int | None = None) -> bool:
+        return any(
+            other.name.lower() == name.lower()
+            for other in self.room_types.values()
+            if other.id != except_id
+        )
+
+    async def list_all(self, *, include_inactive: bool) -> list[RoomType]:
+        found = [rt for rt in self.room_types.values() if include_inactive or rt.is_active]
+        return sorted(found, key=lambda rt: (rt.name.lower(), rt.id))
+
+    async def get_by_id(self, room_type_id: int) -> RoomType | None:
+        return self.room_types.get(room_type_id)
+
+    async def add(self, values: RoomTypeValues) -> RoomType:
+        if self._name_taken(values.name):
+            raise DuplicateNameError
+        self.writes += 1
+        return self.seed(RoomType(len(self.room_types) + 1, **asdict_of(values)))
+
+    async def update(self, room_type_id: int, values: RoomTypeValues) -> RoomType:
+        if self._name_taken(values.name, except_id=room_type_id):
+            raise DuplicateNameError
+        self.writes += 1
+        self.room_types[room_type_id] = replace(self.room_types[room_type_id], **asdict_of(values))
+        return self.room_types[room_type_id]
+
+
+def asdict_of(values: RoomTypeValues) -> dict[str, object]:
+    return {field: getattr(values, field) for field in RoomTypeValues.__dataclass_fields__}
+
+
+class InMemorySeasonRepository(SeasonRepository):
+    def __init__(self) -> None:
+        self.seasons: dict[int, Season] = {}
+        self.writes = 0
+
+    def seed(self, season: Season) -> Season:
+        self.seasons[season.id] = season
+        return season
+
+    def _name_taken(self, name: str, except_id: int | None = None) -> bool:
+        return any(
+            other.name.lower() == name.lower()
+            for other in self.seasons.values()
+            if other.id != except_id
+        )
+
+    async def list_all(self, *, include_inactive: bool) -> list[Season]:
+        found = [s for s in self.seasons.values() if include_inactive or s.is_active]
+        return sorted(found, key=lambda s: (s.start_date, s.id))
+
+    async def list_active_covering(self, first_night: date, last_night: date) -> list[Season]:
+        return [
+            s
+            for s in await self.list_all(include_inactive=False)
+            if s.start_date <= last_night and s.end_date >= first_night
+        ]
+
+    async def get_by_id(self, season_id: int) -> Season | None:
+        return self.seasons.get(season_id)
+
+    async def add(self, values: SeasonValues) -> Season:
+        if self._name_taken(values.name):
+            raise DuplicateNameError
+        self.writes += 1
+        return self.seed(Season(len(self.seasons) + 1, **season_fields_of(values)))
+
+    async def update(self, season_id: int, values: SeasonValues) -> Season:
+        if self._name_taken(values.name, except_id=season_id):
+            raise DuplicateNameError
+        self.writes += 1
+        self.seasons[season_id] = Season(season_id, **season_fields_of(values))
+        return self.seasons[season_id]
+
+
+def season_fields_of(values: SeasonValues) -> dict[str, object]:
+    return {field: getattr(values, field) for field in SeasonValues.__dataclass_fields__}
+
+
+class InMemoryRoomRepository(RoomRepository):
+    """Rooms in memory. `holding` maps a room id to the reservations that hold it (with their last night's date)."""
+
+    def __init__(self) -> None:
+        self.rooms: dict[int, Room] = {}
+        self.holding: dict[int, list[tuple[BlockingReservation, date]]] = {}
+        self.locations: dict[int, str] = {1: "Centro", 2: "Torre Norte"}
+        self.room_types: dict[int, RoomTypeSummary] = {}
+        self.writes = 0
+        self.asked_from_dates: list[date] = []
+
+    def seed(self, room: Room) -> Room:
+        self.rooms[room.id] = room
+        return room
+
+    def _code_taken(self, location_id: int, code: str, except_id: int | None = None) -> bool:
+        return any(
+            other.location.id == location_id and other.code.lower() == code.lower()
+            for other in self.rooms.values()
+            if other.id != except_id
+        )
+
+    def _build(self, room_id: int, values: RoomValues, status: RoomStatus) -> Room:
+        return Room(
+            id=room_id,
+            code=values.code,
+            location=RoomLocationSummary(values.location_id, self.locations[values.location_id]),
+            room_type=self.room_types[values.room_type_id],
+            status=status,
+            is_active=values.is_active,
+            notes=values.notes,
+        )
+
+    async def list_all(self, filters: RoomFilters) -> list[Room]:
+        found = [
+            room
+            for room in self.rooms.values()
+            if (filters.include_inactive or room.is_active)
+            and filters.location_id in (None, room.location.id)
+            and filters.room_type_id in (None, room.room_type.id)
+            and filters.status in (None, room.status)
+        ]
+        return sorted(found, key=lambda room: (room.location.name.lower(), room.code.lower()))
+
+    async def list_operable(self, location_id: int | None = None) -> list[Room]:
+        return await self.list_all(RoomFilters(location_id=location_id))
+
+    async def get_by_id(self, room_id: int) -> Room | None:
+        return self.rooms.get(room_id)
+
+    async def add(self, values: RoomValues) -> Room:
+        if self._code_taken(values.location_id, values.code):
+            raise DuplicateRoomCodeError
+        self.writes += 1
+        return self.seed(self._build(len(self.rooms) + 1, values, RoomStatus.AVAILABLE))
+
+    async def update(self, room_id: int, values: RoomValues) -> Room:
+        if self._code_taken(values.location_id, values.code, except_id=room_id):
+            raise DuplicateRoomCodeError
+        self.writes += 1
+        return self.seed(self._build(room_id, values, self.rooms[room_id].status))
+
+    async def list_reservations_holding(
+        self, room_id: int, from_date: date
+    ) -> list[BlockingReservation]:
+        self.asked_from_dates.append(from_date)
+        return [
+            reservation
+            for reservation, check_out in self.holding.get(room_id, [])
+            if check_out > from_date
+        ]

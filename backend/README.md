@@ -76,6 +76,8 @@ recursos (`{"resource": ...}`), en 422 y 409 de campo (`{campo: [mensajes]}`, el
 | 409 | `location_name_unavailable` | Ya hay una locación con ese nombre en el hotel (sin distinguir mayúsculas). `details: {"name": [mensaje]}` |
 | 409 | `location_has_active_rooms` | «Desactiva primero sus habitaciones». `details: {"active_rooms": n}` |
 | 409 | `location_has_housekeeping_users` | La locación aún tiene personal de limpieza activo asignado (el mensaje dice cuántas personas). `details: {"housekeeping_users": n}` |
+| 409 | `room_type_name_unavailable` | Ya hay un tipo de habitación con ese nombre en el hotel (sin distinguir mayúsculas). `details: {"name": [mensaje]}` |
+| 409 | `room_type_has_active_rooms` | «Desactiva primero sus habitaciones». `details: {"active_rooms": n}` |
 | 409 | `user_already_active` | Reenviar la invitación a un usuario que ya definió su contraseña |
 | 429 | `too_many_attempts` | «Demasiados intentos. Intenta de nuevo en N minutos.»: más de 5 intentos fallidos por correo e IP en 15 min. Lleva `Retry-After` (segundos) y `details: {"retry_after_seconds": n}` |
 | 422 | `validation_error` | Datos inválidos (`details` con los campos) o referencia a un registro inexistente/de otro hotel |
@@ -148,7 +150,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
 - **Proteger una ruta.** Cada ruta no pública declara su permiso con `dependencies=[Depends(require_module(Module.REPORTS))]`
   o, si es de cualquier rol autenticado, `Depends(require_authenticated_role())` (`api/access_control.py`). Sin sesión: 401;
   rol sin el módulo: 403 `forbidden` «No tienes permiso para realizar esta acción».
-- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations`: los tres roles) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones.
+- **Lectura y escritura separadas.** Cuando un catálogo lo leen más roles que quienes lo modifican, su lectura tiene un módulo propio (`locations` y `rooms`: los tres roles; `room_types`: gerente y recepcionista) y la escritura pide `configuration` (gerente). Cada ruta declara un solo módulo; `test_access_matrix` verifica el de cada método de locaciones, tipos de habitación y habitaciones.
 - **Pruebas.** `tests/unit/test_access_matrix.py` recorre todas las rutas y falla si alguna no pública no declara su permiso;
   `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
@@ -194,6 +196,106 @@ Lectura para los tres roles (módulo `locations`); escritura solo para el gerent
 - **Bitácora** (`entity_type = location`, solo los campos que cambian): `location_created`, `location_updated`, y `location_deactivated` / `location_reactivated` cuando el estado es lo único que cambió.
 - Código: `application/locations`, `api/routers/locations.py`, `infrastructure/database/location_repository.py`. Las reglas de los campos viven en `LocationFieldRules`.
 
+## Tipos de habitación (HU-07)
+
+Lectura para el gerente y la recepcionista (módulo `room_types`: la recepción lo necesitará para la disponibilidad; limpieza no); escritura solo para el gerente (`configuration`). Sin `DELETE`. El departamento (HU-09) es un tipo con `category = apartment`: la categoría solo cambia la etiqueta, ninguna regla la consulta.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/tipos-habitacion` | Tipos **activos** por nombre, con `rooms_count` (habitaciones asignadas) y `active_rooms_count`. `?include_inactive=true` agrega los cerrados, solo para el gerente (otro rol: 403) |
+| `POST /api/tipos-habitacion` | 201 con el tipo. Obligatorios: `name`, `included_capacity`, `max_capacity`, `base_price`. Opcionales: `category` (`room` por defecto o `apartment`), `description`, `extra_person_price` (0 por defecto) |
+| `PATCH /api/tipos-habitacion/{id}` | 200 con el tipo. Edición parcial de todos los campos más `is_active`; `description: null` borra la descripción (un `null` en los demás campos cuenta como no enviado). Otro hotel o inexistente: 404 |
+
+- **Importes en JSON.** `base_price` y `extra_person_price` son **cadenas decimales con 2 decimales** (`"850.00"`), nunca flotantes; en Python son `Decimal` (`numeric(10,2)` en la base de datos). Al recibirlos se aceptan cadenas o números, se rechazan más de 2 decimales y se normalizan a 2 (`"800"` y `"800.00"` son el mismo valor para la comparación y la bitácora). Esta es la convención para todos los importes de la API.
+- **Validaciones (422, un mensaje junto al campo):** nombre obligatorio (máx. 80); capacidad incluida de 1 a 99; capacidad máxima no menor que la incluida (mensaje en `max_capacity`, también si solo se edita una de las dos) y de 99 como máximo; precios no negativos, de 2 decimales como máximo y hasta `99999999.99`; descripción de 1000 caracteres como máximo. La base de datos repite los CHECK (`max_capacity_min`, `base_price_non_negative`...).
+- **Nombre único sin distinguir mayúsculas** por hotel: índice único `room_types_name_lower_uq (hotel_id, lower(name))` (migración `0005`); 409 `room_type_name_unavailable` junto al campo `name`, y el índice cubre la carrera.
+- **Desactivar** se rechaza con 409 `room_type_has_active_rooms` mientras el tipo tenga habitaciones activas (HU-08). Un tipo con habitaciones solo inactivas sí se puede desactivar y conserva sus habitaciones. Reactivar siempre se puede.
+- **Bitácora** (`entity_type = room_type`, solo los campos que cambian; los importes como texto de 2 decimales): `room_type_created`, `room_type_updated`, y `room_type_deactivated` / `room_type_reactivated` cuando el estado es lo único que cambió.
+- Código: `application/room_types`, `api/routers/room_types.py`, `infrastructure/database/room_type_repository.py`. Las reglas de los campos viven en `RoomTypeFieldRules`.
+
+## Temporadas y tarifas (HU-10)
+
+Lectura para el gerente y la recepcionista (módulo `seasons`: la recepción cotiza; limpieza no); escritura solo para el gerente (`configuration`). Sin `DELETE`: una temporada se desactiva (`is_active = false`) porque las noches de las reservaciones recuerdan qué temporada las cobró.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/temporadas` | Temporadas **activas** ordenadas por fecha de inicio. `?include_inactive=true` agrega las cerradas, solo para el gerente (otro rol: 403) |
+| `POST /api/temporadas` | 201. Obligatorios: `name`, `start_date`, `end_date`. Opcionales: `priority` (0 por defecto) y `rates`. Nace activa |
+| `PATCH /api/temporadas/{id}` | 200. Edición parcial de `name`, `start_date`, `end_date`, `priority`, `rates` (si se envía, **reemplaza todas**) e `is_active`. Otro hotel o inexistente: 404 |
+| `GET /api/tarifas/cotizacion` | Precio de cada noche de una estancia: `room_type_id`, `check_in`, `check_out`, `guests` (1 por defecto). No guarda nada; lo reutilizarán HU-12 y HU-13 |
+
+- **Fechas inclusivas.** `start_date` y `end_date` son noches de la temporada; `end_date >= start_date` (422 junto a `end_date`). Una estancia es `[entrada, salida)`: la noche del día de salida no se cobra.
+- **Precio por tipo.** `rates` es una lista `{room_type_id, price_per_night}` (decimal con 2 decimales, nunca flotante). Solo tipos **activos** del hotel (422 junto a `rates.<room_type_id>`; un tipo que ya tenía precio y se cerró después lo conserva al editar). **Un tipo sin precio en la temporada usa su precio base**; el precio base y el costo por persona extra viven en el tipo (HU-07) y no se duplican aquí.
+- **Nombre único** sin distinguir mayúsculas (índice `seasons_name_lower_uq`, migración `0007`): 409 `season_name_unavailable` junto a `name`. Una temporada desactivada conserva su nombre.
+- **Traslapes.** Se guardan igual. Cada temporada de la respuesta (crear, editar y listar) trae `overlapping_seasons: [{id, name, start_date, end_date, priority}]`: las **otras temporadas activas** cuyas fechas se cruzan con las suyas (solo fechas: dos temporadas pueden fijar precio a tipos distintos). Una temporada desactivada ni traslapa ni es traslapada.
+- **Servicio de tarifas** (`domain/seasons/rates.py`, puro): `nightly_rate(room_type, seasons, night)` devuelve la temporada **activa** que cubre la noche (extremos incluidos) y tiene precio para el tipo, con la mayor `priority`; si no hay, el precio base. Empates: la de inicio más reciente y, después, la de menor `id`, así el resultado no depende del orden. `extra_person_cost(room_type, seasons, night)` devuelve hoy el `extra_person_price` del tipo (`season_rates` no tiene precio por persona extra); la firma ya recibe la noche y las temporadas para que el día que cambie no cambien quienes lo llaman. La consulta `QuoteStay` (`application/rates`) arma las noches de una estancia con él; `GET /api/tarifas/cotizacion` es su endpoint (`total` por noche = tarifa + personas extra × costo; `guests` no puede pasar de la capacidad máxima del tipo, 422 junto a `guests`).
+- **Los cambios no tocan `reservation_room_nights`.** Ninguna operación de temporadas ni de tarifas escribe esa tabla: las reservaciones congelan su precio al crearse y un cambio de tarifa solo aplica a las nuevas.
+- **Bitácora** (`entity_type = season`, solo los campos que cambian; `rates` viaja como `{room_type_id: precio}`): `season_created`, `season_updated`, y `season_deactivated` / `season_reactivated` cuando el estado es lo único que cambió.
+- Código: `domain/seasons`, `application/seasons`, `application/rates`, `api/routers/seasons.py`, `api/routers/rates.py`, `infrastructure/database/season_repository.py`. Las reglas de los campos viven en `SeasonFieldRules`; la validación de importes (`validated_money`) se comparte con los tipos de habitación.
+
+## Políticas del hotel (HU-11)
+
+Lectura para el gerente y la recepcionista (módulo `policies`); escritura solo para el gerente (`configuration`). Viven en `hotel_settings` (una fila por hotel, creada con sus valores por defecto por `provision_hotel()`).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/politicas` | Las políticas del hotel y quién las cambió por última vez |
+| `PUT /api/politicas` | Reemplaza **todas** (se envían todos los campos; falta uno: 422). Gerente |
+
+- **Campos y reglas** (422 junto al campo): `deposit_percentage` de 0 a 100 con máximo 2 decimales (50 por defecto); `hold_hours` de 1 a 8760 (24); `reschedule_validity_value` de 1 a 999 y `reschedule_validity_unit` `day` o `month` (3 meses); `check_in_time` y `check_out_time` como `HH:MM` (15:00 y 12:00); `timezone` es un nombre IANA que se valida con `zoneinfo` (`America/Mexico_City`). La migración `0008` cambia el CHECK de `hold_hours` de `>= 0` a `> 0`.
+- **Último cambio.** Cada cambio guarda `updated_by` y `updated_at`; la respuesta trae `updated_by: {id, full_name}` (vacío mientras nadie cambie los valores iniciales) y `updated_at`. Un `PUT` que no cambia nada no escribe, no audita y no mueve el «último cambio».
+- **Aplican a las reservaciones nuevas.** Cada reservación guarda su propia copia del anticipo (`reservations.deposit_percentage`, ya existe): cambiar la política no altera las que existen (`test_changing_the_policies_does_not_alter_the_reservations_that_exist`).
+- **Zona horaria.** Vive en `hotel_settings.timezone`, no en `hotels`; el rol `staysync_app` ya puede actualizar esa tabla y el aislamiento lo da RLS (política `tenant_isolation`): una consulta desde un hotel solo ve y cambia su fila. No hizo falta ningún permiso nuevo ni una función `SECURITY DEFINER`. `GET /api/auth/me` lee la zona en cada petición, así que `hotel_timezone` ya trae la nueva en la siguiente llamada. Las pruebas comprueban que desde un hotel no se puede escribir la zona de otro (`UPDATE … WHERE hotel_id = <otro>` afecta 0 filas) y que `staysync_app` sigue sin poder actualizar `hotels`.
+- **Bitácora** (`entity_type = hotel_settings`, `entity_id` = el hotel): `policies_updated` con solo los campos que cambian (las horas como `HH:MM`).
+- Código: `domain/policies`, `application/policies`, `api/routers/policies.py`, `infrastructure/database/policies_repository.py`. `GetPolicies` es la consulta que usarán HU-13 (anticipo y apartado) y los recordatorios.
+
+## Cargos extra (HU-11)
+
+Lectura para el gerente y la recepcionista (módulo `extra_charges`: la recepción aplica cargos); escritura solo para el gerente (`configuration`). Sin `DELETE`.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/cargos-extra` | Cargos **activos** por nombre. `?include_inactive=true` agrega los cerrados, solo para el gerente (otro rol: 403) |
+| `POST /api/cargos-extra` | 201. `name` y `suggested_amount` (decimal ≥ 0, 0 por defecto). Nace activo y sin `system_code` |
+| `PATCH /api/cargos-extra/{id}` | 200. Edición parcial de `name`, `suggested_amount` e `is_active`. Otro hotel o inexistente: 404 |
+
+- **Respuesta.** `{id, name, suggested_amount, is_system, is_active}`; `is_system` es «tiene `system_code`». El código nunca se expone ni se puede cambiar.
+- **Nombre único** sin distinguir mayúsculas (índice `extra_charge_types_name_lower_uq`, migración `0008`): 409 `extra_charge_name_unavailable` junto a `name`, y el índice cubre la carrera. Otro hotel puede repetirlo.
+- **Cargos del sistema** (`system_code`): no se desactivan (409 `extra_charge_is_system`, «Los cargos del sistema no se pueden desactivar»). **Sí se pueden renombrar y cambiarles el monto**: el sistema los encuentra por su `system_code` (`late_checkout`…), nunca por el nombre, así que cada hotel puede llamarlos como quiera. Uno que ya estuviera inactivo se puede reactivar.
+- **Catálogo inicial.** `provision_hotel()` crea Persona adicional (`additional_person`), Salida tardía (`late_checkout`), Mascota (`pet`) y Daños (`damages`), con monto 0, y las políticas por defecto; no hizo falta cambiar la función (la prueba `test_every_provisioned_hotel_gets_its_own_initial_catalog` lo comprueba por la API).
+- **Bitácora** (`entity_type = extra_charge_type`, solo los campos que cambian): `extra_charge_created`, `extra_charge_updated`, y `extra_charge_deactivated` / `extra_charge_reactivated` cuando el estado es lo único que cambió.
+- Código: `domain/extra_charges`, `application/extra_charges`, `api/routers/extra_charges.py`, `infrastructure/database/extra_charge_repository.py`.
+
+## Habitaciones (HU-08)
+
+Lectura para los tres roles (módulo `rooms`: limpieza trabaja habitación por habitación); escritura solo para el gerente (`configuration`). Sin `DELETE`.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/habitaciones` | Habitaciones **activas** ordenadas por locación y código (`9` antes que `10`). Filtros: `location_id`, `room_type_id`, `status`. `?include_inactive=true` agrega las cerradas, solo para el gerente (otro rol: 403) |
+| `POST /api/habitaciones` | 201. Obligatorios: `code`, `location_id`, `room_type_id`. Opcional: `notes`. Nace `available` y activa; un `status` o `is_active` en el cuerpo se ignora |
+| `PATCH /api/habitaciones/{id}` | 200. Edición parcial de `code`, `location_id`, `room_type_id`, `notes` (`null` las borra) e `is_active`. **No hay `status`**: el estado operativo cambia con check-in/out, limpieza y mantenimiento. Otro hotel o inexistente: 404 |
+
+- **Respuesta.** `{id, code, location: {id, name}, room_type: {id, name, category}, status, is_active, notes}`. `room_type.category` (`room` o `apartment`) viaja aquí para que disponibilidad, calendario y detalle de la reservación etiqueten «Departamento» sin llamadas extra (HU-09).
+- **Locación y tipo.** Deben ser del hotel y estar **activos** al crear, al cambiarlos y al reactivar la habitación: 422 junto a `location_id` / `room_type_id` (un registro de otro hotel se ve igual que uno inexistente).
+- **Código único por locación sin distinguir mayúsculas:** índice único `rooms_code_lower_uq (location_id, lower(code))` (migración `0006`); 409 `room_code_unavailable` junto a `code`, y el índice cubre la carrera. El mismo código en otra locación sí se permite.
+- **Reservaciones que retienen la habitación.** Una reservación la retiene si su estado sigue vivo (`ALIVE_RESERVATION_STATUSES`: `pending_deposit`, `confirmed`, `in_house`), su `reservation_rooms` no está liberado (`released_at` vacío) y su salida es **posterior a hoy** (hoy según la zona horaria del hotel; una estancia que termina hoy ya no retiene). `completed`, `cancelled` y `no_show` no cuentan.
+- **409 `room_has_active_reservations`** al **desactivar** la habitación o al **cambiar su locación o su tipo** mientras algo la retiene (mensajes distintos, mismo código). `details` = `{"reservations": [{"id": 12, "folio": "R-0012"}]}`; la pantalla muestra los folios como enlaces a `/reservaciones/{id}`. Cambiar solo el código o las notas sí se puede.
+- **Disponibilidad.** `RoomRepository.list_operable(location_id=None)` devuelve solo las habitaciones **activas** y es la consulta que usarán disponibilidad y calendario (HU-12): una inactiva nunca aparece. Desactivar una locación o un tipo exige antes desactivar sus habitaciones, así que una habitación activa siempre tiene locación y tipo activos.
+- **Bitácora** (`entity_type = room`, solo los campos que cambian): `room_created`, `room_updated`, y `room_deactivated` / `room_reactivated` cuando el estado es lo único que cambió.
+- Código: `application/rooms`, `api/routers/rooms.py`, `infrastructure/database/room_repository.py`. Las reglas de los campos viven en `RoomFieldRules`.
+
+## Departamento (HU-09)
+
+El departamento **no tiene endpoints propios**: es un tipo de habitación con `category = apartment` (HU-07) más su habitación (HU-08). Cómo registrarlo:
+
+1. `POST /api/tipos-habitacion` con `"category": "apartment"` y su nombre, capacidad incluida, capacidad máxima y `base_price` (las temporadas, el anticipo y el costo por persona extra se manejan igual que en cualquier tipo).
+2. `POST /api/habitaciones` con el `code` (su nombre, por ejemplo «Depto 1»), la locación y ese tipo.
+
+- **La categoría solo cambia la etiqueta.** Ninguna regla de negocio la consulta (anticipo, temporadas, persona extra, check-in/out, limpieza, disponibilidad): cambiar la categoría de un tipo con habitaciones no se rechaza ni afecta nada. `tests/unit/test_category_is_only_a_label.py` recorre el código con `ast` y falla si algo compara la categoría, la filtra en una consulta o nombra `RoomCategory.ROOM` / `RoomCategory.APARTMENT` fuera de `domain/enums.py`; la categoría solo se copia, se guarda y se serializa.
+- **La etiqueta viaja en la API.** `GET /api/habitaciones` trae `room_type.category` en cada habitación y `GET /api/tipos-habitacion` trae `category`, así que disponibilidad, calendario y detalle de la reservación muestran «Departamento» sin llamadas extra.
+- Pruebas: `tests/integration/test_apartment_api.py`.
+
 ## Recuperar contraseña y activar cuenta (HU-02)
 
 Tres rutas públicas (sin sesión; el hotel sale del correo o del enlace). Una sola pantalla del frontend atiende los dos enlaces: el de recuperación (`/restablecer`) y el de alta de HU-03 (`/activar-cuenta`).
@@ -230,7 +332,7 @@ uv run mypy src                                   # tipos (estricto)
 ## Base de datos multi-tenant
 
 El esquema (31 tablas, 19 enums, 2 vistas, 6 funciones) está descrito en `docs/bdarchitecture.md`. Lo crea
-la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`; `0003_email_delivery` los datos de entrega de correos; `0004_location_name_case_insensitive` el índice único del nombre de las locaciones. Los modelos SQLAlchemy están en
+la migración `0001_initial_schema`; `0002_login_attempts` agrega la tabla `login_attempts` y el enum `login_scope`; `0003_email_delivery` los datos de entrega de correos; `0004_location_name_case_insensitive` y `0005_room_type_name_case_insensitive` los índices únicos (sin distinguir mayúsculas) del nombre de las locaciones y de los tipos de habitación. Los modelos SQLAlchemy están en
 `src/backend/infrastructure/database/models/` (un módulo por área).
 
 - **Tres roles de PostgreSQL.** El dueño del esquema (`staysync`) solo migra. La API de los hoteles se

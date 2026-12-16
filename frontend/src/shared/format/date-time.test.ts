@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDate, formatDateTime, formatLongDate, formatTime } from './date-time'
+import { formatCalendarDate, formatDate, formatDateTime, formatLongDate, formatTime } from './date-time'
 
 const MEXICO_CITY = 'America/Mexico_City'
 // 03:30 UTC on 1 March is 21:30 on 28 February in Mexico City (UTC-6).
@@ -27,5 +27,10 @@ describe('date and time formatting in the hotel time zone', () => {
 
   it('rejects invalid dates', () => {
     expect(() => formatDate('nope', MEXICO_CITY)).toThrow(RangeError)
+  })
+
+  it('writes a calendar date without moving it to another day', () => {
+    expect(formatCalendarDate('2026-03-29')).toBe('29 mar 2026')
+    expect(formatCalendarDate('2026-12-31')).toBe('31 dic 2026')
   })
 })

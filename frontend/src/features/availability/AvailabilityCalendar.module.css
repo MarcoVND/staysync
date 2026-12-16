@@ -1,0 +1,178 @@
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+/* Diagonal stripes: «fuera de servicio» is shaded, never only a color. */
+.outOfServiceSwatch,
+.outOfService .dayCell {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface-sunken),
+    var(--surface-sunken) 4px,
+    var(--border-default) 4px,
+    var(--border-default) 5px
+  );
+}
+
+.scroller {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.table {
+  --room-column: 8.5rem;
+  --day-column: 2.75rem;
+
+  width: max(100%, calc(var(--room-column) + var(--nights) * var(--day-column)));
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cornerCell,
+.roomCell {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  width: var(--room-column);
+  background: var(--surface-card);
+  border-inline-end: 1px solid var(--border-default);
+  text-align: start;
+}
+
+.cornerCell {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.roomCell {
+  display: table-cell;
+  padding: var(--space-2) var(--space-3);
+  font-weight: var(--weight-regular);
+  vertical-align: middle;
+}
+
+.outOfService .roomCell {
+  background: var(--surface-sunken);
+}
+
+.roomCode {
+  font-weight: var(--weight-semibold);
+}
+
+.dayHeader {
+  width: var(--day-column);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--surface-card);
+  font-weight: var(--weight-regular);
+  text-align: center;
+}
+
+.dayHeader[data-weekend='true'] {
+  background: var(--surface-sunken);
+}
+
+.weekday,
+.month {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-transform: capitalize;
+}
+
+.dayNumber {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+
+.locationRow {
+  position: sticky;
+  inset-inline-start: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border-block: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.dayCell {
+  height: 3.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+  border-inline-end: 1px solid var(--border-subtle);
+}
+
+.barCell {
+  padding: var(--space-1) 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 2.75rem;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar:hover {
+  filter: brightness(0.95);
+}
+
+.bar:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
+.clippedStart {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.clippedEnd {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}

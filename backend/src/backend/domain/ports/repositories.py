@@ -1,11 +1,20 @@
 from abc import ABC, abstractmethod
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 
 from backend.domain.auth import LoginAttemptWindow
+from backend.domain.availability import RoomBooking
 from backend.domain.enums import AuthTokenPurpose, LoginScope
+from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
+from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
+from backend.domain.policies import HotelPolicies, PolicyValues
+from backend.domain.reservations import NewReservation
+from backend.domain.room_types import RoomType, RoomTypeValues
+from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
+from backend.domain.seasons import Season, SeasonValues
 from backend.domain.sessions import NewSession, Session
 from backend.domain.tokens import AuthToken, NewAuthToken
 from backend.domain.users import NewUser, User, UserFilters, UserUpdate
@@ -109,6 +118,174 @@ class LocationRepository(ABC):
         """Active housekeeping users whose assigned location is this one."""
 
 
+class RoomTypeRepository(ABC):
+    """Room types of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[RoomType]:
+        """Room types ordered by name (case insensitive), each with its room counts."""
+
+    @abstractmethod
+    async def get_by_id(self, room_type_id: int) -> RoomType | None:
+        """The room type of the hotel (active or not) with its room counts; None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: RoomTypeValues) -> RoomType:
+        """Persist a room type. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, room_type_id: int, values: RoomTypeValues) -> RoomType:
+        """Save the fields and return the room type. Raises DuplicateNameError if the name is taken."""
+
+
+class SeasonRepository(ABC):
+    """Seasons of the hotel, with their rates, in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[Season]:
+        """Seasons ordered by start date, then id; by default only the active ones."""
+
+    @abstractmethod
+    async def list_active_covering(self, first_night: date, last_night: date) -> list[Season]:
+        """The active seasons with any night between the two dates (both included)."""
+
+    @abstractmethod
+    async def get_by_id(self, season_id: int) -> Season | None:
+        """The season of the hotel (active or not); None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: SeasonValues) -> Season:
+        """Persist a season with its rates. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, season_id: int, values: SeasonValues) -> Season:
+        """Save the fields and replace the rates. Raises DuplicateNameError if the name is taken."""
+
+
+class HotelPoliciesRepository(ABC):
+    """The policies of the hotel in the tenant context (`hotel_settings`: one row per hotel)."""
+
+    @abstractmethod
+    async def get(self) -> HotelPolicies | None:
+        """The policies of the hotel with who changed them last; None only if the hotel has no settings."""
+
+    @abstractmethod
+    async def save(self, values: PolicyValues, updated_by: int | None) -> HotelPolicies:
+        """Replace every policy, stamp `updated_by` and `updated_at`, and return them."""
+
+
+class ExtraChargeRepository(ABC):
+    """The catalog of extra charges of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, *, include_inactive: bool) -> list[ExtraCharge]:
+        """Charges ordered by name (case insensitive); by default only the active ones."""
+
+    @abstractmethod
+    async def get_by_id(self, extra_charge_id: int) -> ExtraCharge | None:
+        """The charge of the hotel (active or not); None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: ExtraChargeValues) -> ExtraCharge:
+        """Persist a charge without `system_code`. Raises DuplicateNameError if the name is taken (any letter case)."""
+
+    @abstractmethod
+    async def update(self, extra_charge_id: int, values: ExtraChargeValues) -> ExtraCharge:
+        """Save the fields (never the `system_code`). Raises DuplicateNameError if the name is taken."""
+
+
+class RoomRepository(ABC):
+    """Rooms of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_all(self, filters: RoomFilters) -> list[Room]:
+        """Rooms ordered by location name, then by code (shorter codes first: «9» before «10»)."""
+
+    @abstractmethod
+    async def list_operable(self, location_id: int | None = None) -> list[Room]:
+        """The rooms availability may offer: the active ones (an inactive room is never returned).
+
+        Ordered like `list_all`; `location_id` narrows it to one location.
+        """
+
+    @abstractmethod
+    async def get_by_id(self, room_id: int) -> Room | None:
+        """The room of the hotel (active or not); None if unknown."""
+
+    @abstractmethod
+    async def add(self, values: RoomValues) -> Room:
+        """Persist a room as `available`. Raises DuplicateRoomCodeError if the code is taken in its location."""
+
+    @abstractmethod
+    async def update(self, room_id: int, values: RoomValues) -> Room:
+        """Save the fields and return the room. Raises DuplicateRoomCodeError if the code is taken in its location."""
+
+    @abstractmethod
+    async def list_reservations_holding(
+        self, room_id: int, from_date: date
+    ) -> list[BlockingReservation]:
+        """The alive reservations (see `ALIVE_RESERVATION_STATUSES`) that hold the room on or after `from_date`.
+
+        A reservation holds the room while its stay has not ended (`check_out_date > from_date`)
+        and the room was not released. Ordered by check-in date, then folio.
+        """
+
+
+class RoomBookingRepository(ABC):
+    """Reads the rooms held by reservations of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_holding(self, check_in: date, check_out: date) -> list[RoomBooking]:
+        """Bookings that still hold a room (`released_at` empty) and share a night with `[check_in, check_out)`.
+
+        Ordered by room, then by check-in date, so the calendar bars come in sequence.
+        """
+
+    @abstractmethod
+    async def lock_rooms(self, room_ids: Sequence[int]) -> None:
+        """Lock the rooms until the end of the transaction (`SELECT ... FOR UPDATE`, in id order).
+
+        Two reservations of the same room take the lock one after the other: the second one waits,
+        then reads the bookings of the first one. The fixed order prevents deadlocks.
+        """
+
+
+class GuestRepository(ABC):
+    """The guest catalog of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def search(self, terms: Sequence[str], limit: int) -> list[Guest]:
+        """Guests whose name, phone or email contain every term (already normalized), ordered by name.
+
+        The comparison ignores letter case and accents. No terms lists the first `limit` guests.
+        """
+
+    @abstractmethod
+    async def get_by_id(self, guest_id: int) -> Guest | None: ...
+
+    @abstractmethod
+    async def add(self, values: GuestValues) -> Guest: ...
+
+    @abstractmethod
+    async def update(self, guest_id: int, values: GuestValues) -> Guest: ...
+
+    @abstractmethod
+    async def list_reservations(self, guest_id: int) -> list[GuestReservation]:
+        """Every reservation of the guest, the newest first."""
+
+
+class ReservationRepository(ABC):
+    """Stores reservations of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def add(self, new_reservation: NewReservation) -> int:
+        """Persist the reservation with its rooms, frozen nights and first status; returns its id.
+
+        Raises RoomNotAvailableError if the database refuses an overlapping stay
+        (`reservation_rooms_no_overlap`): the last defense when two requests race.
+        """
+
+
 class SessionRepository(ABC):
     """Sessions of one kind of user. Refresh tokens are stored only as hashes."""
 
@@ -195,3 +372,21 @@ class TenantContext(ABC):
     @abstractmethod
     async def activate(self, hotel_id: int) -> None:
         """Scope every following statement of the current transaction to one hotel."""
+
+
+class DocumentNumberGenerator(ABC):
+    """Consecutive folios and receipt numbers, each hotel with its own sequence.
+
+    It works inside the caller's transaction and never commits: the number is only taken if the
+    document that uses it is committed, so there are no gaps. Concurrent callers of the same hotel
+    and document type wait for each other until the transaction of the previous one ends, so
+    call it as late as possible, right before inserting the document.
+    """
+
+    @abstractmethod
+    async def next_reservation_folio(self, hotel_id: int) -> str:
+        """The next `R-000001` style folio of the hotel."""
+
+    @abstractmethod
+    async def next_receipt_number(self, hotel_id: int) -> str:
+        """The next `C-000001` style receipt number of the hotel."""

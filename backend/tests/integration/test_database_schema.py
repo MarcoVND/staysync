@@ -748,6 +748,10 @@ async def test_platform_constraints(engine: AsyncEngine, sql: str, constraint: s
             "hotel_settings_deposit_percentage_range",
         ),
         (
+            "UPDATE hotel_settings SET hold_hours = 0 WHERE hotel_id = :h",
+            "hotel_settings_hold_hours_positive",
+        ),
+        (
             "UPDATE hotel_settings SET reschedule_validity_value = 0 WHERE hotel_id = :h",
             "hotel_settings_reschedule_validity_positive",
         ),

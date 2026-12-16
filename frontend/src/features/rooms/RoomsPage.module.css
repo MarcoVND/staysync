@@ -1,0 +1,29 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.filter {
+  min-width: 11rem;
+}
+
+.code {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Deactivated rooms: dimmed text (their «Inactiva» badge says it too, color is never the only cue). */
+.inactiveRow td {
+  color: var(--text-tertiary);
+}
+
+.inactiveRow .code {
+  font-weight: var(--weight-regular);
+}

@@ -1,5 +1,6 @@
 """Domain errors. The API layer translates them into HTTP responses."""
 
+from collections.abc import Sequence
 from datetime import timedelta
 
 
@@ -68,6 +69,10 @@ class DuplicateNameError(DomainError):
     """The name is already used (compared without regard to case) by another record of the same kind in the hotel."""
 
 
+class DuplicateRoomCodeError(DomainError):
+    """The room code is already used (compared without regard to case) by another room of the same location."""
+
+
 class ConflictError(DomainError):
     """The request clashes with the current state of the hotel's data: the API answers 409.
 
@@ -84,6 +89,22 @@ class ConflictError(DomainError):
     @classmethod
     def on_field(cls, code: str, field: str, message: str) -> ConflictError:
         return cls(code, message, {field: [message]})
+
+
+class RoomNotAvailableError(ConflictError):
+    """Another reservation took a room first (or the room can no longer be booked): the API answers 409.
+
+    `room_ids` travel in `details` so the screen can tell which rooms to replace.
+    """
+
+    CODE = "room_not_available"
+    MESSAGE = (
+        "Otra reservación tomó una de las habitaciones. Revisa la disponibilidad y elige de nuevo."
+    )
+
+    def __init__(self, room_ids: Sequence[int]) -> None:
+        super().__init__(self.CODE, self.MESSAGE, {"room_ids": list(room_ids)})
+        self.room_ids = tuple(room_ids)
 
 
 class InvalidAuthTokenError(DomainError):

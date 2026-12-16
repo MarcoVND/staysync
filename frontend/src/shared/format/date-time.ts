@@ -39,3 +39,11 @@ export function formatTime(instant: Instant, timeZone: TimeZone): string {
 export function formatDateTime(instant: Instant, timeZone: TimeZone): string {
   return `${formatDate(instant, timeZone)}, ${formatTime(instant, timeZone)}`
 }
+
+/**
+ * A calendar date as the API sends it (`2026-03-29`, no time and no zone) written as `29 mar 2026`.
+ * It is the same day in every time zone, so it is never shifted by the hotel's zone.
+ */
+export function formatCalendarDate(calendarDate: string): string {
+  return formatDate(`${calendarDate}T12:00:00Z`, 'UTC')
+}

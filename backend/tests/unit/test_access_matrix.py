@@ -121,3 +121,44 @@ def test_the_locations_are_read_by_every_role_but_written_only_by_the_manager():
     assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.CONFIGURATION)} == {
         UserRole.MANAGER
     }
+
+
+def test_the_room_types_are_read_by_the_manager_and_the_receptionist_and_written_by_the_manager():
+    assert _module_of("GET", "/api/tipos-habitacion") is Module.ROOM_TYPES
+    assert _module_of("POST", "/api/tipos-habitacion") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/tipos-habitacion/{room_type_id}") is Module.CONFIGURATION
+    assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.ROOM_TYPES)} == {
+        UserRole.MANAGER,
+        UserRole.RECEPTIONIST,
+    }
+
+
+def test_the_rooms_are_read_by_every_role_and_written_by_the_manager():
+    assert _module_of("GET", "/api/habitaciones") is Module.ROOMS
+    assert _module_of("POST", "/api/habitaciones") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/habitaciones/{room_id}") is Module.CONFIGURATION
+    assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.ROOMS)} == set(UserRole)
+
+
+def test_the_seasons_and_the_quote_are_read_by_the_manager_and_the_receptionist():
+    assert _module_of("GET", "/api/temporadas") is Module.SEASONS
+    assert _module_of("POST", "/api/temporadas") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/temporadas/{season_id}") is Module.CONFIGURATION
+    assert _module_of("GET", "/api/tarifas/cotizacion") is Module.SEASONS
+    assert {role for role in UserRole if ROLE_ACCESS[role].allows(Module.SEASONS)} == {
+        UserRole.MANAGER,
+        UserRole.RECEPTIONIST,
+    }
+
+
+def test_the_policies_and_the_extra_charges_are_read_by_the_manager_and_the_receptionist():
+    assert _module_of("GET", "/api/politicas") is Module.POLICIES
+    assert _module_of("PUT", "/api/politicas") is Module.CONFIGURATION
+    assert _module_of("GET", "/api/cargos-extra") is Module.EXTRA_CHARGES
+    assert _module_of("POST", "/api/cargos-extra") is Module.CONFIGURATION
+    assert _module_of("PATCH", "/api/cargos-extra/{extra_charge_id}") is Module.CONFIGURATION
+    for module in (Module.POLICIES, Module.EXTRA_CHARGES):
+        assert {role for role in UserRole if ROLE_ACCESS[role].allows(module)} == {
+            UserRole.MANAGER,
+            UserRole.RECEPTIONIST,
+        }

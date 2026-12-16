@@ -1,12 +1,11 @@
+from backend.domain.unset import UNSET, Unset
 from backend.domain.users.user import (
     MAX_EMAIL_LENGTH,
     MAX_FULL_NAME_LENGTH,
     MIN_PASSWORD_LENGTH,
     ROLE_DISPLAY_NAMES,
-    UNSET,
     USER_MODIFICATION_ACTIONS,
     NewUser,
-    Unset,
     User,
     UserDetail,
     UserFilters,

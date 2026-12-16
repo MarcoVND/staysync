@@ -52,7 +52,7 @@ describe('private layouts', () => {
     renderPrivateLayout('manager')
 
     const navigation = screen.getByRole('navigation', { name: 'Navegación principal' })
-    expect(within(navigation).getAllByRole('link')).toHaveLength(10)
+    expect(within(navigation).getAllByRole('link')).toHaveLength(11)
     expect(within(navigation).getByRole('link', { name: 'Reportes' })).toBeInTheDocument()
     expect(screen.getByText('Hotel Real del Gorrión')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Pantalla' })).toBeInTheDocument()

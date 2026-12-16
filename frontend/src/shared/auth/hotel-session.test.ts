@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  hotelClient,
   hotelSessionStore,
   loginHotelUser,
   logoutHotelUser,
+  refreshHotelUser,
   requestHotelRefresh,
   setLoginNavigator,
   type HotelUser,
@@ -124,6 +126,49 @@ describe('loginHotelUser', () => {
     await expect(loginHotelUser({ email: 'ana@hotel.mx', password: 'x' })).rejects.toMatchObject({
       status: 401,
     })
+    expect(hotelSessionStore.getSession()).toBeNull()
+  })
+})
+
+describe('refreshHotelUser', () => {
+  const OLD_USER = { id: 1, full_name: 'Ana López', hotel_timezone: 'America/Mexico_City' } as HotelUser
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    hotelSessionStore.clear()
+  })
+
+  it('reads /auth/me and keeps the same access token with the new user', async () => {
+    hotelSessionStore.setSession({ accessToken: 'token', user: OLD_USER })
+    const request = vi
+      .spyOn(hotelClient, 'request')
+      .mockResolvedValue({ ...OLD_USER, hotel_timezone: 'America/Cancun' })
+
+    const user = await refreshHotelUser()
+
+    expect(request).toHaveBeenCalledWith('/auth/me')
+    expect(user?.hotel_timezone).toBe('America/Cancun')
+    expect(hotelSessionStore.getSession()).toEqual({
+      accessToken: 'token',
+      user: { ...OLD_USER, hotel_timezone: 'America/Cancun' },
+    })
+  })
+
+  it('does nothing without a session', async () => {
+    const request = vi.spyOn(hotelClient, 'request')
+
+    expect(await refreshHotelUser()).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('does not bring a session back if the user left while the request was on its way', async () => {
+    hotelSessionStore.setSession({ accessToken: 'token', user: OLD_USER })
+    vi.spyOn(hotelClient, 'request').mockImplementation(async () => {
+      hotelSessionStore.clear()
+      return OLD_USER
+    })
+
+    expect(await refreshHotelUser()).toBeNull()
     expect(hotelSessionStore.getSession()).toBeNull()
   })
 })

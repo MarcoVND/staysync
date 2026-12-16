@@ -57,7 +57,8 @@ class RoomTypeModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "room_types"
     __table_args__ = (
         tenant_unique(),
-        UniqueConstraint("hotel_id", "name"),
+        # «Doble» and «doble» are the same name within a hotel.
+        Index("room_types_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
         CheckConstraint("included_capacity >= 1", name="included_capacity_min"),
         CheckConstraint("max_capacity >= included_capacity", name="max_capacity_min"),
         CheckConstraint("base_price >= 0", name="base_price_non_negative"),
@@ -81,7 +82,8 @@ class RoomModel(HotelScopedMixin, TimestampsMixin, Base):
         tenant_unique(),
         tenant_foreign_key("location_id", "locations"),
         tenant_foreign_key("room_type_id", "room_types"),
-        UniqueConstraint("location_id", "code"),
+        # «101» and «101A» differ, «Suite» and «suite» do not: the code is unique per location.
+        Index("rooms_code_lower_uq", "location_id", text("lower(code)"), unique=True),
     )
 
     id: Mapped[PrimaryKey]
@@ -97,6 +99,8 @@ class SeasonModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "seasons"
     __table_args__ = (
         tenant_unique(),
+        # «Semana Santa» and «semana santa» are the same name within a hotel.
+        Index("seasons_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
         CheckConstraint("end_date >= start_date", name="valid_date_range"),
     )
 
@@ -126,7 +130,7 @@ class HotelSettingsModel(Base):
     __table_args__ = (
         tenant_foreign_key("updated_by", "users"),
         CheckConstraint("deposit_percentage BETWEEN 0 AND 100", name="deposit_percentage_range"),
-        CheckConstraint("hold_hours >= 0", name="hold_hours_non_negative"),
+        CheckConstraint("hold_hours > 0", name="hold_hours_positive"),
         CheckConstraint("reschedule_validity_value > 0", name="reschedule_validity_positive"),
     )
 
@@ -150,7 +154,8 @@ class ExtraChargeTypeModel(HotelScopedMixin, TimestampsMixin, Base):
     __tablename__ = "extra_charge_types"
     __table_args__ = (
         tenant_unique(),
-        UniqueConstraint("hotel_id", "name"),
+        # «Mascota» and «mascota» are the same name within a hotel.
+        Index("extra_charge_types_name_lower_uq", "hotel_id", text("lower(name)"), unique=True),
         UniqueConstraint("hotel_id", "system_code"),
         CheckConstraint("suggested_amount >= 0", name="suggested_amount_non_negative"),
     )

@@ -1,5 +1,6 @@
 export { formatMxn } from './currency'
 export {
+  formatCalendarDate,
   formatDate,
   formatDateTime,
   formatLongDate,

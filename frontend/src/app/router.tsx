@@ -64,8 +64,16 @@ export const routes: RouteObject[] = [
         ErrorBoundary: RouteErrorBoundary,
         children: [
           privatePage('/', () => import('../features/home/HomePage')),
-          privatePage('/disponibilidad', lazyPlaceholder('AvailabilityPage')),
+          privatePage('/disponibilidad', () => import('../features/availability/AvailabilityPage')),
           privatePage('/reservaciones', lazyPlaceholder('ReservationsPage')),
+          privatePage(
+            '/reservaciones/nueva',
+            () => import('../features/reservations/NewReservationPage'),
+          ),
+          // HU-14 replaces this placeholder; the wizard and availability already link to it.
+          privatePage('/reservaciones/:id', lazyPlaceholder('ReservationDetailPage')),
+          privatePage('/huespedes', () => import('../features/guests/GuestsPage')),
+          privatePage('/huespedes/:id', () => import('../features/guests/GuestDetailPage')),
           privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
           privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
           privatePage('/caja', lazyPlaceholder('CashPage')),
@@ -73,6 +81,14 @@ export const routes: RouteObject[] = [
           privatePage('/reportes', lazyPlaceholder('ReportsPage')),
           privatePage('/configuracion', () => import('../features/settings/SettingsPage')),
           privatePage('/config/locaciones', () => import('../features/locations/LocationsPage')),
+          privatePage('/config/tipos', () => import('../features/room-types/RoomTypesPage')),
+          privatePage('/config/habitaciones', () => import('../features/rooms/RoomsPage')),
+          privatePage('/config/temporadas', () => import('../features/seasons/SeasonsPage')),
+          privatePage('/config/politicas', () => import('../features/policies/PoliciesPage')),
+          privatePage(
+            '/config/cargos-extra',
+            () => import('../features/extra-charges/ExtraChargesPage'),
+          ),
           privatePage('/config/usuarios', () => import('../features/users/UsersPage')),
           privatePage('/config/usuarios/:id', () => import('../features/users/UserDetailPage')),
           privatePage('/mis-tareas', lazyPlaceholder('MyTasksPage')),
