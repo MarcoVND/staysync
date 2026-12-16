@@ -7,6 +7,7 @@ from backend.api.error_handlers import register_error_handlers
 from backend.api.routers import (
     auth,
     availability,
+    cash,
     extra_charges,
     guests,
     health,
@@ -43,6 +44,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(availability.router)
     api_router.include_router(guests.router)
     api_router.include_router(reservations.router)
+    api_router.include_router(cash.router)
     return api_router
 
 

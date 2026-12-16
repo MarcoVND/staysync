@@ -22,6 +22,10 @@ export function CashPage() {
   return <PlaceholderPage title="Caja" description="Turnos, cobros y movimientos de efectivo." />
 }
 
+export function MyShiftPage() {
+  return <PlaceholderPage title="Mi turno" description="Tu turno de caja abierto, sus cobros y el corte." />
+}
+
 export function MaintenancePage() {
   return <PlaceholderPage title="Mantenimiento" description="Fallas reportadas y su seguimiento." />
 }

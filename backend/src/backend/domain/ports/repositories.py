@@ -1,9 +1,11 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from datetime import date, datetime
+from decimal import Decimal
 
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.availability import RoomBooking
+from backend.domain.cash import CashShift
 from backend.domain.enums import AuthTokenPurpose, LoginScope
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.guests import Guest, GuestReservation, GuestValues
@@ -390,3 +392,17 @@ class DocumentNumberGenerator(ABC):
     @abstractmethod
     async def next_receipt_number(self, hotel_id: int) -> str:
         """The next `C-000001` style receipt number of the hotel."""
+
+
+class CashShiftRepository(ABC):
+    """Cash shifts of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def get_open_by_user(self, user_id: int) -> CashShift | None:
+        """The user's open shift (at most one exists), or None."""
+
+    @abstractmethod
+    async def open(
+        self, user_id: int, location_id: int, opening_float: Decimal, opened_at: datetime
+    ) -> CashShift:
+        """Persist an open shift. Raises OpenShiftAlreadyExistsError if the user already has one."""

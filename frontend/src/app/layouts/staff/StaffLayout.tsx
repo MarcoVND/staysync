@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Outlet } from 'react-router'
 import { BellOff } from 'lucide-react'
 
-import { hotelSessionStore, logoutHotelUser, useSession } from '../../../shared/auth'
+import { OpenShiftDialog } from '../../../features/cash/OpenShiftDialog'
+import { useCurrentShift } from '../../../features/cash/use-current-shift'
+import { hotelSessionStore, logoutHotelUser, useCan, useSession } from '../../../shared/auth'
 import {
   EmptyState,
   SidePanel,
   useIsDesktop,
-  useToast,
 } from '../../../shared/design-system'
 import { menuItemsForRole, ROLE_LABELS, STAFF_MENU } from '../menu-config'
 import { CashShiftIndicator } from '../parts/CashShiftIndicator'
@@ -22,8 +23,10 @@ export function StaffLayout() {
   const session = useSession(hotelSessionStore)
   const isDesktop = useIsDesktop()
   const shellData = useShellData()
-  const { notify } = useToast()
+  const can = useCan()
+  const currentShift = useCurrentShift()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [openShiftOpen, setOpenShiftOpen] = useState(false)
 
   if (session === null) return null
   const { user } = session
@@ -42,17 +45,22 @@ export function StaffLayout() {
           />
         }
         cashShift={
-          <CashShiftIndicator
-            shift={shellData.cashShift}
-            timeZone={user.hotel_timezone}
-            onOpenShift={() => {
-              notify({
-                title: 'Apertura de turno',
-                description: 'Podrás abrir tu turno cuando el módulo de caja esté disponible.',
-                tone: 'info',
-              })
-            }}
-          />
+          can('cash_register') && !currentShift.isPending ? (
+            <CashShiftIndicator
+              shift={
+                currentShift.data
+                  ? {
+                      openedAt: currentShift.data.opened_at,
+                      openingFloat: currentShift.data.opening_float,
+                    }
+                  : null
+              }
+              timeZone={user.hotel_timezone}
+              onOpenShift={() => {
+                setOpenShiftOpen(true)
+              }}
+            />
+          ) : null
         }
         notifications={
           <NotificationBell
@@ -72,6 +80,12 @@ export function StaffLayout() {
       >
         <Outlet />
       </StaffShell>
+      <OpenShiftDialog
+        open={openShiftOpen}
+        onOpenChange={setOpenShiftOpen}
+        selectedLocationId={shellData.selectedLocationId}
+        userLocationId={user.location_id}
+      />
       <SidePanel open={notificationsOpen} onOpenChange={setNotificationsOpen} title="Notificaciones">
         <EmptyState
           icon={BellOff}
