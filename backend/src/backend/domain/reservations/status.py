@@ -45,6 +45,7 @@ class ReservationAction(StrEnum):
     REGISTER_PAYMENT = "register_payment"
     CHECK_IN = "check_in"
     CHECK_OUT = "check_out"
+    MODIFY = "modify"
     CANCEL = "cancel"
     RESCHEDULE = "reschedule"
     MARK_NO_SHOW = "mark_no_show"
@@ -54,12 +55,14 @@ class ReservationAction(StrEnum):
 _ACTIONS_BY_STATUS: dict[ReservationStatus, tuple[ReservationAction, ...]] = {
     STATUS.PENDING_DEPOSIT: (
         ReservationAction.REGISTER_PAYMENT,
+        ReservationAction.MODIFY,
         ReservationAction.RESCHEDULE,
         ReservationAction.CANCEL,
     ),
     STATUS.CONFIRMED: (
         ReservationAction.REGISTER_PAYMENT,
         ReservationAction.CHECK_IN,
+        ReservationAction.MODIFY,
         ReservationAction.RESCHEDULE,
         ReservationAction.MARK_NO_SHOW,
         ReservationAction.CANCEL,

@@ -1,5 +1,6 @@
 """HU-14 without a database: the state machine, the allowed actions, the rollback and the hold expiration."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -30,6 +31,7 @@ from backend.domain.reservations import (
     ExpiredHold,
     InvalidStatusRollbackError,
     NewReservation,
+    NewReservationRoom,
     ReservationAccountSummary,
     ReservationAction,
     ReservationDetail,
@@ -90,6 +92,9 @@ def test_the_allowed_actions_depend_on_the_status():
     assert ReservationAction.CANCEL not in allowed_actions(IN_HOUSE)
     assert allowed_actions(CANCELLED) == allowed_actions(NO_SHOW) == ()
     assert ReservationAction.ROLLBACK_STATUS not in allowed_actions(PENDING)
+    assert ReservationAction.MODIFY in allowed_actions(PENDING)
+    assert ReservationAction.MODIFY in allowed_actions(CONFIRMED)
+    assert ReservationAction.MODIFY not in allowed_actions(IN_HOUSE)
     assert ReservationAction.ROLLBACK_STATUS in allowed_actions(COMPLETED)
 
 
@@ -169,6 +174,9 @@ class RollbackRepository(ReservationRepository):
         self.rollbacks: list[tuple[object, ...]] = []
 
     async def add(self, new_reservation: NewReservation) -> int:
+        raise NotImplementedError
+
+    async def replace_stay(self, reservation_id: int, rooms: Sequence[NewReservationRoom]) -> None:
         raise NotImplementedError
 
     async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:

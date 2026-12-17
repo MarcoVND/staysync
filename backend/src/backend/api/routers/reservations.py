@@ -12,7 +12,9 @@ from backend.api.dependencies import (
     get_list_reservation_emails,
     get_list_reservation_status_history,
     get_list_reservations,
+    get_modify_reservation,
     get_quote_reservation,
+    get_quote_stay_change,
     get_request_context,
     get_rollback_reservation_status,
 )
@@ -26,8 +28,10 @@ from backend.api.schemas.reservation_details import (
 from backend.api.schemas.reservations import (
     CreatedReservationResponse,
     CreateReservationRequest,
+    ModifiedReservationResponse,
     QuoteReservationRequest,
     ReservationQuoteResponse,
+    StayChangeQuoteResponse,
 )
 from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
@@ -36,7 +40,10 @@ from backend.application.reservations import (
     GetReservation,
     ListReservations,
     ListReservationStatusHistory,
+    ModifyReservation,
+    ModifyReservationCommand,
     QuoteReservation,
+    QuoteStayChange,
     RollbackReservationStatus,
     RollbackStatusCommand,
 )
@@ -184,3 +191,43 @@ async def rollback_reservation_status(
     return ReservationDetailResponse.from_view(
         await get_reservation_use_case.execute(reservation_id)
     )
+
+
+@router.post("/{reservation_id}/cotizar-cambio", response_model=StayChangeQuoteResponse)
+async def quote_stay_change(
+    reservation_id: int,
+    body: QuoteReservationRequest,
+    quote_use_case: Annotated[QuoteStayChange, Depends(get_quote_stay_change)],
+) -> StayChangeQuoteResponse:
+    """Previous total, new total, difference and new deposit of changing the stay; saves nothing.
+
+    409 `room_not_available` if a room is taken, 409 `reservation_not_modifiable` if the status
+    does not allow it, 422 `total_below_paid` if the new total is lower than what was paid.
+    """
+    quote = await quote_use_case.execute(
+        reservation_id,
+        StayRange.validated(body.check_in, body.check_out),
+        [room.to_request() for room in body.rooms],
+    )
+    return StayChangeQuoteResponse.from_quote(quote)
+
+
+@router.patch("/{reservation_id}", response_model=ModifiedReservationResponse)
+async def modify_reservation(
+    reservation_id: int,
+    body: QuoteReservationRequest,
+    modify_use_case: Annotated[ModifyReservation, Depends(get_modify_reservation)],
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ModifiedReservationResponse:
+    """Changes dates, rooms and people, keeping the payments; the guest is emailed if they have an email (`guest_notified`)."""
+    modified = await modify_use_case.execute(
+        ModifyReservationCommand(
+            user_id=user.id,
+            reservation_id=reservation_id,
+            stay=StayRange.validated(body.check_in, body.check_out),
+            rooms=[room.to_request() for room in body.rooms],
+            ip_address=context.ip_address,
+        )
+    )
+    return ModifiedReservationResponse.from_modified(modified)

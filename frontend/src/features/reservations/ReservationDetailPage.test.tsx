@@ -49,6 +49,22 @@ describe('ReservationDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Regresar estado' })).toBeVisible()
     // Check-in, cancelling... are allowed by the status but have no screen yet.
     expect(screen.queryByRole('button', { name: /Check-in|Cancelar|Reprogramar/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Modificar' })).not.toBeInTheDocument()
+  })
+
+  it('offers «Modificar» when the status allows it and opens the edit screen', async () => {
+    const user = userEvent.setup()
+    mockApi(
+      detailApi({
+        reservation: () => reservationDetail({ allowed_actions: ['register_payment', 'modify'] }),
+      }),
+    )
+    renderReservationDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Modificar' }))
+
+    expect(await screen.findByText('Modificar reservación')).toBeVisible()
+    expect(screen.getByTestId('url')).toHaveTextContent('/reservaciones/44/editar')
   })
 
   it.each([

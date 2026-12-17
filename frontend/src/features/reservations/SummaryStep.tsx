@@ -143,7 +143,7 @@ export function SummaryStep({
   )
 }
 
-function RoomQuote({ room }: { room: QuotedRoom }) {
+export function RoomQuote({ room }: { room: QuotedRoom }) {
   return (
     <Card>
       <CardHeader

@@ -7,6 +7,7 @@ export const PATH_MODULES = {
   '/reservaciones': ['reservations'],
   '/reservaciones/nueva': ['reservations'],
   '/reservaciones/:id': ['reservations'],
+  '/reservaciones/:id/editar': ['reservations'],
   '/huespedes': ['reservations'],
   '/huespedes/:id': ['reservations'],
   '/habitaciones': ['front_desk'],

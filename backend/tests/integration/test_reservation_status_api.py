@@ -217,7 +217,7 @@ async def test_the_detail_has_rooms_nights_account_payments_and_the_allowed_acti
     assert pending["status"] == "pending_deposit"
     assert pending["guest_name"] == NEW_GUEST["full_name"]
     assert pending["hotel_timezone"] == "America/Mexico_City"
-    assert pending["allowed_actions"] == ["register_payment", "reschedule", "cancel"]
+    assert pending["allowed_actions"] == ["register_payment", "modify", "reschedule", "cancel"]
     assert pending["hold_expires_at"] is not None
     room = pending["rooms"][0]
     assert (room["room_code"], room["room_type_name"], room["location_name"]) == (

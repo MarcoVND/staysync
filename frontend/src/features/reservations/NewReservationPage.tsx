@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { useBlocker, useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { ApiError, isConnectionError } from '../../shared/api'
-import { Button, Modal, PageHeader } from '../../shared/design-system'
+import { PageHeader } from '../../shared/design-system'
 import { availabilityQueryKeys } from '../availability/availability-api'
 import { guestsQueryKeys } from '../guests/guests-api'
 import { GuestStep, type GuestChoice } from './GuestStep'
+import { LeaveDialog } from './LeaveDialog'
+import { useLeaveGuard } from './use-leave-guard'
 import { ReservationCreated } from './ReservationCreated'
 import { StayStep } from './StayStep'
 import { SummaryStep } from './SummaryStep'
@@ -25,7 +27,6 @@ import {
   type CreatedReservation,
   type ReservationQuote,
 } from './reservations-api'
-import styles from './NewReservationPage.module.css'
 
 type Step = 1 | 2 | 3
 
@@ -53,21 +54,7 @@ export function Component() {
   const [conflictMessage, setConflictMessage] = useState<string | null>(null)
 
   const isDirty = created === null && (step > 1 || draftSnapshot(draft) !== initialSnapshot)
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      isDirty && currentLocation.pathname !== nextLocation.pathname,
-  )
-
-  useEffect(() => {
-    if (!isDirty) return
-    function warnBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault()
-    }
-    window.addEventListener('beforeunload', warnBeforeUnload)
-    return () => {
-      window.removeEventListener('beforeunload', warnBeforeUnload)
-    }
-  }, [isDirty])
+  const { blocker } = useLeaveGuard(isDirty)
 
   function change(changes: Partial<ReservationDraft>) {
     setDraft((current) => ({ ...current, ...changes }))
@@ -185,36 +172,9 @@ export function Component() {
           )}
         </>
       )}
-      <Modal
-        open={blocker.state === 'blocked'}
-        onOpenChange={(open) => {
-          if (!open) blocker.reset?.()
-        }}
-        title={LEAVE_TITLE}
-        description={LEAVE_DESCRIPTION}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                blocker.reset?.()
-              }}
-            >
-              Seguir editando
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                blocker.proceed?.()
-              }}
-            >
-              Salir
-            </Button>
-          </>
-        }
-      >
-        <p className={styles.leaveText}>Si sales ahora, la reservación no se guardará.</p>
-      </Modal>
+      <LeaveDialog blocker={blocker} title={LEAVE_TITLE} description={LEAVE_DESCRIPTION}>
+        Si sales ahora, la reservación no se guardará.
+      </LeaveDialog>
     </>
   )
 }

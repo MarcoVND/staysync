@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Clock, HandCoins, Undo2 } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Clock, HandCoins, Pencil, TriangleAlert, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError } from '../../shared/api'
 import {
@@ -11,7 +11,9 @@ import {
   StatusBadge,
 } from '../../shared/design-system'
 import { formatDateTime, formatMxn } from '../../shared/format'
+import { Notice } from '../../shared/standalone'
 import { PaymentDialog } from '../payments/PaymentDialog'
+import type { ReservationModifiedState } from './reservation-modified-state'
 import { formatTimeLeft, useNow } from './hold-countdown'
 import { AccountTab, RoomsTab, StatusHistoryTab } from './ReservationDetailTabs'
 import {
@@ -28,6 +30,16 @@ import styles from './ReservationDetailPage.module.css'
 const LIST_PATH = '/reservaciones'
 const REGISTER_DEPOSIT_PARAM = 'registrar-anticipo'
 const EXPIRED_LABEL = 'El apartado venció'
+const MODIFIED_MESSAGE = 'La reservación se modificó.'
+const GUEST_NOTIFIED_MESSAGE = ' Se avisó al huésped por correo.'
+const GUEST_NOT_NOTIFIED_MESSAGE = ' El huésped no tiene correo: avísale por otro medio.'
+
+/** The notice the edit screen leaves in the navigation state when it saves (HU-15). */
+function modifiedNotice(state: unknown): ReservationModifiedState['reservationModified'] | null {
+  if (typeof state !== 'object' || state === null || !('reservationModified' in state)) return null
+  const { reservationModified } = state as ReservationModifiedState
+  return typeof reservationModified.guestNotified === 'boolean' ? reservationModified : null
+}
 
 /** The deposit still to cover, never negative. */
 function pendingDeposit(reservation: ReservationDetail): string {
@@ -46,6 +58,8 @@ export function Component() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [paymentOpenedByHand, setPaymentOpenedByHand] = useState(false)
   const [rollbackOpen, setRollbackOpen] = useState(false)
+  const modified = modifiedNotice(useLocation().state)
+  const navigate = useNavigate()
 
   const reservation = useQuery({
     queryKey: reservationQueryKeys.detail(reservationId),
@@ -108,6 +122,16 @@ export function Component() {
       >
         {detail && (
           <>
+            {modified && (
+              <Notice
+                icon={modified.guestNotified ? CircleCheck : TriangleAlert}
+                tone={modified.guestNotified ? 'success' : 'warning'}
+                role="status"
+              >
+                {MODIFIED_MESSAGE +
+                  (modified.guestNotified ? GUEST_NOTIFIED_MESSAGE : GUEST_NOT_NOTIFIED_MESSAGE)}
+              </Notice>
+            )}
             <ReservationHeader
               reservation={detail}
               onRegisterPayment={() => {
@@ -115,6 +139,9 @@ export function Component() {
               }}
               onRollback={() => {
                 setRollbackOpen(true)
+              }}
+              onModify={() => {
+                void navigate(`/reservaciones/${String(detail.id)}/editar`)
               }}
             />
             <Tabs
@@ -188,9 +215,15 @@ interface ReservationHeaderProps {
   reservation: ReservationDetail
   onRegisterPayment: () => void
   onRollback: () => void
+  onModify: () => void
 }
 
-function ReservationHeader({ reservation, onRegisterPayment, onRollback }: ReservationHeaderProps) {
+function ReservationHeader({
+  reservation,
+  onRegisterPayment,
+  onRollback,
+  onModify,
+}: ReservationHeaderProps) {
   const can = (action: ReservationDetail['allowed_actions'][number]) =>
     reservation.allowed_actions.includes(action)
   const source = reservation.source ? SOURCE_LABELS[reservation.source] : null
@@ -237,6 +270,11 @@ function ReservationHeader({ reservation, onRegisterPayment, onRollback }: Reser
         {can('register_payment') && (
           <Button icon={HandCoins} onClick={onRegisterPayment}>
             Registrar pago
+          </Button>
+        )}
+        {can('modify') && (
+          <Button variant="secondary" icon={Pencil} onClick={onModify}>
+            Modificar
           </Button>
         )}
         {can('rollback_status') && reservation.rollback_target && (

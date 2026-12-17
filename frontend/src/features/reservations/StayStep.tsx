@@ -36,6 +36,11 @@ export interface StayStepProps {
   /** Why the wizard came back here (a room was taken by someone else). */
   conflictMessage: string | null
   onNext: () => void
+  /** The reservation being changed (HU-15): its own rooms count as free. */
+  excludeReservationId?: number
+  /** The text of the button that moves on; «Continuar» in the wizard. */
+  continueLabel?: string
+  isContinuing?: boolean
 }
 
 function peopleText(count: number): string {
@@ -43,7 +48,15 @@ function peopleText(count: number): string {
 }
 
 /** Step 1: dates, rooms and the people in each one. Warns above the included capacity, blocks above the maximum. */
-export function StayStep({ draft, onChange, conflictMessage, onNext }: StayStepProps) {
+export function StayStep({
+  draft,
+  onChange,
+  conflictMessage,
+  onNext,
+  excludeReservationId,
+  continueLabel = 'Continuar',
+  isContinuing = false,
+}: StayStepProps) {
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
   const stay = stayOf(draft)
@@ -56,6 +69,7 @@ export function StayStep({ draft, onChange, conflictMessage, onNext }: StayStepP
           guests: 1,
           locationId: '',
           roomTypeId: '',
+          excludeReservationId,
         })
       : ['availability', 'idle'],
     queryFn: () =>
@@ -65,6 +79,7 @@ export function StayStep({ draft, onChange, conflictMessage, onNext }: StayStepP
         guests: 1,
         locationId: '',
         roomTypeId: '',
+        excludeReservationId,
       }),
     enabled: stay !== null,
     // The rooms must be the free ones of right now: never reuse an old answer.
@@ -207,8 +222,8 @@ export function StayStep({ draft, onChange, conflictMessage, onNext }: StayStepP
       )}
 
       <div className={styles.footer}>
-        <Button disabled={!canContinue} onClick={continueToGuest}>
-          Continuar
+        <Button disabled={!canContinue} loading={isContinuing} onClick={continueToGuest}>
+          {continueLabel}
         </Button>
       </div>
     </section>

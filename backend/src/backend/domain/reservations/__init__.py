@@ -31,6 +31,14 @@ from backend.domain.reservations.status import (
     can_transition,
     previous_status,
 )
+from backend.domain.reservations.stay_change import (
+    ReservationNotModifiableError,
+    StayChangeComparison,
+    StayPlacement,
+    TotalBelowPaidError,
+    describe_stay_change,
+    ensure_stay_can_change,
+)
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
@@ -42,12 +50,18 @@ __all__ = [
     "ReservationAction",
     "ReservationDetail",
     "ReservationFilters",
+    "ReservationNotModifiableError",
     "ReservationNightDetail",
     "ReservationPaymentSummary",
     "ReservationRoomDetail",
     "ReservationSort",
     "ReservationSummary",
     "StatusChange",
+    "StayChangeComparison",
+    "StayPlacement",
+    "TotalBelowPaidError",
+    "describe_stay_change",
+    "ensure_stay_can_change",
     "allowed_actions",
     "can_transition",
     "previous_status",

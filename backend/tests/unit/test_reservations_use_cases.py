@@ -1,5 +1,6 @@
 """HU-13: the deposit, the hold, the capacity, the guest search and the creation of a reservation, without a database."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -42,6 +43,7 @@ from backend.domain.ports import DocumentNumberGenerator, GuestRepository, Reser
 from backend.domain.reservations import (
     ExpiredHold,
     NewReservation,
+    NewReservationRoom,
     deposit_required,
     ensure_guests_fit,
     extra_persons,
@@ -253,6 +255,9 @@ class InMemoryReservationRepository(ReservationRepository):
             raise RoomNotAvailableError([room.room_id for room in new_reservation.rooms])
         self.saved.append(new_reservation)
         return len(self.saved)
+
+    async def replace_stay(self, reservation_id: int, rooms: Sequence[NewReservationRoom]) -> None:
+        raise NotImplementedError
 
     async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
         raise NotImplementedError

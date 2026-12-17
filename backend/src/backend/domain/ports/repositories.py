@@ -17,6 +17,7 @@ from backend.domain.policies import HotelPolicies, PolicyValues
 from backend.domain.reservations import (
     ExpiredHold,
     NewReservation,
+    NewReservationRoom,
     ReservationDetail,
     ReservationFilters,
     ReservationSummary,
@@ -293,6 +294,16 @@ class ReservationRepository(ABC):
 
         Raises RoomNotAvailableError if the database refuses an overlapping stay
         (`reservation_rooms_no_overlap`): the last defense when two requests race.
+        """
+
+    @abstractmethod
+    async def replace_stay(self, reservation_id: int, rooms: Sequence[NewReservationRoom]) -> None:
+        """Swap the rooms, dates and frozen nights of the reservation for `rooms` (HU-15, HU-17).
+
+        The current rooms and their nights are deleted and the new ones inserted in the same
+        transaction, so the exclusion constraint never sees the old stay next to the new one. The
+        status, the deposit percentage, the payments and the history stay as they are.
+        Raises RoomNotAvailableError if the database refuses an overlapping stay.
         """
 
     @abstractmethod

@@ -56,9 +56,12 @@ from backend.application.reservations import (
     GetReservation,
     ListReservations,
     ListReservationStatusHistory,
+    ModifyReservation,
     QuoteReservation,
+    QuoteStayChange,
     ReservationPlanner,
     RollbackReservationStatus,
+    StayChanger,
 )
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
@@ -1068,3 +1071,31 @@ def get_rollback_reservation_status(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> RollbackReservationStatus:
     return RollbackReservationStatus(payments, reservations, policies, audit_log, clock)
+
+
+# --- Modify a reservation (HU-15) ---
+
+
+def get_stay_changer(
+    planner: Annotated[ReservationPlanner, Depends(get_reservation_planner)],
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    bookings: Annotated[RoomBookingRepository, Depends(get_room_booking_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> StayChanger:
+    return StayChanger(planner, payments, reader, bookings, reservations, clock)
+
+
+def get_quote_stay_change(
+    changer: Annotated[StayChanger, Depends(get_stay_changer)],
+) -> QuoteStayChange:
+    return QuoteStayChange(changer)
+
+
+def get_modify_reservation(
+    changer: Annotated[StayChanger, Depends(get_stay_changer)],
+    notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> ModifyReservation:
+    return ModifyReservation(changer, notifier, audit_log)
