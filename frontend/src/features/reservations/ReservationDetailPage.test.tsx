@@ -48,11 +48,31 @@ describe('ReservationDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Registrar pago' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Regresar estado' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Cancelar reservación' })).toBeVisible()
-    // Check-in is allowed by the status but has no screen here yet; rescheduling was not listed.
-    expect(screen.queryByRole('button', { name: /Check-in|Reprogramar/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hacer check-in' })).toBeVisible()
+    // Rescheduling was not listed by the API.
+    expect(screen.queryByRole('button', { name: 'Reprogramar' })).not.toBeInTheDocument()
     // No-show is not allowed before the check-in day: the API does not list it.
     expect(screen.queryByRole('button', { name: 'Marcar No-show' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Modificar' })).not.toBeInTheDocument()
+  })
+
+  it('opens the check-in screen from «Hacer check-in»', async () => {
+    const user = userEvent.setup()
+    mockApi(
+      detailApi({
+        reservation: () =>
+          reservationDetail({
+            status: 'confirmed',
+            hold_expires_at: null,
+            allowed_actions: ['check_in'],
+          }),
+      }),
+    )
+    renderReservationDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Hacer check-in' }))
+
+    expect(await screen.findByRole('heading', { name: 'Check-in de la reservación' })).toBeVisible()
   })
 
   it('offers «Modificar» when the status allows it and opens the edit screen', async () => {

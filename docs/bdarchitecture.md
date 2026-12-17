@@ -389,7 +389,7 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 
 ### reservations
 
-**Función:** encabezado de cada reservación: folio, huésped, estado, vencimiento del apartado y datos del check-in y check-out. No guarda fechas ni totales: las fechas viven en `reservation_rooms` y los totales se calculan en `v_reservation_account`. **Satisface:** RF-14, RF-18 a RF-26, RF-28, RF-29; HU-13 a HU-18, HU-20.
+**Función:** encabezado de cada reservación: folio, huésped, estado, vencimiento del apartado y datos del check-in y check-out. No guarda fechas ni totales: las fechas viven en `reservation_rooms` y los totales se calculan en `v_reservation_account`. El check-in (HU-18) guarda aquí la identificación y la hora real de llegada, pasa la reservación a «En estancia» y su historial queda en `reservation_status_history`; al regresar de «En estancia» a «Confirmada» se limpia `actual_check_in_at` y las habitaciones «Ocupada» vuelven a «Disponible». **Satisface:** RF-14, RF-18 a RF-26, RF-28, RF-29; HU-13 a HU-18, HU-20.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -422,7 +422,7 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 | `room_id` | bigint | No | FK → rooms | Habitación apartada (del mismo hotel) |
 | `check_in_date` | date | No |  | Fecha de entrada |
 | `check_out_date` | date | No |  | Fecha de salida; posterior a la entrada |
-| `guests_count` | smallint | No |  | Personas en esta habitación (mínimo 1); se ajusta en el check-in |
+| `guests_count` | smallint | No |  | Personas en esta habitación (mínimo 1); se ajusta en el check-in (HU-18), sin tocar las noches congeladas |
 | `released_at` | timestamptz | Sí |  | Vacío = bloquea la habitación; con valor = liberada por cancelación, no-show o vencimiento |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
 
@@ -457,7 +457,7 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 
 ### reservation_charges
 
-**Función:** cargos extra agregados a la cuenta de la estancia, tomados del catálogo o capturados libremente con descripción y monto. Aparecen en el estado de cuenta del check-out. **Satisface:** RF-27, RF-28, RF-29; HU-19, HU-20.
+**Función:** cargos extra agregados a la cuenta de la estancia, tomados del catálogo o capturados libremente con descripción y monto. Aparecen en el estado de cuenta del check-out. El check-in (HU-18) agrega aquí, por habitación, el cargo de sistema `additional_person` de las personas que llegan por encima de lo ya cobrado (`quantity` = personas, `unit_amount` = noches × `extra_person_price` del tipo); bajar el número de personas no reembolsa nada. **Satisface:** RF-27, RF-28, RF-29; HU-19, HU-20.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |

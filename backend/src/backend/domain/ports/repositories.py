@@ -20,6 +20,7 @@ from backend.domain.pagination import Page, PageRequest
 from backend.domain.payments import NewPayment, Receipt, ReservationAccount
 from backend.domain.policies import HotelPolicies, PolicyValues
 from backend.domain.reservations import (
+    CheckInRecord,
     ExpiredHold,
     NewReservation,
     NewReservationRoom,
@@ -331,7 +332,7 @@ class ReservationRepository(ABC):
         (`is_rollback`, with the reason).
 
         It undoes what the status being left had saved: back to `pending_deposit` clears `confirmed_at`
-        and sets `hold_expires_at`; back to `confirmed` clears `actual_check_in_at`; back to `in_house`
+        and sets `hold_expires_at`; back to `confirmed` clears `actual_check_in_at` and frees its `occupied` rooms (`available`); back to `in_house`
         clears `actual_check_out_at`.
         """
 
@@ -363,6 +364,26 @@ class ReservationRepository(ABC):
 
         `cancellation_type` and `cancelled_at` are saved only when the target is `cancelled`.
         Returns the ids of the rooms released, sorted. `cancel_expired_hold` uses it too.
+        """
+
+
+class CheckInRepository(ABC):
+    """What the check-in reads and writes, in the transaction of the request (HU-18)."""
+
+    @abstractmethod
+    async def billed_additional_persons(self, reservation_id: int) -> dict[int, int]:
+        """People already charged as `additional_person` per `reservation_room_id`, from earlier check-ins."""
+
+    @abstractmethod
+    async def additional_person_charge_type_id(self) -> int | None:
+        """The catalog charge `additional_person` of the hotel; None if the hotel has none."""
+
+    @abstractmethod
+    async def check_in(self, record: CheckInRecord) -> tuple[int, ...]:
+        """Save the extra person charges, the people per room and the identification, move the reservation
+        to `in_house` with `actual_check_in_at`, mark its active rooms `occupied` and add the history entry.
+
+        Returns the ids of the rooms occupied, sorted.
         """
 
 

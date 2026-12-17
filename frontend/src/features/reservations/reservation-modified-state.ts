@@ -7,3 +7,8 @@ export interface ReservationModifiedState {
 export interface ReservationRescheduledState {
   reservationRescheduled: { guestNotified: boolean }
 }
+
+/** The same for the check-in screen (HU-18). `additionalCharge` is the extra person charge added, a decimal string. */
+export interface ReservationCheckedInState {
+  reservationCheckedIn: { additionalCharge: string }
+}

@@ -30,6 +30,11 @@ export interface PaymentLineInput {
 export interface RegisterPaymentInput {
   concept: PaymentConcept
   lines: PaymentLineInput[]
+  /**
+   * The check-in screen (HU-18) sends the people it shows: the payment may then also cover the
+   * extra person charge the check-in will add, so the guest pays before the charge exists.
+   */
+  check_in_guests?: { reservation_room_id: number; guests: number }[]
 }
 
 export interface ReceiptLine {

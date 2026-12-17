@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from backend.api.schemas.check_in import CheckInGuestsRequest
 from backend.application.payments import RegisteredPayment, RegisterPaymentCommand
 from backend.domain.enums import PaymentConcept, PaymentMethod
 from backend.domain.payments import PaymentLine, Receipt
@@ -23,6 +24,8 @@ class PaymentLineRequest(BaseModel):
 class RegisterPaymentRequest(BaseModel):
     concept: PaymentConcept
     lines: list[PaymentLineRequest]
+    # Sent by the check-in screen: the payment may also cover the extra person charge of those people.
+    check_in_guests: list[CheckInGuestsRequest] | None = None
 
     def to_command(
         self, hotel_id: int, user_id: int, reservation_id: int, ip_address: str | None
@@ -34,6 +37,11 @@ class RegisterPaymentRequest(BaseModel):
             concept=self.concept,
             lines=[line.to_line() for line in self.lines],
             ip_address=ip_address,
+            check_in_guests=(
+                None
+                if self.check_in_guests is None
+                else [room.to_room_guests() for room in self.check_in_guests]
+            ),
         )
 
 
