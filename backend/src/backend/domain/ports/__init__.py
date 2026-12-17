@@ -1,6 +1,5 @@
 from backend.domain.ports.audit import AuditLog, PlatformAuditLog, UserAuditTrail
 from backend.domain.ports.emails import (
-    ActiveHotelDirectory,
     EmailLogReader,
     EmailOutbox,
     EmailQueue,
@@ -10,7 +9,13 @@ from backend.domain.ports.emails import (
     HotelEmailScopeFactory,
     ReservationEmailContextReader,
 )
-from backend.domain.ports.jobs import HotelReservationScope, HotelReservationScopeFactory
+from backend.domain.ports.jobs import (
+    ActiveHotelDirectory,
+    HotelReservationScope,
+    HotelReservationScopeFactory,
+    JobScheduler,
+    LeadershipLock,
+)
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
     CashShiftRepository,
@@ -66,6 +71,8 @@ __all__ = [
     "HotelReservationScope",
     "HotelReservationScopeFactory",
     "HotelRepository",
+    "JobScheduler",
+    "LeadershipLock",
     "LocationRepository",
     "LoginAttemptRepository",
     "PasswordHasher",

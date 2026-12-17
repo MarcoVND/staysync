@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass
 
+from backend.application.jobs import PerHotelJobRunner
 from backend.domain.emails import OutgoingEmail, QueuedEmail, RetryPolicy, format_sender
 from backend.domain.errors import EmailRenderError, PermanentEmailError, TransientEmailError
 from backend.domain.hotels import HotelProfile
@@ -55,7 +56,7 @@ class EmailDispatcher:
         from_address: str,
         batch_size: int,
     ) -> None:
-        self._hotels = hotels
+        self._runner = PerHotelJobRunner(hotels)
         self._scopes = scopes
         self._renderer = renderer
         self._sender = sender
@@ -65,14 +66,10 @@ class EmailDispatcher:
         self._batch_size = batch_size
 
     async def run_once(self) -> DispatchSummary:
-        summary = DispatchSummary()
-        for hotel in await self._hotels.list_active():
-            try:
-                summary += await self._dispatch_hotel(hotel.id)
-            except Exception:
-                # One hotel's failure never stops the others.
-                logger.exception("Email dispatch failed for hotel %s", hotel.id)
-                summary += DispatchSummary(hotels_with_errors=1)
+        report = await self._runner.run("email_dispatch", self._dispatch_hotel)
+        summary = DispatchSummary(hotels_with_errors=len(report.failed_hotel_ids))
+        for hotel_summary in report.results.values():
+            summary += hotel_summary
         return summary
 
     async def _dispatch_hotel(self, hotel_id: int) -> DispatchSummary:

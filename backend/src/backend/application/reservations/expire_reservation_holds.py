@@ -1,5 +1,6 @@
 import logging
 
+from backend.application.jobs import PerHotelJobRunner
 from backend.domain.audit import AuditActor, AuditEntry
 from backend.domain.enums import CancellationType, ReservationStatus
 from backend.domain.ports import (
@@ -59,25 +60,22 @@ class ExpireReservationHolds:
 class ExpireHoldsOfActiveHotels:
     """One pass of the task: each active hotel in its own transaction, one hotel's failure never stops the others."""
 
+    TASK_NAME = "reservation_hold_expiration"
+
     def __init__(
         self,
         hotels: ActiveHotelDirectory,
         scopes: HotelReservationScopeFactory,
         clock: Clock,
     ) -> None:
-        self._hotels = hotels
+        self._runner = PerHotelJobRunner(hotels)
         self._scopes = scopes
         self._clock = clock
 
     async def run_once(self) -> int:
         """How many reservations were cancelled in total."""
-        total = 0
-        for hotel in await self._hotels.list_active():
-            try:
-                total += await self.run_for_hotel(hotel.id)
-            except Exception:
-                logger.exception("Hold expiration failed for hotel %s", hotel.id)
-        return total
+        report = await self._runner.run(self.TASK_NAME, self.run_for_hotel)
+        return sum(report.results.values())
 
     async def run_for_hotel(self, hotel_id: int) -> int:
         async with self._scopes.open(hotel_id) as scope:

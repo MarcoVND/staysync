@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     email_worker_batch_size: int = 20
     email_request_timeout_seconds: float = 10.0
     email_retry_base_delay_seconds: int = 60
+    # Scheduler (TEC-10): seconds between passes of the hold expiration, and between the checks
+    # that decide which instance leads (the others wait and take over if the leader dies).
+    scheduler_hold_expiration_interval_seconds: int = 300
+    scheduler_leadership_check_interval_seconds: int = 15
     # Web push (VAPID).
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None
