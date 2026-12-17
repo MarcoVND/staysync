@@ -7,10 +7,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domain.enums import CancellationType, ReservationStatus
-from backend.domain.errors import RoomNotAvailableError
+from backend.domain.errors import ConflictError, RoomNotAvailableError
 from backend.domain.ports import ReservationRepository
 from backend.domain.reservations import ExpiredHold, NewReservation, NewReservationRoom
 from backend.infrastructure.database.models import (
+    CleaningTaskModel,
+    ReservationChargeModel,
     ReservationModel,
     ReservationRoomModel,
     ReservationRoomNightModel,
@@ -18,6 +20,11 @@ from backend.infrastructure.database.models import (
 )
 
 NO_OVERLAP_CONSTRAINT_NAME = "reservation_rooms_no_overlap"
+STAY_HAS_LINKED_RECORDS_CODE = "stay_has_linked_records"
+STAY_HAS_LINKED_RECORDS_MESSAGE = (
+    "La estancia ya tiene cargos extra o tareas de limpieza ligados a sus habitaciones, "
+    "por lo que no se puede reemplazar."
+)
 HOLD_EXPIRED_REASON = "Venció el apartado sin anticipo"
 
 
@@ -51,6 +58,7 @@ class SqlAlchemyReservationRepository(ReservationRepository):
         return reservation.id
 
     async def replace_stay(self, reservation_id: int, rooms: Sequence[NewReservationRoom]) -> None:
+        await self._ensure_no_linked_records(reservation_id)
         # Delete, not release: `released_at` means «cancelled, no-show or expired», and the account
         # view and the detail would keep counting the dates of a released row. The audit log
         # (`reservation_modified`) keeps the previous stay. The nights go with their room (cascade).
@@ -66,6 +74,23 @@ class SqlAlchemyReservationRepository(ReservationRepository):
             .where(ReservationModel.id == reservation_id)
             .values(updated_at=func.now())
         )
+
+    async def _ensure_no_linked_records(self, reservation_id: int) -> None:
+        """Extra charges and cleaning tasks point to a `reservation_rooms` row with no cascade.
+
+        Only reservations that have not started are changed (HU-15, HU-17), and those have neither;
+        if one did, deleting the rooms would fail on the foreign key, so it is refused here with a
+        409 instead of a 500.
+        """
+        room_ids = select(ReservationRoomModel.id).where(
+            ReservationRoomModel.reservation_id == reservation_id
+        )
+        for linked in (ReservationChargeModel, CleaningTaskModel):
+            found = await self._session.scalar(
+                select(linked.id).where(linked.reservation_room_id.in_(room_ids)).limit(1)
+            )
+            if found is not None:
+                raise ConflictError(STAY_HAS_LINKED_RECORDS_CODE, STAY_HAS_LINKED_RECORDS_MESSAGE)
 
     async def _insert_rooms(self, reservation_id: int, rooms: Sequence[NewReservationRoom]) -> None:
         for room in rooms:

@@ -31,7 +31,7 @@ from backend.domain.errors import (
     TooManyLoginAttemptsError,
     UserAlreadyActiveError,
 )
-from backend.domain.reservations import TotalBelowPaidError
+from backend.domain.reservations import OutsideValidityError, TotalBelowPaidError
 
 logger = logging.getLogger(__name__)
 
@@ -250,6 +250,20 @@ async def _handle_total_below_paid(_request: Request, error: TotalBelowPaidError
     )
 
 
+async def _handle_outside_validity(_request: Request, error: OutsideValidityError) -> JSONResponse:
+    window = error.window
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        OutsideValidityError.CODE,
+        error.message,
+        {
+            "deadline": window.deadline.isoformat(),
+            "earliest_check_in": window.earliest_check_in.isoformat(),
+            "latest_check_out": window.latest_check_out.isoformat(),
+        },
+    )
+
+
 async def _handle_invalid_auth_token(_request: Request, _error: Exception) -> JSONResponse:
     return error_response(status.HTTP_404_NOT_FOUND, TOKEN_INVALID, TOKEN_INVALID_MESSAGE)
 
@@ -321,6 +335,7 @@ def register_error_handlers(app: FastAPI) -> None:
         CashShiftAlreadyOpenError: _handle_cash_shift_already_open,
         FieldValidationError: _handle_field_validation,
         TotalBelowPaidError: _handle_total_below_paid,
+        OutsideValidityError: _handle_outside_validity,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,
         RequestValidationError: _handle_request_validation,

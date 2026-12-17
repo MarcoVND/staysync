@@ -56,7 +56,6 @@ _ACTIONS_BY_STATUS: dict[ReservationStatus, tuple[ReservationAction, ...]] = {
     STATUS.PENDING_DEPOSIT: (
         ReservationAction.REGISTER_PAYMENT,
         ReservationAction.MODIFY,
-        ReservationAction.RESCHEDULE,
         ReservationAction.CANCEL,
     ),
     STATUS.CONFIRMED: (

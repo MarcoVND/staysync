@@ -87,6 +87,7 @@ export const reservationQueryKeys = {
   list: (params: ReservationListParams) => ['reservations', 'list', params] as const,
   detail: (reservationId: number) => ['reservations', 'detail', reservationId] as const,
   history: (reservationId: number) => ['reservations', 'history', reservationId] as const,
+  validity: (reservationId: number) => ['reservations', 'validity', reservationId] as const,
 }
 
 export function quoteReservation(request: StayRequest): Promise<ReservationQuote> {
@@ -395,4 +396,46 @@ export function modifyReservation(
     method: 'PATCH',
     body: request,
   })
+}
+
+/** The stable code of the 422 that says the new dates (or today) are outside the validity of the deposit (HU-17). */
+export const OUTSIDE_VALIDITY_CODE = 'outside_validity'
+
+/**
+ * `GET /api/reservaciones/{id}/vigencia`: until when the deposit allows rescheduling (HU-17).
+ * Every night of the new stay must be on or before `deadline`: the guest may leave the day after
+ * (`latest_check_out`). `earliest_check_in` is today at the hotel.
+ */
+export interface ReschedulingWindow {
+  confirmed_at: string
+  deadline: string
+  is_within_validity: boolean
+  earliest_check_in: string
+  latest_check_out: string
+}
+
+export function fetchReschedulingWindow(reservationId: number): Promise<ReschedulingWindow> {
+  return hotelClient.request<ReschedulingWindow>(
+    `/reservaciones/${String(reservationId)}/vigencia`,
+  )
+}
+
+export function quoteReschedule(
+  reservationId: number,
+  request: StayRequest,
+): Promise<StayChangeQuote> {
+  return hotelClient.request<StayChangeQuote>(
+    `/reservaciones/${String(reservationId)}/cotizar-reprogramacion`,
+    { method: 'POST', body: request },
+  )
+}
+
+export function rescheduleReservation(
+  reservationId: number,
+  request: StayRequest,
+): Promise<ModifiedReservation> {
+  return hotelClient.request<ModifiedReservation>(
+    `/reservaciones/${String(reservationId)}/reprogramar`,
+    { method: 'POST', body: request },
+  )
 }

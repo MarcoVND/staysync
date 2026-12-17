@@ -35,6 +35,14 @@ from backend.domain.reservations.read_models import (
     ReservationSummary,
     StatusChange,
 )
+from backend.domain.reservations.rescheduling import (
+    OutsideValidityError,
+    ReschedulingWindow,
+    ReservationNotReschedulableError,
+    ensure_can_reschedule,
+    rescheduling_window,
+    validity_deadline,
+)
 from backend.domain.reservations.status import (
     ALLOWED_TRANSITIONS,
     RESERVATION_STATUS_LABELS,
@@ -55,6 +63,12 @@ from backend.domain.reservations.stay_change import (
 )
 
 __all__ = [
+    "OutsideValidityError",
+    "ReservationNotReschedulableError",
+    "ReschedulingWindow",
+    "ensure_can_reschedule",
+    "rescheduling_window",
+    "validity_deadline",
     "CANCELLATION_CONFIRMATION_MESSAGE",
     "MAX_CLOSING_REASON_LENGTH",
     "NO_SHOW_CONFIRMATION_MESSAGE",

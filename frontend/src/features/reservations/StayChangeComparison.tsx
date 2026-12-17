@@ -10,14 +10,35 @@ function formatDifference(difference: string): string {
   return `${amount > 0 ? '+' : '−'}${formatMxn(Math.abs(amount))}`
 }
 
+/** HU-15 changes the stay; HU-17 moves it to other dates carrying the deposit over. */
+export type StayChangeKind = 'modify' | 'reschedule'
+
+const PAID_LABELS: Record<StayChangeKind, string> = {
+  modify: 'Pagado hasta ahora',
+  reschedule: 'Anticipo pagado que se traslada',
+}
+const DESCRIPTIONS: Record<StayChangeKind, string> = {
+  modify: 'Con las tarifas vigentes. Los pagos registrados se conservan.',
+  reschedule:
+    'Con las tarifas de las nuevas fechas. Los pagos registrados se trasladan a la nueva reservación.',
+}
+
 /** What the change does to the account: previous total, new total, difference, new deposit and what is still missing of it. */
-export function StayChangeComparison({ quote }: { quote: StayChangeQuote }) {
+export function StayChangeComparison({
+  quote,
+  kind = 'modify',
+}: {
+  quote: StayChangeQuote
+  kind?: StayChangeKind
+}) {
   const shortfall = Number(quote.deposit_shortfall)
   return (
     <Card>
       <CardHeader
-        title="Comparación del cambio"
-        description="Con las tarifas vigentes. Los pagos registrados se conservan."
+        title={
+          kind === 'reschedule' ? 'Comparación de la reprogramación' : 'Comparación del cambio'
+        }
+        description={DESCRIPTIONS[kind]}
       />
       <dl className={styles.totals}>
         <div>
@@ -41,7 +62,7 @@ export function StayChangeComparison({ quote }: { quote: StayChangeQuote }) {
           <dd className={styles.grandTotal}>{formatMxn(quote.new_deposit_required)}</dd>
         </div>
         <div>
-          <dt>Pagado hasta ahora</dt>
+          <dt>{PAID_LABELS[kind]}</dt>
           <dd>{formatMxn(quote.paid_total)}</dd>
         </div>
         {shortfall > 0 && (

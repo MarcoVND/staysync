@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 from backend.application.reservations.reservation_plan import (
     ReservationPlan,
@@ -24,6 +25,19 @@ from backend.domain.reservations import (
     deposit_required,
     ensure_stay_can_change,
 )
+
+
+class StayChangeRule(Protocol):
+    """What a kind of change demands before the stay is priced: the status and any limit on the new dates."""
+
+    async def ensure_allowed(self, detail: ReservationDetail, stay: StayRange) -> None: ...
+
+
+class ModificationRule:
+    """HU-15: any reservation «Pendiente de anticipo» or «Confirmada» may change dates, rooms and people."""
+
+    async def ensure_allowed(self, detail: ReservationDetail, stay: StayRange) -> None:
+        ensure_stay_can_change(detail.status)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +69,8 @@ class StayChanger:
     """Changes the dates, rooms or people of a reservation that has not started (HU-15, RF-20; HU-17 reuses it).
 
     It never touches the guest, the folio, the payments, the deposit percentage or the history:
-    it only swaps the stay. Both operations check the status (`modify` action), keep the
+    it only swaps the stay. Both operations ask the `StayChangeRule` (HU-15: the `modify` action of the
+    status; HU-17: only «Confirmada» and inside the validity of the deposit), keep the
     percentage of deposit copied into the reservation, and refuse (422 `total_below_paid`) a new
     total below what is already paid, because nothing is refunded.
 
@@ -80,7 +95,9 @@ class StayChanger:
         bookings: RoomBookingRepository,
         reservations: ReservationRepository,
         clock: Clock,
+        rule: StayChangeRule | None = None,
     ) -> None:
+        self._rule = rule or ModificationRule()
         self._planner = planner
         self._payments = payments
         self._reader = reader
@@ -92,7 +109,7 @@ class StayChanger:
         self, reservation_id: int, stay: StayRange, requests: Sequence[RoomRequest]
     ) -> StayChangeQuote:
         detail = require_found("reservation", await self._reader.get_detail(reservation_id))
-        ensure_stay_can_change(detail.status)
+        await self._rule.ensure_allowed(detail, stay)
         quote = await self._price(detail, stay, requests)
         await self._planner.ensure_rooms_are_free(quote.plan, reservation_id)
         quote.comparison.ensure_not_below_paid()
@@ -101,12 +118,10 @@ class StayChanger:
     async def apply(
         self, reservation_id: int, stay: StayRange, requests: Sequence[RoomRequest], user_id: int
     ) -> AppliedStayChange:
-        account = require_found(
-            "reservation", await self._payments.lock_reservation_account(reservation_id)
-        )
-        ensure_stay_can_change(account.status)
+        require_found("reservation", await self._payments.lock_reservation_account(reservation_id))
         # Read after the lock: what a payment committed a moment ago is already in the account.
         detail = require_found("reservation", await self._reader.get_detail(reservation_id))
+        await self._rule.ensure_allowed(detail, stay)
         quote = await self._price(detail, stay, requests)
 
         await self._bookings.lock_rooms(
