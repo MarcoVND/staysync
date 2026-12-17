@@ -1,14 +1,17 @@
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from backend.application.shared.require_found import require_found
 from backend.domain.enums import ReservationStatus
-from backend.domain.ports import HotelPoliciesRepository, ReservationReader
+from backend.domain.ports import Clock, HotelPoliciesRepository, ReservationReader
 from backend.domain.reservations import (
     ReservationAction,
     ReservationDetail,
     StatusChange,
     allowed_actions,
+    hotel_local_date,
+    is_no_show_due,
     previous_status,
 )
 
@@ -34,24 +37,39 @@ class ReservationView:
 class GetReservation:
     """The detail screen: the API says which actions the current status allows, the screen shows only those.
 
-    Registering a payment also needs something left to pay.
+    Registering a payment also needs something left to pay, and No-show only appears from the
+    check-in day (the earliest arrival of the rooms) on the calendar of the hotel's time zone.
     """
 
-    def __init__(self, reader: ReservationReader, policies: HotelPoliciesRepository) -> None:
+    def __init__(
+        self, reader: ReservationReader, policies: HotelPoliciesRepository, clock: Clock
+    ) -> None:
         self._reader = reader
         self._policies = policies
+        self._clock = clock
 
     async def execute(self, reservation_id: int) -> ReservationView:
         detail = require_found("reservation", await self._reader.get_detail(reservation_id))
+        policies = await self._policies.get()
+        timezone = policies.values.timezone if policies else DEFAULT_TIMEZONE
+        today = hotel_local_date(self._clock.now(), timezone)
         actions = tuple(
             action
             for action in allowed_actions(detail.status)
-            if action is not ReservationAction.REGISTER_PAYMENT
-            or detail.account.balance_due > Decimal(0)
+            if self._applies(action, detail, today)
         )
-        policies = await self._policies.get()
-        timezone = policies.values.timezone if policies else DEFAULT_TIMEZONE
         return ReservationView(detail=detail, allowed_actions=actions, hotel_timezone=timezone)
+
+    @staticmethod
+    def _applies(action: ReservationAction, detail: ReservationDetail, today: date) -> bool:
+        match action:
+            case ReservationAction.REGISTER_PAYMENT:
+                return detail.account.balance_due > Decimal(0)
+            case ReservationAction.MARK_NO_SHOW:
+                check_in = min((room.check_in_date for room in detail.rooms), default=None)
+                return check_in is not None and is_no_show_due(check_in, today)
+            case _:
+                return True
 
 
 class ListReservationStatusHistory:

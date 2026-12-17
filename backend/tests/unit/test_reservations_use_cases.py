@@ -271,6 +271,9 @@ class InMemoryReservationRepository(ReservationRepository):
     async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
         raise NotImplementedError
 
+    async def close_reservation(self, *args: object) -> tuple[int, ...]:
+        raise NotImplementedError
+
 
 class SequentialNumbers(DocumentNumberGenerator):
     def __init__(self) -> None:

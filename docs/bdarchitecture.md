@@ -442,7 +442,7 @@ Seis tablas cubren todo el ciclo del huésped: la reservación, las habitaciones
 
 ### reservation_status_history
 
-**Función:** historial de cada cambio de estado de una reservación, automático o manual. Marca los regresos a un estado anterior que el usuario confirmó y alimenta el reporte de cancelaciones y no-shows. **Satisface:** RF-18, RF-50; HU-14, HU-16.
+**Función:** historial de cada cambio de estado de una reservación, automático o manual. Marca los regresos a un estado anterior que el usuario confirmó y alimenta el reporte de cancelaciones y no-shows. Al cancelar a petición del huésped (HU-16) el motivo opcional se guarda en `reason` y `reservations.cancellation_type = guest_request`; el No-show guarda el motivo fijo «El huésped no llegó el día de entrada». Ambos llenan `reservation_rooms.released_at` y conservan los pagos. **Satisface:** RF-18, RF-50; HU-14, HU-16.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |

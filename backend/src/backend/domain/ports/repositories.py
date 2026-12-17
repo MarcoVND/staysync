@@ -6,7 +6,12 @@ from decimal import Decimal
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.availability import RoomBooking
 from backend.domain.cash import CashShift
-from backend.domain.enums import AuthTokenPurpose, LoginScope, ReservationStatus
+from backend.domain.enums import (
+    AuthTokenPurpose,
+    CancellationType,
+    LoginScope,
+    ReservationStatus,
+)
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
@@ -341,6 +346,24 @@ class ReservationRepository(ABC):
     async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
         """Release its rooms (`released_at`), cancel it as `hold_expired` and add the history entry
         written by the system (no author). Returns the hold with the ids of the rooms released."""
+
+    @abstractmethod
+    async def close_reservation(
+        self,
+        reservation_id: int,
+        from_status: ReservationStatus,
+        to_status: ReservationStatus,
+        cancellation_type: CancellationType | None,
+        reason: str | None,
+        changed_by: int | None,
+        changed_at: datetime,
+    ) -> tuple[int, ...]:
+        """Release the rooms (`released_at`), move the reservation to `cancelled` or `no_show` and add the
+        history entry (`changed_by` empty = the system). The payments are not touched.
+
+        `cancellation_type` and `cancelled_at` are saved only when the target is `cancelled`.
+        Returns the ids of the rooms released, sorted. `cancel_expired_hold` uses it too.
+        """
 
 
 class ReservationReader(ABC):

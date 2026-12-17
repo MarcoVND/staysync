@@ -87,7 +87,12 @@ export function detailApi(options: {
     if (path === '/reservaciones/44') return options.reservation()
     if (path === '/reservaciones/44/historial') return options.history ?? [statusChange()]
     if (path === '/reservaciones/44/correos') return []
-    if (path === '/reservaciones/44/regresar-estado' && init?.method === 'POST') {
+    const postPaths = [
+      '/reservaciones/44/regresar-estado',
+      '/reservaciones/44/cancelar',
+      '/reservaciones/44/no-show',
+    ]
+    if (postPaths.includes(path) && init?.method === 'POST') {
       return options.onPost?.(path, init)
     }
     if (path === '/caja/turno-actual') return cashShiftRecord()
@@ -114,6 +119,7 @@ export function renderReservationDetail(search = '') {
             <UrlProbe />
           </>
         ),
+        '/reservaciones/:id/reprogramar': <Destination title="Reprogramar reservación" />,
         '/huespedes/:id': <Destination title="Huésped" />,
         '/comprobantes/:id': <Destination title="Comprobante" />,
       },

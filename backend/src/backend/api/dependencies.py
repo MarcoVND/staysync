@@ -52,10 +52,12 @@ from backend.application.payments import (
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.reservations import (
+    CancelReservation,
     CreateReservation,
     GetReservation,
     ListReservations,
     ListReservationStatusHistory,
+    MarkReservationNoShow,
     ModifyReservation,
     QuoteReservation,
     QuoteStayChange,
@@ -1053,8 +1055,9 @@ def get_list_reservations(
 def get_get_reservation(
     reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
     policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
 ) -> GetReservation:
-    return GetReservation(reader, policies)
+    return GetReservation(reader, policies, clock)
 
 
 def get_list_reservation_status_history(
@@ -1071,6 +1074,29 @@ def get_rollback_reservation_status(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> RollbackReservationStatus:
     return RollbackReservationStatus(payments, reservations, policies, audit_log, clock)
+
+
+# --- Cancel and No-show (HU-16) ---
+
+
+def get_cancel_reservation(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> CancelReservation:
+    return CancelReservation(payments, reservations, notifier, audit_log, clock)
+
+
+def get_mark_reservation_no_show(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> MarkReservationNoShow:
+    return MarkReservationNoShow(payments, reservations, policies, audit_log, clock)
 
 
 # --- Modify a reservation (HU-15) ---

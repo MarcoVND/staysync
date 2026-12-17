@@ -47,8 +47,11 @@ describe('ReservationDetailPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Registrar pago' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Regresar estado' })).toBeVisible()
-    // Check-in, cancelling... are allowed by the status but have no screen yet.
-    expect(screen.queryByRole('button', { name: /Check-in|Cancelar|Reprogramar/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancelar reservación' })).toBeVisible()
+    // Check-in and rescheduling are allowed by the status but have no screen here yet.
+    expect(screen.queryByRole('button', { name: /Check-in|Reprogramar/ })).not.toBeInTheDocument()
+    // No-show is not allowed before the check-in day: the API does not list it.
+    expect(screen.queryByRole('button', { name: 'Marcar No-show' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Modificar' })).not.toBeInTheDocument()
   })
 
