@@ -1,4 +1,5 @@
 import { CircleCheck, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { hotelSessionStore, useSession } from '../../shared/auth'
@@ -6,7 +7,8 @@ import { Button, Card, StatusBadge } from '../../shared/design-system'
 import { formatDateTime, formatMxn } from '../../shared/format'
 import { Notice } from '../../shared/standalone'
 import { NO_EMAIL_MESSAGE } from '../guests/GuestForm'
-import { registerDepositPath, reservationPath } from '../availability/new-reservation-path'
+import { reservationPath } from '../availability/new-reservation-path'
+import { PaymentDialog } from '../payments/PaymentDialog'
 import type { CreatedReservation } from './reservations-api'
 import { StepHeading } from './StepHeading'
 import styles from './NewReservationPage.module.css'
@@ -16,6 +18,9 @@ export function ReservationCreated({ reservation }: { reservation: CreatedReserv
   const navigate = useNavigate()
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
+  const [paymentOpen, setPaymentOpen] = useState(false)
+  const [confirmed, setConfirmed] = useState(false)
+  const status = confirmed ? 'confirmed' : reservation.status
 
   return (
     <section aria-labelledby="step-title" className={styles.stepBody}>
@@ -33,7 +38,7 @@ export function ReservationCreated({ reservation }: { reservation: CreatedReserv
           <div>
             <dt>Estado</dt>
             <dd>
-              <StatusBadge kind="reservation" status={reservation.status} />
+              <StatusBadge kind="reservation" status={status} />
             </dd>
           </div>
           <div>
@@ -61,14 +66,28 @@ export function ReservationCreated({ reservation }: { reservation: CreatedReserv
         >
           Ver reservación
         </Button>
-        <Button
-          onClick={() => {
-            void navigate(registerDepositPath(reservation.id))
-          }}
-        >
-          Registrar anticipo ahora
-        </Button>
+        {!confirmed && (
+          <Button
+            onClick={() => {
+              setPaymentOpen(true)
+            }}
+          >
+            Registrar anticipo ahora
+          </Button>
+        )}
       </div>
+      <PaymentDialog
+        open={paymentOpen}
+        onOpenChange={setPaymentOpen}
+        reservation={{ id: reservation.id, folio: reservation.folio }}
+        initialConcept="deposit"
+        suggestedAmount={reservation.deposit_required}
+        balanceDue={reservation.total}
+        depositToConfirm={reservation.deposit_required}
+        onPaid={(payment) => {
+          if (payment.reservation_confirmed) setConfirmed(true)
+        }}
+      />
     </section>
   )
 }

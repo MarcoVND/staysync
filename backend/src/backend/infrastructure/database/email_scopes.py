@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.domain.ports import HotelEmailScope, HotelEmailScopeFactory
 from backend.infrastructure.database.email_queue import SqlAlchemyEmailOutbox
 from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfileReader
-from backend.infrastructure.database.tenant_context import PostgresTenantContext
+from backend.infrastructure.database.tenant_context import hotel_transaction
 
 
 class SqlAlchemyHotelEmailScopeFactory(HotelEmailScopeFactory):
@@ -17,8 +17,7 @@ class SqlAlchemyHotelEmailScopeFactory(HotelEmailScopeFactory):
 
     @asynccontextmanager
     async def open(self, hotel_id: int) -> AsyncIterator[HotelEmailScope]:
-        async with self._session_factory() as session, session.begin():
-            await PostgresTenantContext(session).activate(hotel_id)
+        async with hotel_transaction(self._session_factory, hotel_id) as session:
             yield HotelEmailScope(
                 outbox=SqlAlchemyEmailOutbox(session),
                 hotels=SqlAlchemyHotelProfileReader(session),

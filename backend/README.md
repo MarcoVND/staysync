@@ -463,6 +463,35 @@ docker compose logs -f email-worker
 directo (sin cola) con "StaySync" como remitente y registra `email_sent` en `platform_audit_logs` (destinatario, tipo
 y id del proveedor; nunca el enlace). Sin endpoints todavía: lo usarán las historias del panel (HU-34 en adelante).
 
+## Tareas programadas (TEC-10)
+
+`staysync-scheduler` (servicio `scheduler` de `compose.yml`, rol `staysync_app`, mismas variables que `email-worker`)
+ejecuta las tareas automáticas con APScheduler 3.11 (`AsyncIOScheduler`, almacén en memoria; la 4.x sigue en
+pre-lanzamiento y su autor desaconseja usarla en producción).
+
+- **Una sola instancia activa.** Cada proceso abre una conexión dedicada y pide `pg_try_advisory_lock(0x5354415953434844)`
+  (los bytes ASCII de «STAYSCHD»; constante `SCHEDULER_ADVISORY_LOCK_KEY`, nunca la reutilices para otro candado). Quien
+  lo obtiene ejecuta las tareas; los demás registran en el log que esperan y reintentan cada
+  `STAYSYNC_SCHEDULER_LEADERSHIP_CHECK_INTERVAL_SECONDS` (15 s). Si la instancia activa muere, PostgreSQL libera el
+  candado con su sesión y otra toma el relevo. Si la conexión se pierde, la instancia pausa sus tareas hasta recuperarlo.
+- **Una tarea, un hotel a la vez.** `PerHotelJobRunner` (application) obtiene los hoteles con `jobs_active_hotels()`
+  (solo `trial` y `active`: los suspendidos y cancelados no se procesan) y llama a la tarea por cada uno; el alcance
+  por hotel (`hotel_transaction`) abre su propia transacción y fija `app.hotel_id` para el RLS. Si un hotel falla se
+  registra en el log (con su traza), su transacción se revierte y se sigue con los demás. Las tareas nuevas se
+  agregan como un `ScheduledJob` en `cli/scheduler.py` apoyado en ese runner.
+- **Tareas.** Vencimiento de apartados (`ExpireHoldsOfActiveHotels`, HU-14) cada
+  `STAYSYNC_SCHEDULER_HOLD_EXPIRATION_INTERVAL_SECONDS` (300 s): `max_instances=1` y `coalesce=True`, así que una
+  pasada lenta nunca se solapa con la siguiente. Es idempotente (`FOR UPDATE SKIP LOCKED`; repetirla no encuentra
+  nada) y su bitácora queda con autor «Sistema» (`user_id` y `platform_user_id` nulos).
+- **Apagado.** SIGTERM o SIGINT pausan las tareas, esperan las que están en curso y liberan el candado.
+- El worker de correos conserva su propio ciclo (`email-worker`), pero ahora recorre los hoteles con el mismo
+  `PerHotelJobRunner`. `staysync-expire-holds [--hotel-id N]` sigue sirviendo para una pasada manual.
+
+```bash
+docker compose logs -f scheduler
+docker compose up -d --scale scheduler=2   # la segunda réplica queda en espera
+```
+
 ## Ejecutar los tests
 
 Todos (unitarios + integración, con PostgreSQL en Docker; usa la base `staysync_test`):

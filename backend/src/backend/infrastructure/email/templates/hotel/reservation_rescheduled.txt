@@ -2,11 +2,12 @@
 {% block content %}
 Hola {{ guest_name }}, las fechas de tu reservación cambiaron.
 
-Folio: {{ folio }}
 Llegada anterior: {{ previous_check_in_date }}
 Salida anterior: {{ previous_check_out_date }}
-Nueva llegada: {{ check_in_date }}
-Nueva salida: {{ check_out_date }}
+
+{% include "hotel/_reservation_stay.txt" %}
+
+{% include "hotel/_reservation_account.txt" %}
 
 Te esperamos en las nuevas fechas.
 {% endblock %}

@@ -1,17 +1,28 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from datetime import date, datetime
+from decimal import Decimal
 
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.availability import RoomBooking
-from backend.domain.enums import AuthTokenPurpose, LoginScope
+from backend.domain.cash import CashShift
+from backend.domain.enums import AuthTokenPurpose, LoginScope, ReservationStatus
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
+from backend.domain.payments import NewPayment, Receipt, ReservationAccount
 from backend.domain.policies import HotelPolicies, PolicyValues
-from backend.domain.reservations import NewReservation
+from backend.domain.reservations import (
+    ExpiredHold,
+    NewReservation,
+    NewReservationRoom,
+    ReservationDetail,
+    ReservationFilters,
+    ReservationSummary,
+    StatusChange,
+)
 from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
 from backend.domain.seasons import Season, SeasonValues
@@ -285,6 +296,70 @@ class ReservationRepository(ABC):
         (`reservation_rooms_no_overlap`): the last defense when two requests race.
         """
 
+    @abstractmethod
+    async def replace_stay(self, reservation_id: int, rooms: Sequence[NewReservationRoom]) -> None:
+        """Swap the rooms, dates and frozen nights of the reservation for `rooms` (HU-15, HU-17).
+
+        The current rooms and their nights are deleted and the new ones inserted in the same
+        transaction, so the exclusion constraint never sees the old stay next to the new one. The
+        status, the deposit percentage, the payments and the history stay as they are.
+        Raises RoomNotAvailableError if the database refuses an overlapping stay.
+        """
+
+    @abstractmethod
+    async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
+        """Move a `pending_deposit` reservation to `confirmed`: save `confirmed_at`, clear `hold_expires_at`
+        and add the status history entry."""
+
+    @abstractmethod
+    async def rollback_status(
+        self,
+        reservation_id: int,
+        from_status: ReservationStatus,
+        to_status: ReservationStatus,
+        reason: str,
+        changed_by: int,
+        changed_at: datetime,
+        hold_expires_at: datetime | None,
+    ) -> None:
+        """Move the reservation back to the previous status of the stay and add the history entry
+        (`is_rollback`, with the reason).
+
+        It undoes what the status being left had saved: back to `pending_deposit` clears `confirmed_at`
+        and sets `hold_expires_at`; back to `confirmed` clears `actual_check_in_at`; back to `in_house`
+        clears `actual_check_out_at`.
+        """
+
+    @abstractmethod
+    async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:
+        """Lock (`FOR UPDATE SKIP LOCKED`) the `pending_deposit` reservations whose hold ended at or before `now`.
+
+        A reservation another transaction is changing at this moment (a payment) is skipped, never waited for.
+        """
+
+    @abstractmethod
+    async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
+        """Release its rooms (`released_at`), cancel it as `hold_expired` and add the history entry
+        written by the system (no author). Returns the hold with the ids of the rooms released."""
+
+
+class ReservationReader(ABC):
+    """Reads reservations of the hotel in the tenant context for the list and the detail (HU-14)."""
+
+    @abstractmethod
+    async def search(
+        self, filters: ReservationFilters, page_request: PageRequest
+    ) -> Page[ReservationSummary]:
+        """The reservations that match every filter, with their total, paid and balance, one page of them."""
+
+    @abstractmethod
+    async def get_detail(self, reservation_id: int) -> ReservationDetail | None:
+        """The reservation with its rooms, nights, account and payments; None if it does not exist."""
+
+    @abstractmethod
+    async def list_status_history(self, reservation_id: int) -> list[StatusChange] | None:
+        """Every status change, the oldest first; None if the reservation does not exist."""
+
 
 class SessionRepository(ABC):
     """Sessions of one kind of user. Refresh tokens are stored only as hashes."""
@@ -390,3 +465,41 @@ class DocumentNumberGenerator(ABC):
     @abstractmethod
     async def next_receipt_number(self, hotel_id: int) -> str:
         """The next `C-000001` style receipt number of the hotel."""
+
+
+class CashShiftRepository(ABC):
+    """Cash shifts of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def get_open_by_user(self, user_id: int) -> CashShift | None:
+        """The user's open shift (at most one exists), or None."""
+
+    @abstractmethod
+    async def open(
+        self, user_id: int, location_id: int, opening_float: Decimal, opened_at: datetime
+    ) -> CashShift:
+        """Persist an open shift. Raises OpenShiftAlreadyExistsError if the user already has one."""
+
+
+class PaymentRepository(ABC):
+    """Payments, their lines and receipts of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def lock_reservation_account(self, reservation_id: int) -> ReservationAccount | None:
+        """Lock the reservation (`SELECT ... FOR UPDATE`) until the end of the transaction and read its account.
+
+        Two simultaneous payments of the same reservation take the lock one after the other, so
+        the second one sees what the first one paid. None if it does not exist (or is another hotel's).
+        """
+
+    @abstractmethod
+    async def add(self, new_payment: NewPayment) -> int:
+        """Persist the payment with its lines; returns its id."""
+
+    @abstractmethod
+    async def get_receipt(self, payment_id: int) -> Receipt | None:
+        """The receipt of the payment with hotel, location, guest, cashier and the balance left after it."""
+
+    @abstractmethod
+    async def mark_printed(self, payment_id: int, printed_at: datetime) -> None:
+        """Save the moment the receipt was printed (the last time, if it is printed again)."""

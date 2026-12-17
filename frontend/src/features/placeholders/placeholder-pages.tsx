@@ -2,14 +2,6 @@ import { PlaceholderPage } from './PlaceholderPage'
 
 /** One lightweight page per module that has no screen yet. Each is lazy-loaded by the router. */
 
-export function ReservationsPage() {
-  return <PlaceholderPage title="Reservaciones" description="Crea, consulta y administra las reservaciones del hotel." />
-}
-
-export function ReservationDetailPage() {
-  return <PlaceholderPage title="Reservación" description="El detalle, los pagos y el estado de la reservación." />
-}
-
 export function RoomsPage() {
   return <PlaceholderPage title="Habitaciones" description="Estado y catálogo de las habitaciones." />
 }
@@ -20,6 +12,10 @@ export function CleaningPage() {
 
 export function CashPage() {
   return <PlaceholderPage title="Caja" description="Turnos, cobros y movimientos de efectivo." />
+}
+
+export function MyShiftPage() {
+  return <PlaceholderPage title="Mi turno" description="Tu turno de caja abierto, sus cobros y el corte." />
 }
 
 export function MaintenancePage() {

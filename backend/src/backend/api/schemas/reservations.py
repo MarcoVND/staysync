@@ -8,9 +8,11 @@ from backend.api.schemas.rooms import RoomLocationResponse, RoomTypeSummaryRespo
 from backend.api.schemas.seasons import NightQuoteResponse
 from backend.application.reservations import (
     CreatedReservation,
+    ModifiedReservation,
     PlannedRoom,
     ReservationPlan,
     RoomRequest,
+    StayChangeQuote,
 )
 from backend.domain.enums import ReservationSource, ReservationStatus
 
@@ -128,4 +130,53 @@ class CreatedReservationResponse(ReservationQuoteResponse):
             status=created.status,
             source=created.source,
             guest=GuestResponse.from_guest(created.guest),
+        )
+
+
+class StayChangeQuoteResponse(BaseModel):
+    """A change of stay: the new rooms and nights, and how the total and the deposit compare with the current ones."""
+
+    check_in: date
+    check_out: date
+    nights: int
+    rooms: list[QuotedRoomResponse]
+    deposit_percentage: Decimal
+    previous_total: Decimal
+    new_total: Decimal
+    difference: Decimal
+    previous_deposit_required: Decimal
+    new_deposit_required: Decimal
+    paid_total: Decimal
+    deposit_shortfall: Decimal
+
+    @classmethod
+    def from_quote(cls, quote: StayChangeQuote) -> StayChangeQuoteResponse:
+        plan, comparison = quote.plan, quote.comparison
+        return cls(
+            check_in=plan.stay.check_in,
+            check_out=plan.stay.check_out,
+            nights=plan.stay.nights,
+            rooms=[QuotedRoomResponse.from_planned(planned) for planned in plan.rooms],
+            deposit_percentage=plan.deposit_percentage,
+            previous_total=comparison.previous_total,
+            new_total=comparison.new_total,
+            difference=comparison.difference,
+            previous_deposit_required=comparison.previous_deposit_required,
+            new_deposit_required=comparison.new_deposit_required,
+            paid_total=comparison.paid_total,
+            deposit_shortfall=comparison.deposit_shortfall,
+        )
+
+
+class ModifiedReservationResponse(StayChangeQuoteResponse):
+    status: ReservationStatus
+    guest_notified: bool
+
+    @classmethod
+    def from_modified(cls, modified: ModifiedReservation) -> ModifiedReservationResponse:
+        quote = StayChangeQuoteResponse.from_quote(modified.change.quote)
+        return cls(
+            **quote.model_dump(),
+            status=modified.change.status,
+            guest_notified=modified.guest_notified,
         )

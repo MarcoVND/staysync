@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { hotelSessionStore, type HotelUser } from '../../shared/auth'
 import { ToastProvider } from '../../shared/design-system'
+import { mockApi } from '../../shared/testing/api-test-helpers'
 import { mockMatchMedia } from '../../test/match-media'
 import { Component as PrivateLayout } from './PrivateLayout'
 import { DEFAULT_SHELL_DATA, ShellDataContext, type ShellData } from './shell-data'
@@ -32,9 +34,11 @@ function renderPrivateLayout(role: HotelUser['role'], shellData: ShellData = DEF
   )
   render(
     <ShellDataContext value={shellData}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>
+      </QueryClientProvider>
     </ShellDataContext>,
   )
 }
@@ -42,9 +46,11 @@ function renderPrivateLayout(role: HotelUser['role'], shellData: ShellData = DEF
 describe('private layouts', () => {
   beforeEach(() => {
     mockMatchMedia(true) // desktop
+    mockApi(() => null) // no open cash shift
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     hotelSessionStore.clear()
   })
 
@@ -112,12 +118,13 @@ describe('private layouts', () => {
   it('shows «Abrir turno» and the empty notifications panel', async () => {
     renderPrivateLayout('receptionist')
 
-    expect(screen.getByRole('button', { name: 'Abrir turno' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Abrir turno' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Notificaciones' }))
     expect(screen.getByRole('dialog', { name: 'Notificaciones' })).toHaveTextContent('Sin notificaciones')
   })
 
   it('logs out from the user menu through the session module', async () => {
+    vi.restoreAllMocks() // the real client again, so the logout reaches the stubbed `fetch`
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetchMock)
     renderPrivateLayout('manager')

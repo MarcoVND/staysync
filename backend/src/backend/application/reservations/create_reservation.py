@@ -20,11 +20,7 @@ from backend.domain.ports import (
     ReservationRepository,
     RoomBookingRepository,
 )
-from backend.domain.reservations import (
-    NewReservation,
-    NewReservationNight,
-    NewReservationRoom,
-)
+from backend.domain.reservations import NewReservation
 
 GUEST_REQUIRED_MESSAGE = "Elige un huésped registrado o captura uno nuevo"
 GUEST_AMBIGUOUS_MESSAGE = "Indica un huésped registrado o uno nuevo, no ambos"
@@ -158,23 +154,5 @@ class CreateReservation:
             deposit_percentage=plan.deposit_percentage,
             hold_expires_at=plan.hold_expires_at,
             created_by=command.user_id,
-            rooms=tuple(
-                NewReservationRoom(
-                    room_id=planned.room.id,
-                    check_in=plan.stay.check_in,
-                    check_out=plan.stay.check_out,
-                    guests=planned.guests,
-                    nights=tuple(
-                        NewReservationNight(
-                            night=night.night,
-                            season_id=night.season_id,
-                            room_rate=night.room_rate,
-                            extra_persons=night.extra_persons,
-                            extra_person_rate=night.extra_person_rate,
-                        )
-                        for night in planned.quote.nights
-                    ),
-                )
-                for planned in plan.rooms
-            ),
+            rooms=plan.to_new_rooms(),
         )

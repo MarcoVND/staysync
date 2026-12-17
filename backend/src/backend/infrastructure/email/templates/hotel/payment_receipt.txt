@@ -2,11 +2,21 @@
 {% block content %}
 Hola {{ guest_name }}, recibimos tu pago. Este es tu comprobante.
 
+Comprobante: {{ receipt_number }}
+Hotel: {{ hotel_name }}
+Locación: {{ location_name }}
 Folio: {{ folio }}
-Concepto: {{ payment_concept }}
-Monto: {{ amount }}
-Forma de pago: {{ payment_method }}
 Fecha: {{ paid_at }}
+Concepto: {{ payment_concept }}
+
+Forma de pago:
+{% for line in lines %}
+- {{ line.label }}: {{ line.value }}
+{% endfor %}
+
+Total pagado: {{ amount }}
+Cambio: {{ change }}
+Saldo restante: {{ remaining_balance }}
 
 Gracias por tu pago.
 {% endblock %}

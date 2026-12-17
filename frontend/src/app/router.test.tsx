@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { canAny, hotelSessionStore, type HotelRole, type HotelUser } from '../shared/auth'
 import { ToastProvider } from '../shared/design-system'
+import { mockApi } from '../shared/testing/api-test-helpers'
 import { mockMatchMedia } from '../test/match-media'
 import { DEFAULT_SHELL_DATA, ShellDataContext } from './layouts/shell-data'
 import { ACCOUNT_PATH, PATH_MODULES, type RouteAccess } from './route-access'
@@ -46,9 +48,11 @@ function renderAt(role: HotelRole, url: string) {
   )
   render(
     <ShellDataContext value={DEFAULT_SHELL_DATA}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>
+      </QueryClientProvider>
     </ShellDataContext>,
   )
   return router
@@ -57,8 +61,10 @@ function renderAt(role: HotelRole, url: string) {
 describe('private routes', () => {
   beforeEach(() => {
     mockMatchMedia(true)
+    mockApi(() => null) // no open cash shift
   })
   afterEach(() => {
+    vi.restoreAllMocks()
     hotelSessionStore.clear()
   })
 
@@ -96,6 +102,7 @@ describe('private routes', () => {
     ['housekeeping', '/config/usuarios'],
     ['housekeeping', '/reportes'],
     ['housekeeping', '/caja'],
+    ['housekeeping', '/caja/mi-turno'],
     ['housekeeping', '/reservaciones'],
   ] as const)('shows the 403 screen when %s types %s', async (role, url) => {
     const router = renderAt(role, url)

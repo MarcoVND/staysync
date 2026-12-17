@@ -24,6 +24,8 @@ from backend.application.availability import (
     GetAvailabilityCalendar,
     HotelInventoryLoader,
 )
+from backend.application.cash import GetCurrentShift, OpenCashShift
+from backend.application.emails import GuestNotifier, ListReservationEmails
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.guests import (
     CreateGuest,
@@ -41,12 +43,25 @@ from backend.application.passwords import (
     RequestPasswordReset,
     ResetPassword,
 )
+from backend.application.payments import (
+    GetReceipt,
+    MarkReceiptPrinted,
+    RegisterPayment,
+    SendReceiptByEmail,
+)
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.reservations import (
     CreateReservation,
+    GetReservation,
+    ListReservations,
+    ListReservationStatusHistory,
+    ModifyReservation,
     QuoteReservation,
+    QuoteStayChange,
     ReservationPlanner,
+    RollbackReservationStatus,
+    StayChanger,
 )
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
@@ -77,9 +92,11 @@ from backend.domain.errors import InvalidSessionError
 from backend.domain.ports import (
     AuditLog,
     AuthTokenRepository,
+    CashShiftRepository,
     Clock,
     DatabaseHealthCheck,
     DocumentNumberGenerator,
+    EmailLogReader,
     EmailQueue,
     ExtraChargeRepository,
     GuestRepository,
@@ -88,6 +105,9 @@ from backend.domain.ports import (
     LocationRepository,
     LoginAttemptRepository,
     PasswordHasher,
+    PaymentRepository,
+    ReservationEmailContextReader,
+    ReservationReader,
     ReservationRepository,
     RoomBookingRepository,
     RoomRepository,
@@ -107,6 +127,7 @@ from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.document_number_generator import (
     SqlAlchemyDocumentNumberGenerator,
 )
@@ -125,10 +146,16 @@ from backend.infrastructure.database.location_repository import SqlAlchemyLocati
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
+from backend.infrastructure.database.payment_repository import SqlAlchemyPaymentRepository
 from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.reservation_emails import (
+    SqlAlchemyEmailLogReader,
+    SqlAlchemyReservationEmailContextReader,
+)
+from backend.infrastructure.database.reservation_reader import SqlAlchemyReservationReader
 from backend.infrastructure.database.reservation_repository import (
     SqlAlchemyReservationRepository,
 )
@@ -911,3 +938,164 @@ def get_create_reservation(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> CreateReservation:
     return CreateReservation(planner, guests, bookings, reservations, numbers, audit_log)
+
+
+# --- Emails to the guest (HU-29) ---
+
+
+def get_reservation_email_context_reader(
+    session: HotelScopedSession,
+) -> ReservationEmailContextReader:
+    return SqlAlchemyReservationEmailContextReader(session)
+
+
+def get_guest_notifier(
+    contexts: Annotated[
+        ReservationEmailContextReader, Depends(get_reservation_email_context_reader)
+    ],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+) -> GuestNotifier:
+    return GuestNotifier(contexts, policies, email_queue)
+
+
+def get_email_log_reader(session: HotelScopedSession) -> EmailLogReader:
+    return SqlAlchemyEmailLogReader(session)
+
+
+def get_list_reservation_emails(
+    email_log: Annotated[EmailLogReader, Depends(get_email_log_reader)],
+) -> ListReservationEmails:
+    return ListReservationEmails(email_log)
+
+
+# --- Cash shifts (HU-22) ---
+
+
+def get_cash_shift_repository(session: HotelScopedSession) -> CashShiftRepository:
+    return SqlAlchemyCashShiftRepository(session)
+
+
+def get_open_cash_shift(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> OpenCashShift:
+    return OpenCashShift(shifts, locations, audit_log, clock)
+
+
+def get_get_current_shift(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+) -> GetCurrentShift:
+    return GetCurrentShift(shifts)
+
+
+# --- Payments and receipts (HU-21) ---
+
+
+def get_payment_repository(session: HotelScopedSession) -> PaymentRepository:
+    return SqlAlchemyPaymentRepository(session)
+
+
+def get_scoped_hotel_profile_reader(session: HotelScopedSession) -> HotelProfileReader:
+    return SqlAlchemyHotelProfileReader(session)
+
+
+def get_register_payment(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    numbers: Annotated[DocumentNumberGenerator, Depends(get_document_number_generator)],
+    notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> RegisterPayment:
+    return RegisterPayment(shifts, payments, reservations, numbers, notifier, audit_log, clock)
+
+
+def get_get_receipt(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+) -> GetReceipt:
+    return GetReceipt(payments)
+
+
+def get_mark_receipt_printed(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> MarkReceiptPrinted:
+    return MarkReceiptPrinted(payments, audit_log, clock)
+
+
+def get_send_receipt_by_email(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    hotel_profile: Annotated[HotelProfileReader, Depends(get_scoped_hotel_profile_reader)],
+    email_queue: Annotated[EmailQueue, Depends(get_email_queue)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> SendReceiptByEmail:
+    return SendReceiptByEmail(payments, hotel_profile, email_queue, audit_log)
+
+
+# --- Reservation status, list and detail (HU-14) ---
+
+
+def get_reservation_reader(session: HotelScopedSession) -> ReservationReader:
+    return SqlAlchemyReservationReader(session)
+
+
+def get_list_reservations(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+) -> ListReservations:
+    return ListReservations(reader)
+
+
+def get_get_reservation(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+) -> GetReservation:
+    return GetReservation(reader, policies)
+
+
+def get_list_reservation_status_history(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+) -> ListReservationStatusHistory:
+    return ListReservationStatusHistory(reader)
+
+
+def get_rollback_reservation_status(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> RollbackReservationStatus:
+    return RollbackReservationStatus(payments, reservations, policies, audit_log, clock)
+
+
+# --- Modify a reservation (HU-15) ---
+
+
+def get_stay_changer(
+    planner: Annotated[ReservationPlanner, Depends(get_reservation_planner)],
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    bookings: Annotated[RoomBookingRepository, Depends(get_room_booking_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> StayChanger:
+    return StayChanger(planner, payments, reader, bookings, reservations, clock)
+
+
+def get_quote_stay_change(
+    changer: Annotated[StayChanger, Depends(get_stay_changer)],
+) -> QuoteStayChange:
+    return QuoteStayChange(changer)
+
+
+def get_modify_reservation(
+    changer: Annotated[StayChanger, Depends(get_stay_changer)],
+    notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> ModifyReservation:
+    return ModifyReservation(changer, notifier, audit_log)

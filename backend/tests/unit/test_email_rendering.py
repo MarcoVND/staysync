@@ -1,6 +1,7 @@
 import pytest
 
 from backend.domain.emails import HOTEL_EMAIL_TEMPLATES, PLATFORM_EMAIL_TEMPLATES, format_sender
+from backend.domain.enums import EmailType
 from backend.domain.errors import EmailRenderError
 from backend.infrastructure.email.jinja_renderer import JinjaEmailRenderer
 from tests.unit.email_templates_data import SAMPLE_HOTEL_DATA, SAMPLE_PLATFORM_DATA
@@ -87,3 +88,91 @@ def test_html_uses_a_table_layout_with_inline_styles_for_email_clients():
     assert 'role="presentation"' in rendered.html
     assert "<style" not in rendered.html
     assert "<link" not in rendered.html
+
+
+def _render(email_type, **overrides):
+    data = {**SAMPLE_HOTEL_DATA[email_type], **overrides}
+    return renderer.render(HOTEL_EMAIL_TEMPLATES[email_type], HOTEL_NAME, data)
+
+
+@pytest.mark.parametrize(
+    "email_type",
+    [
+        EmailType.RESERVATION_CONFIRMED,
+        EmailType.RESERVATION_CHANGED,
+        EmailType.RESERVATION_RESCHEDULED,
+    ],
+)
+def test_the_stay_emails_show_dates_rooms_amounts_and_schedules(email_type):
+    rendered = _render(email_type)
+
+    for text in (rendered.html, rendered.text):
+        for expected in (
+            "R-0042",
+            "Sucursal Centro",
+            "viernes 18 de diciembre de 2026",
+            "domingo 20 de diciembre de 2026",
+            "101 · Doble",
+            "$2,500.00",
+            "$1,250.00",
+            "15:00",
+            "12:00",
+        ):
+            assert expected in text
+    assert "Anticipo pagado" in rendered.text
+    assert "Saldo pendiente" in rendered.text
+
+
+def test_the_changed_email_explains_what_changed():
+    rendered = _render(EmailType.RESERVATION_CHANGED)
+
+    assert "Se agregó una habitación." in rendered.html
+    assert "Se agregó una habitación." in rendered.text
+
+
+def test_the_rescheduled_email_shows_the_previous_and_the_new_dates():
+    rendered = _render(EmailType.RESERVATION_RESCHEDULED)
+
+    for text in (rendered.html, rendered.text):
+        assert "lunes 14 de diciembre de 2026" in text
+        assert "miércoles 16 de diciembre de 2026" in text
+        assert "viernes 18 de diciembre de 2026" in text
+
+
+def test_the_cancelled_email_names_the_hotel_and_the_reservation():
+    rendered = _render(EmailType.RESERVATION_CANCELLED)
+
+    assert "fue cancelada" in rendered.text
+    assert "R-0042" in rendered.text
+    assert f"comunícate con {HOTEL_NAME}" in rendered.text
+
+
+def test_the_receipt_email_shows_the_receipt_number_hotel_lines_change_and_balance():
+    rendered = _render(EmailType.PAYMENT_RECEIPT)
+
+    for text in (rendered.html, rendered.text):
+        for expected in (
+            "C-000007",
+            "Hotel Real del Gorrión",
+            "Sucursal Centro",
+            "R-0042",
+            "15 de diciembre de 2026, 10:30",
+            "Anticipo",
+            "Efectivo",
+            "Transferencia (REF-9)",
+            "$1,250.00",
+            "$50.00",
+        ):
+            assert expected in text
+
+
+def test_values_inside_the_rooms_and_lines_are_escaped_in_html():
+    rendered = _render(
+        EmailType.RESERVATION_CONFIRMED,
+        rooms=[{"label": "<b>101</b>", "value": "x & y"}],
+    )
+
+    assert "<b>101</b>" not in rendered.html
+    assert "&lt;b&gt;101&lt;/b&gt;" in rendered.html
+    assert "x &amp; y" in rendered.html
+    assert "<b>101</b>" in rendered.text

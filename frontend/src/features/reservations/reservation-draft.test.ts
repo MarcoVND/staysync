@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { reservationDetail } from './reservation-detail-test-helpers'
 import { freeRoom } from './reservations-test-helpers'
 import {
   capacityLevel,
+  draftFromReservation,
   draftFromSearchParams,
   draftSnapshot,
   EMPTY_DRAFT,
@@ -80,5 +82,33 @@ describe('stayRequestOf', () => {
       check_out: '2026-03-13',
       rooms: [{ room_id: 2, guests: 2 }],
     })
+  })
+})
+
+describe('draftFromReservation', () => {
+  it('takes the stay and the people from the rooms the reservation still holds', () => {
+    const [room] = reservationDetail().rooms
+    if (!room) throw new Error('The fixture has a room')
+    const reservation = reservationDetail({
+      rooms: [
+        { ...room, id: 7, room_id: 1, room_code: '101', check_in_date: '2026-03-10', check_out_date: '2026-03-12', guests_count: 3 },
+        { ...room, id: 8, room_id: 2, room_code: '102', check_in_date: '2026-03-10', check_out_date: '2026-03-12', guests_count: 2 },
+        { ...room, id: 9, room_id: 3, room_code: '103', released_at: '2026-03-02T00:00:00Z' },
+      ],
+    })
+
+    const draft = draftFromReservation(reservation)
+
+    expect(stayOf(draft)).toEqual({ checkIn: '2026-03-10', checkOut: '2026-03-12', nights: 2 })
+    expect(draft.rooms).toEqual([
+      { roomId: 1, guests: 3, code: '101' },
+      { roomId: 2, guests: 2, code: '102' },
+    ])
+  })
+
+  it('is the snapshot of an untouched form, so leaving does not ask', () => {
+    const draft = draftFromReservation(reservationDetail())
+
+    expect(draftSnapshot({ ...draft })).toBe(draftSnapshot(draftFromReservation(reservationDetail())))
   })
 })

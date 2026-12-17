@@ -22,6 +22,8 @@ from backend.domain.ports import (
     SeasonRepository,
 )
 from backend.domain.reservations import (
+    NewReservationNight,
+    NewReservationRoom,
     deposit_required,
     ensure_guests_fit,
     extra_persons,
@@ -85,6 +87,28 @@ class ReservationPlan:
     def room_ids(self) -> list[int]:
         return sorted(room.room.id for room in self.rooms)
 
+    def to_new_rooms(self) -> tuple[NewReservationRoom, ...]:
+        """The rooms as the repository stores them, each night with its price frozen."""
+        return tuple(
+            NewReservationRoom(
+                room_id=planned.room.id,
+                check_in=self.stay.check_in,
+                check_out=self.stay.check_out,
+                guests=planned.guests,
+                nights=tuple(
+                    NewReservationNight(
+                        night=night.night,
+                        season_id=night.season_id,
+                        room_rate=night.room_rate,
+                        extra_persons=night.extra_persons,
+                        extra_person_rate=night.extra_person_rate,
+                    )
+                    for night in planned.quote.nights
+                ),
+            )
+            for planned in self.rooms
+        )
+
 
 class ReservationPlanner:
     """Prices the rooms of a stay with the rate service and the policies of the hotel (RF-17).
@@ -133,14 +157,25 @@ class ReservationPlanner:
             hold_expires_at=hold_expiration(self._clock.now(), policies.hold_hours),
         )
 
-    async def ensure_rooms_are_free(self, plan: ReservationPlan) -> None:
+    async def ensure_rooms_are_free(
+        self, plan: ReservationPlan, ignoring_reservation_id: int | None = None
+    ) -> None:
         """Raises RoomNotAvailableError (409) naming the rooms that cannot be booked for the stay.
+
+        `ignoring_reservation_id` is the reservation being changed (HU-15): its own current rooms do
+        not block the new stay, so it can keep a room with dates that overlap its old ones.
 
         To make it final, lock the rooms first (`RoomBookingRepository.lock_rooms`): the bookings are
         read after the lock, so a reservation that committed a moment ago is seen.
         """
         bookings = group_by_room(
-            await self._bookings.list_holding(plan.stay.check_in, plan.stay.check_out)
+            [
+                booking
+                for booking in await self._bookings.list_holding(
+                    plan.stay.check_in, plan.stay.check_out
+                )
+                if booking.reservation_id != ignoring_reservation_id
+            ]
         )
         taken = [
             planned.room.id

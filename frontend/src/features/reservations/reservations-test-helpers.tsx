@@ -108,6 +108,17 @@ export interface ReservationsApi {
 }
 
 /** A hotel API for the wizard: free rooms, guest search, quote and creation. */
+/** The cash shift the payment dialog of the success screen finds open. */
+const OPEN_SHIFT = {
+  id: 5,
+  user_id: 1,
+  location_id: 1,
+  location_name: 'Centro',
+  opening_float: '500.00',
+  opened_at: '2026-03-01T15:00:00Z',
+  closed_at: null,
+}
+
 export function reservationsApi({
   free,
   guests,
@@ -137,6 +148,7 @@ export function reservationsApi({
     }
     if (path === '/reservaciones/cotizar') return onQuote?.(path, init)
     if (path === '/reservaciones') return onCreate?.(path, init)
+    if (path === '/caja/turno-actual') return OPEN_SHIFT
     throw new Error(`Unexpected request: ${path}`)
   }
 }

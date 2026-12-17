@@ -65,18 +65,28 @@ export const routes: RouteObject[] = [
         children: [
           privatePage('/', () => import('../features/home/HomePage')),
           privatePage('/disponibilidad', () => import('../features/availability/AvailabilityPage')),
-          privatePage('/reservaciones', lazyPlaceholder('ReservationsPage')),
+          privatePage('/reservaciones', () => import('../features/reservations/ReservationsPage')),
           privatePage(
             '/reservaciones/nueva',
             () => import('../features/reservations/NewReservationPage'),
           ),
-          // HU-14 replaces this placeholder; the wizard and availability already link to it.
-          privatePage('/reservaciones/:id', lazyPlaceholder('ReservationDetailPage')),
+          privatePage(
+            '/reservaciones/:id/editar',
+            () => import('../features/reservations/EditReservationPage'),
+          ),
+          privatePage(
+            '/reservaciones/:id',
+            () => import('../features/reservations/ReservationDetailPage'),
+          ),
           privatePage('/huespedes', () => import('../features/guests/GuestsPage')),
           privatePage('/huespedes/:id', () => import('../features/guests/GuestDetailPage')),
           privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
           privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
           privatePage('/caja', lazyPlaceholder('CashPage')),
+          // The shift of the signed-in user; HU-23 (the cut) replaces this placeholder.
+          privatePage('/caja/mi-turno', lazyPlaceholder('MyShiftPage')),
+          // The receipt of a payment (HU-21): printed on letter or 80 mm paper, or sent by email.
+          privatePage('/comprobantes/:id', () => import('../features/payments/ReceiptPage')),
           privatePage('/mantenimiento', lazyPlaceholder('MaintenancePage')),
           privatePage('/reportes', lazyPlaceholder('ReportsPage')),
           privatePage('/configuracion', () => import('../features/settings/SettingsPage')),

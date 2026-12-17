@@ -8,7 +8,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from backend.api.schemas.cash import CashShiftResponse
 from backend.api.schemas.errors import ErrorResponse
+from backend.domain.cash import CashShiftAlreadyOpenError
 from backend.domain.errors import (
     CannotChangeOwnRoleError,
     CannotDeactivateSelfError,
@@ -29,6 +31,7 @@ from backend.domain.errors import (
     TooManyLoginAttemptsError,
     UserAlreadyActiveError,
 )
+from backend.domain.reservations import TotalBelowPaidError
 
 logger = logging.getLogger(__name__)
 
@@ -222,12 +225,28 @@ async def _handle_conflict(_request: Request, error: ConflictError) -> JSONRespo
     return error_response(status.HTTP_409_CONFLICT, error.code, error.message, error.details)
 
 
+async def _handle_cash_shift_already_open(
+    _request: Request, error: CashShiftAlreadyOpenError
+) -> JSONResponse:
+    shift = CashShiftResponse.from_shift(error.shift).model_dump(mode="json")
+    return error_response(status.HTTP_409_CONFLICT, error.code, error.message, {"shift": shift})
+
+
 async def _handle_field_validation(_request: Request, error: FieldValidationError) -> JSONResponse:
     return error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         VALIDATION_ERROR,
         VALIDATION_MESSAGE,
         {error.field: [error.message]},
+    )
+
+
+async def _handle_total_below_paid(_request: Request, error: TotalBelowPaidError) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        TotalBelowPaidError.CODE,
+        error.message,
+        {"new_total": str(error.new_total), "paid_total": str(error.paid_total)},
     )
 
 
@@ -299,7 +318,9 @@ def register_error_handlers(app: FastAPI) -> None:
         CannotChangeOwnRoleError: _handle_cannot_change_own_role,
         CannotDeactivateSelfError: _handle_cannot_deactivate_self,
         ConflictError: _handle_conflict,
+        CashShiftAlreadyOpenError: _handle_cash_shift_already_open,
         FieldValidationError: _handle_field_validation,
+        TotalBelowPaidError: _handle_total_below_paid,
         HotelSlugAlreadyExistsError: _handle_slug_taken,
         InvalidReferenceError: _handle_invalid_reference,
         RequestValidationError: _handle_request_validation,

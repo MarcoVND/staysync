@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from backend.domain.emails import (
+    EmailLogEntry,
     EmailTemplateSpec,
     NewEmail,
     OutgoingEmail,
@@ -11,8 +12,8 @@ from backend.domain.emails import (
     RenderedEmail,
     TemplateData,
 )
-from backend.domain.hotels import ActiveHotel
 from backend.domain.ports.repositories import HotelProfileReader
+from backend.domain.reservations import ReservationEmailContext
 
 
 class EmailQueue(ABC):
@@ -22,6 +23,20 @@ class EmailQueue(ABC):
 
         It uses the transaction of the caller: if that transaction rolls back, the email is dropped.
         """
+
+
+class EmailLogReader(ABC):
+    """The emails tied to a reservation of the hotel in the tenant context."""
+
+    @abstractmethod
+    async def list_by_reservation(self, reservation_id: int) -> list[EmailLogEntry] | None:
+        """The newest first; None if the reservation does not exist (or belongs to another hotel)."""
+
+
+class ReservationEmailContextReader(ABC):
+    @abstractmethod
+    async def get(self, reservation_id: int) -> ReservationEmailContext | None:
+        """Guest, active rooms and account of the reservation, as the current transaction sees them."""
 
 
 class EmailOutbox(ABC):
@@ -46,12 +61,6 @@ class EmailOutbox(ABC):
     @abstractmethod
     async def record_failed(self, email: QueuedEmail, error_message: str) -> None:
         """Mark as failed for good and remove the secret variables from the stored data."""
-
-
-class ActiveHotelDirectory(ABC):
-    @abstractmethod
-    async def list_active(self) -> list[ActiveHotel]:
-        """Hotels in trial or active status (no tenant context needed)."""
 
 
 @dataclass(frozen=True, slots=True)

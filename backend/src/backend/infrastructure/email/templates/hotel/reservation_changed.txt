@@ -4,7 +4,7 @@ Hola {{ guest_name }}, tu reservación tuvo cambios.
 
 {{ change_summary }}
 
-Folio: {{ folio }}
-Llegada: {{ check_in_date }}
-Salida: {{ check_out_date }}
+{% include "hotel/_reservation_stay.txt" %}
+
+{% include "hotel/_reservation_account.txt" %}
 {% endblock %}

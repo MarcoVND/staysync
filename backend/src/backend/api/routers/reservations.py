@@ -1,28 +1,59 @@
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from backend.api.access_control import require_module
 from backend.api.dependencies import (
     RequestContext,
     get_create_reservation,
     get_current_user,
+    get_get_reservation,
+    get_list_reservation_emails,
+    get_list_reservation_status_history,
+    get_list_reservations,
+    get_modify_reservation,
     get_quote_reservation,
+    get_quote_stay_change,
     get_request_context,
+    get_rollback_reservation_status,
+)
+from backend.api.schemas.emails import SentEmailResponse
+from backend.api.schemas.reservation_details import (
+    ReservationDetailResponse,
+    ReservationPageResponse,
+    RollbackStatusRequest,
+    StatusChangeResponse,
 )
 from backend.api.schemas.reservations import (
     CreatedReservationResponse,
     CreateReservationRequest,
+    ModifiedReservationResponse,
     QuoteReservationRequest,
     ReservationQuoteResponse,
+    StayChangeQuoteResponse,
 )
+from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
     CreateReservation,
     CreateReservationCommand,
+    GetReservation,
+    ListReservations,
+    ListReservationStatusHistory,
+    ModifyReservation,
+    ModifyReservationCommand,
     QuoteReservation,
+    QuoteStayChange,
+    RollbackReservationStatus,
+    RollbackStatusCommand,
 )
 from backend.domain.access import Module
 from backend.domain.availability import StayRange
+from backend.domain.enums import ReservationStatus
+from backend.domain.errors import FieldValidationError
+from backend.domain.guests.search import search_terms
+from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
+from backend.domain.reservations import ReservationFilters, ReservationSort
 from backend.domain.users import User
 
 # Manager and receptionist create reservations.
@@ -31,6 +62,37 @@ router = APIRouter(
     tags=["reservations"],
     dependencies=[Depends(require_module(Module.RESERVATIONS))],
 )
+
+
+@router.get("", response_model=ReservationPageResponse)
+async def list_reservations(
+    list_reservations_use_case: Annotated[ListReservations, Depends(get_list_reservations)],
+    status_filter: Annotated[list[ReservationStatus] | None, Query(alias="status")] = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    location_id: int | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    sort: ReservationSort = ReservationSort.CHECK_IN,
+    descending: bool = True,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> ReservationPageResponse:
+    """Reservations filtered by status (repeatable), stays overlapping `date_from`-`date_to`, location and `q` (folio, guest name or phone, ignoring accents)."""
+    if date_from is not None and date_to is not None and date_to < date_from:
+        raise FieldValidationError("date_to", "La fecha final no puede ser anterior a la inicial")
+    result = await list_reservations_use_case.execute(
+        ReservationFilters(
+            statuses=frozenset(status_filter or ()),
+            date_from=date_from,
+            date_to=date_to,
+            location_id=location_id,
+            search_terms=search_terms(q),
+            sort=sort,
+            descending=descending,
+        ),
+        PageRequest(page, page_size),
+    )
+    return ReservationPageResponse.from_page(result)
 
 
 @router.post("/cotizar", response_model=ReservationQuoteResponse)
@@ -67,3 +129,105 @@ async def create_reservation(
         )
     )
     return CreatedReservationResponse.from_created(created)
+
+
+@router.get("/{reservation_id}/correos", response_model=list[SentEmailResponse])
+async def list_reservation_emails(
+    reservation_id: int,
+    list_emails_use_case: Annotated[ListReservationEmails, Depends(get_list_reservation_emails)],
+) -> list[SentEmailResponse]:
+    """The emails tied to the reservation (tab «Correos enviados»), the newest first; 404 if it does not exist."""
+    entries = await list_emails_use_case.execute(reservation_id)
+    return [SentEmailResponse.from_entry(entry) for entry in entries]
+
+
+@router.get("/{reservation_id}", response_model=ReservationDetailResponse)
+async def get_reservation(
+    reservation_id: int,
+    get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+) -> ReservationDetailResponse:
+    """The reservation with its rooms, account, payments and `allowed_actions` of its status; 404 if it does not exist."""
+    return ReservationDetailResponse.from_view(
+        await get_reservation_use_case.execute(reservation_id)
+    )
+
+
+@router.get("/{reservation_id}/historial", response_model=list[StatusChangeResponse])
+async def list_reservation_status_history(
+    reservation_id: int,
+    history_use_case: Annotated[
+        ListReservationStatusHistory, Depends(get_list_reservation_status_history)
+    ],
+) -> list[StatusChangeResponse]:
+    """Every status change, the oldest first; without author means «Sistema»."""
+    return [
+        StatusChangeResponse.from_change(change)
+        for change in await history_use_case.execute(reservation_id)
+    ]
+
+
+@router.post("/{reservation_id}/regresar-estado", response_model=ReservationDetailResponse)
+async def rollback_reservation_status(
+    reservation_id: int,
+    body: RollbackStatusRequest,
+    rollback_use_case: Annotated[
+        RollbackReservationStatus, Depends(get_rollback_reservation_status)
+    ],
+    get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ReservationDetailResponse:
+    """Back to the immediate previous status with `confirmed: true` and a reason; 409 `invalid_status_rollback` otherwise."""
+    await rollback_use_case.execute(
+        RollbackStatusCommand(
+            user_id=user.id,
+            reservation_id=reservation_id,
+            to_status=body.to_status,
+            reason=body.reason,
+            confirmed=body.confirmed,
+            ip_address=context.ip_address,
+        )
+    )
+    return ReservationDetailResponse.from_view(
+        await get_reservation_use_case.execute(reservation_id)
+    )
+
+
+@router.post("/{reservation_id}/cotizar-cambio", response_model=StayChangeQuoteResponse)
+async def quote_stay_change(
+    reservation_id: int,
+    body: QuoteReservationRequest,
+    quote_use_case: Annotated[QuoteStayChange, Depends(get_quote_stay_change)],
+) -> StayChangeQuoteResponse:
+    """Previous total, new total, difference and new deposit of changing the stay; saves nothing.
+
+    409 `room_not_available` if a room is taken, 409 `reservation_not_modifiable` if the status
+    does not allow it, 422 `total_below_paid` if the new total is lower than what was paid.
+    """
+    quote = await quote_use_case.execute(
+        reservation_id,
+        StayRange.validated(body.check_in, body.check_out),
+        [room.to_request() for room in body.rooms],
+    )
+    return StayChangeQuoteResponse.from_quote(quote)
+
+
+@router.patch("/{reservation_id}", response_model=ModifiedReservationResponse)
+async def modify_reservation(
+    reservation_id: int,
+    body: QuoteReservationRequest,
+    modify_use_case: Annotated[ModifyReservation, Depends(get_modify_reservation)],
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ModifiedReservationResponse:
+    """Changes dates, rooms and people, keeping the payments; the guest is emailed if they have an email (`guest_notified`)."""
+    modified = await modify_use_case.execute(
+        ModifyReservationCommand(
+            user_id=user.id,
+            reservation_id=reservation_id,
+            stay=StayRange.validated(body.check_in, body.check_out),
+            rooms=[room.to_request() for room in body.rooms],
+            ip_address=context.ip_address,
+        )
+    )
+    return ModifiedReservationResponse.from_modified(modified)

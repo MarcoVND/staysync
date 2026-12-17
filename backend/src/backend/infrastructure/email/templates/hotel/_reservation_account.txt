@@ -1,0 +1,6 @@
+Total: {{ total }}
+Anticipo pagado: {{ amount_paid }}
+Saldo pendiente: {{ balance_due }}
+
+Horario de entrada: a partir de las {{ check_in_time }} h
+Horario de salida: hasta las {{ check_out_time }} h

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import {
+  EMAIL_STATUS_APPEARANCE,
   LOCATION_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   RESERVATION_STATUSES,
@@ -14,6 +15,12 @@ import {
 import { StatusBadge } from './StatusBadge'
 
 describe('StatusBadge', () => {
+  it.each(['queued', 'sent', 'failed'] as const)('shows the Spanish label of the email status %s', (status) => {
+    render(<StatusBadge kind="email" status={status} />)
+
+    expect(screen.getByText(EMAIL_STATUS_APPEARANCE[status].label)).toBeVisible()
+  })
+
   it.each(ROOM_STATUSES)('shows the Spanish label of the room status %s', (status) => {
     render(<StatusBadge kind="room" status={status} />)
 
