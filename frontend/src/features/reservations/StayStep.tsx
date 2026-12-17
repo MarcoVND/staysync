@@ -30,6 +30,15 @@ import styles from './NewReservationPage.module.css'
 const RANGE_HELP = `Hasta ${String(MAX_AVAILABILITY_NIGHTS)} noches.`
 export const ROOM_TAKEN_MESSAGE = 'Ya no está libre para estas fechas. Quítala o cambia las fechas.'
 
+/** The dates the calendar may offer (the validity of the deposit, HU-17), as `YYYY-MM-DD` days. */
+export interface StayDateLimits {
+  earliestCheckIn: string
+  /** The latest day the guest may leave: the night before it is the last one allowed. */
+  latestCheckOut: string
+  /** Why those limits exist, shown under the calendar and in the error. */
+  explanation: string
+}
+
 export interface StayStepProps {
   draft: ReservationDraft
   onChange: (changes: Partial<ReservationDraft>) => void
@@ -38,6 +47,8 @@ export interface StayStepProps {
   onNext: () => void
   /** The reservation being changed (HU-15): its own rooms count as free. */
   excludeReservationId?: number
+  /** Dates outside these are disabled in the calendar and refused (HU-17). */
+  dateLimits?: StayDateLimits
   /** The text of the button that moves on; «Continuar» in the wizard. */
   continueLabel?: string
   isContinuing?: boolean
@@ -54,12 +65,18 @@ export function StayStep({
   conflictMessage,
   onNext,
   excludeReservationId,
+  dateLimits,
   continueLabel = 'Continuar',
   isContinuing = false,
 }: StayStepProps) {
   const session = useSession(hotelSessionStore)
   const timeZone = session?.user.hotel_timezone ?? 'America/Mexico_City'
   const stay = stayOf(draft)
+  const earliestCheckIn = dateLimits?.earliestCheckIn ?? hotelToday(timeZone)
+  const withinLimits =
+    stay === null ||
+    dateLimits === undefined ||
+    (stay.checkIn >= dateLimits.earliestCheckIn && stay.checkOut <= dateLimits.latestCheckOut)
 
   const availability = useQuery({
     queryKey: stay
@@ -81,7 +98,7 @@ export function StayStep({
         roomTypeId: '',
         excludeReservationId,
       }),
-    enabled: stay !== null,
+    enabled: stay !== null && withinLimits,
     // The rooms must be the free ones of right now: never reuse an old answer.
     staleTime: 0,
   })
@@ -134,6 +151,7 @@ export function StayStep({
   })
   const canContinue =
     stay !== null &&
+    withinLimits &&
     loaded &&
     draft.rooms.length > 0 &&
     levels.every((level) => level === 'ok' || level === 'extra')
@@ -152,11 +170,13 @@ export function StayStep({
       <div className={styles.dateField}>
         <FormField
           label="Llegada y salida"
-          help={RANGE_HELP}
+          help={dateLimits ? `${RANGE_HELP} ${dateLimits.explanation}` : RANGE_HELP}
           error={
             draft.range?.from && draft.range.to && stay === null
               ? `Elige una salida posterior a la llegada (máximo ${String(MAX_AVAILABILITY_NIGHTS)} noches).`
-              : undefined
+              : !withinLimits
+                ? `Las fechas quedan fuera de lo permitido. ${dateLimits?.explanation ?? ''}`
+                : undefined
           }
           required
         >
@@ -165,13 +185,16 @@ export function StayStep({
             onChange={(range) => {
               onChange({ range })
             }}
-            disabledDays={{ before: fromIsoDate(hotelToday(timeZone)) }}
+            disabledDays={[
+              { before: fromIsoDate(earliestCheckIn) },
+              ...(dateLimits ? [{ after: fromIsoDate(dateLimits.latestCheckOut) }] : []),
+            ]}
             aria-label="Llegada y salida"
           />
         </FormField>
       </div>
 
-      {stay === null ? (
+      {stay === null || !withinLimits ? (
         <p className={styles.hint}>Elige las fechas para ver las habitaciones libres.</p>
       ) : (
         <PageState

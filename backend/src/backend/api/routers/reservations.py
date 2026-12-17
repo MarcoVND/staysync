@@ -9,15 +9,18 @@ from backend.api.dependencies import (
     get_cancel_reservation,
     get_create_reservation,
     get_current_user,
+    get_get_rescheduling_window,
     get_get_reservation,
     get_list_reservation_emails,
     get_list_reservation_status_history,
     get_list_reservations,
     get_mark_reservation_no_show,
     get_modify_reservation,
+    get_quote_reschedule,
     get_quote_reservation,
     get_quote_stay_change,
     get_request_context,
+    get_reschedule_reservation,
     get_rollback_reservation_status,
 )
 from backend.api.schemas.emails import SentEmailResponse
@@ -35,6 +38,7 @@ from backend.api.schemas.reservations import (
     CreateReservationRequest,
     ModifiedReservationResponse,
     QuoteReservationRequest,
+    ReschedulingWindowResponse,
     ReservationQuoteResponse,
     StayChangeQuoteResponse,
 )
@@ -44,6 +48,7 @@ from backend.application.reservations import (
     CancelReservationCommand,
     CreateReservation,
     CreateReservationCommand,
+    GetReschedulingWindow,
     GetReservation,
     ListReservations,
     ListReservationStatusHistory,
@@ -51,8 +56,11 @@ from backend.application.reservations import (
     MarkReservationNoShow,
     ModifyReservation,
     ModifyReservationCommand,
+    QuoteReschedule,
     QuoteReservation,
     QuoteStayChange,
+    RescheduleReservation,
+    RescheduleReservationCommand,
     RollbackReservationStatus,
     RollbackStatusCommand,
 )
@@ -278,6 +286,64 @@ async def quote_stay_change(
         [room.to_request() for room in body.rooms],
     )
     return StayChangeQuoteResponse.from_quote(quote)
+
+
+@router.get("/{reservation_id}/vigencia", response_model=ReschedulingWindowResponse)
+async def get_rescheduling_window(
+    reservation_id: int,
+    window_use_case: Annotated[GetReschedulingWindow, Depends(get_get_rescheduling_window)],
+) -> ReschedulingWindowResponse:
+    """The deadline of the deposit validity (counted from `confirmed_at` in the hotel's time zone) and the dates allowed.
+
+    The last night of the new stay cannot be after `deadline`: `latest_check_out` is the day after it.
+    `is_within_validity` is false once today is past the deadline. 409 `reservation_not_reschedulable`
+    unless the reservation is «Confirmada».
+    """
+    return ReschedulingWindowResponse.from_window(await window_use_case.execute(reservation_id))
+
+
+@router.post("/{reservation_id}/cotizar-reprogramacion", response_model=StayChangeQuoteResponse)
+async def quote_reschedule(
+    reservation_id: int,
+    body: QuoteReservationRequest,
+    quote_use_case: Annotated[QuoteReschedule, Depends(get_quote_reschedule)],
+) -> StayChangeQuoteResponse:
+    """The comparison of rescheduling to other dates (and rooms); saves nothing.
+
+    Same errors as `reprogramar`: 422 `outside_validity`, 422 `total_below_paid`, 409 `room_not_available`,
+    409 `reservation_not_reschedulable`.
+    """
+    quote = await quote_use_case.execute(
+        reservation_id,
+        StayRange.validated(body.check_in, body.check_out),
+        [room.to_request() for room in body.rooms],
+    )
+    return StayChangeQuoteResponse.from_quote(quote)
+
+
+@router.post("/{reservation_id}/reprogramar", response_model=ModifiedReservationResponse)
+async def reschedule_reservation(
+    reservation_id: int,
+    body: QuoteReservationRequest,
+    reschedule_use_case: Annotated[RescheduleReservation, Depends(get_reschedule_reservation)],
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ModifiedReservationResponse:
+    """Moves a «Confirmada» reservation to other dates inside the validity, keeping the deposit; the guest is emailed (`guest_notified`).
+
+    422 `outside_validity` if the dates (or today) are outside the validity, 422 `total_below_paid`,
+    409 `room_not_available`, 409 `reservation_not_reschedulable`.
+    """
+    rescheduled = await reschedule_use_case.execute(
+        RescheduleReservationCommand(
+            user_id=user.id,
+            reservation_id=reservation_id,
+            stay=StayRange.validated(body.check_in, body.check_out),
+            rooms=[room.to_request() for room in body.rooms],
+            ip_address=context.ip_address,
+        )
+    )
+    return ModifiedReservationResponse.from_modified(rescheduled)
 
 
 @router.patch("/{reservation_id}", response_model=ModifiedReservationResponse)

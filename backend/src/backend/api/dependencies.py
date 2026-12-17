@@ -54,13 +54,18 @@ from backend.application.rates import QuoteStay
 from backend.application.reservations import (
     CancelReservation,
     CreateReservation,
+    GetReschedulingWindow,
     GetReservation,
     ListReservations,
     ListReservationStatusHistory,
     MarkReservationNoShow,
     ModifyReservation,
+    QuoteReschedule,
     QuoteReservation,
     QuoteStayChange,
+    RescheduleReservation,
+    ReschedulingRule,
+    ReschedulingWindows,
     ReservationPlanner,
     RollbackReservationStatus,
     StayChanger,
@@ -1125,3 +1130,48 @@ def get_modify_reservation(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> ModifyReservation:
     return ModifyReservation(changer, notifier, audit_log)
+
+
+# --- Reschedule a reservation (HU-17) ---
+
+
+def get_rescheduling_windows(
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ReschedulingWindows:
+    return ReschedulingWindows(policies, clock)
+
+
+def get_rescheduling_changer(
+    planner: Annotated[ReservationPlanner, Depends(get_reservation_planner)],
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    bookings: Annotated[RoomBookingRepository, Depends(get_room_booking_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+    windows: Annotated[ReschedulingWindows, Depends(get_rescheduling_windows)],
+) -> StayChanger:
+    return StayChanger(
+        planner, payments, reader, bookings, reservations, clock, ReschedulingRule(windows)
+    )
+
+
+def get_get_rescheduling_window(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    windows: Annotated[ReschedulingWindows, Depends(get_rescheduling_windows)],
+) -> GetReschedulingWindow:
+    return GetReschedulingWindow(reader, windows)
+
+
+def get_quote_reschedule(
+    changer: Annotated[StayChanger, Depends(get_rescheduling_changer)],
+) -> QuoteReschedule:
+    return QuoteReschedule(changer)
+
+
+def get_reschedule_reservation(
+    changer: Annotated[StayChanger, Depends(get_rescheduling_changer)],
+    notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> RescheduleReservation:
+    return RescheduleReservation(changer, notifier, audit_log)
