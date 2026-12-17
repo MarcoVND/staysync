@@ -319,6 +319,34 @@ export function rollbackReservationStatus(
   )
 }
 
+export interface CancelReservationInput {
+  confirmed: true
+  reason?: string
+}
+
+/** The reservation after being cancelled or marked as No-show, and whether the guest was emailed (HU-16). */
+export interface ClosedReservation {
+  reservation: ReservationDetail
+  guest_notified: boolean
+}
+
+export function cancelReservation(
+  reservationId: number,
+  input: CancelReservationInput,
+): Promise<ClosedReservation> {
+  return hotelClient.request<ClosedReservation>(`/reservaciones/${String(reservationId)}/cancelar`, {
+    method: 'POST',
+    body: input,
+  })
+}
+
+export function markReservationNoShow(reservationId: number): Promise<ClosedReservation> {
+  return hotelClient.request<ClosedReservation>(`/reservaciones/${String(reservationId)}/no-show`, {
+    method: 'POST',
+    body: { confirmed: true },
+  })
+}
+
 /** The stable code of the 409 that says the status no longer allows changing the stay (HU-15). */
 export const RESERVATION_NOT_MODIFIABLE_CODE = 'reservation_not_modifiable'
 

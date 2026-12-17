@@ -148,10 +148,12 @@ class OneReservationReader(ReservationReader):
 
 async def test_registering_a_payment_is_offered_only_while_there_is_a_balance():
     owing = GetReservation(
-        OneReservationReader(detail(CONFIRMED)), InMemoryHotelPoliciesRepository()
+        OneReservationReader(detail(CONFIRMED)), InMemoryHotelPoliciesRepository(), FakeClock(NOW)
     )
     paid = GetReservation(
-        OneReservationReader(detail(CONFIRMED, "0.00")), InMemoryHotelPoliciesRepository()
+        OneReservationReader(detail(CONFIRMED, "0.00")),
+        InMemoryHotelPoliciesRepository(),
+        FakeClock(NOW),
     )
 
     assert ReservationAction.REGISTER_PAYMENT in (await owing.execute(1)).allowed_actions
@@ -160,7 +162,9 @@ async def test_registering_a_payment_is_offered_only_while_there_is_a_balance():
 
 
 async def test_a_missing_reservation_is_not_found():
-    use_case = GetReservation(OneReservationReader(None), InMemoryHotelPoliciesRepository())
+    use_case = GetReservation(
+        OneReservationReader(None), InMemoryHotelPoliciesRepository(), FakeClock(NOW)
+    )
 
     with pytest.raises(ResourceNotFoundError):
         await use_case.execute(9)
@@ -189,6 +193,9 @@ class RollbackRepository(ReservationRepository):
         raise NotImplementedError
 
     async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
+        raise NotImplementedError
+
+    async def close_reservation(self, *args: object) -> tuple[int, ...]:
         raise NotImplementedError
 
 

@@ -74,6 +74,11 @@ export const routes: RouteObject[] = [
             '/reservaciones/:id/editar',
             () => import('../features/reservations/EditReservationPage'),
           ),
+          // HU-17 replaces this placeholder; «Mejor reprogramar» of the cancel dialog links to it.
+          privatePage(
+            '/reservaciones/:id/reprogramar',
+            lazyPlaceholder('RescheduleReservationPage'),
+          ),
           privatePage(
             '/reservaciones/:id',
             () => import('../features/reservations/ReservationDetailPage'),
