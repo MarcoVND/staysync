@@ -53,6 +53,8 @@ from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.reservations import (
     CancelReservation,
+    CheckInPlanner,
+    CheckInReservation,
     CreateReservation,
     GetReschedulingWindow,
     GetReservation,
@@ -60,6 +62,7 @@ from backend.application.reservations import (
     ListReservationStatusHistory,
     MarkReservationNoShow,
     ModifyReservation,
+    QuoteCheckIn,
     QuoteReschedule,
     QuoteReservation,
     QuoteStayChange,
@@ -100,6 +103,7 @@ from backend.domain.ports import (
     AuditLog,
     AuthTokenRepository,
     CashShiftRepository,
+    CheckInRepository,
     Clock,
     DatabaseHealthCheck,
     DocumentNumberGenerator,
@@ -113,6 +117,7 @@ from backend.domain.ports import (
     LoginAttemptRepository,
     PasswordHasher,
     PaymentRepository,
+    RealtimeEventPublisher,
     ReservationEmailContextReader,
     ReservationReader,
     ReservationRepository,
@@ -135,6 +140,7 @@ from backend.infrastructure.config import Settings, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
 from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
+from backend.infrastructure.database.check_in_repository import SqlAlchemyCheckInRepository
 from backend.infrastructure.database.document_number_generator import (
     SqlAlchemyDocumentNumberGenerator,
 )
@@ -174,6 +180,7 @@ from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomT
 from backend.infrastructure.database.season_repository import SqlAlchemySeasonRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
+from backend.infrastructure.realtime import LoggingRealtimeEventPublisher
 from backend.infrastructure.security import (
     JwtTokenService,
     PwdlibPasswordHasher,
@@ -998,6 +1005,52 @@ def get_get_current_shift(
     return GetCurrentShift(shifts)
 
 
+def get_reservation_reader(session: HotelScopedSession) -> ReservationReader:
+    return SqlAlchemyReservationReader(session)
+
+
+# --- Check-in (HU-18) ---
+
+
+def get_check_in_repository(session: HotelScopedSession) -> CheckInRepository:
+    return SqlAlchemyCheckInRepository(session)
+
+
+@lru_cache
+def get_realtime_event_publisher() -> RealtimeEventPublisher:
+    """Logs the events until TEC-13 brings the real transport."""
+    return LoggingRealtimeEventPublisher()
+
+
+def get_check_in_planner(
+    rooms: Annotated[RoomRepository, Depends(get_room_repository)],
+    room_types: Annotated[RoomTypeRepository, Depends(get_room_type_repository)],
+    check_ins: Annotated[CheckInRepository, Depends(get_check_in_repository)],
+) -> CheckInPlanner:
+    return CheckInPlanner(rooms, room_types, check_ins)
+
+
+def get_quote_check_in(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    planner: Annotated[CheckInPlanner, Depends(get_check_in_planner)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> QuoteCheckIn:
+    return QuoteCheckIn(reader, planner, policies, clock)
+
+
+def get_check_in_reservation(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    planner: Annotated[CheckInPlanner, Depends(get_check_in_planner)],
+    check_ins: Annotated[CheckInRepository, Depends(get_check_in_repository)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> CheckInReservation:
+    return CheckInReservation(payments, reader, planner, check_ins, policies, audit_log, clock)
+
+
 # --- Payments and receipts (HU-21) ---
 
 
@@ -1017,8 +1070,11 @@ def get_register_payment(
     notifier: Annotated[GuestNotifier, Depends(get_guest_notifier)],
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
     clock: Annotated[Clock, Depends(get_clock)],
+    check_in_quote: Annotated[QuoteCheckIn, Depends(get_quote_check_in)],
 ) -> RegisterPayment:
-    return RegisterPayment(shifts, payments, reservations, numbers, notifier, audit_log, clock)
+    return RegisterPayment(
+        shifts, payments, reservations, numbers, notifier, audit_log, clock, check_in_quote
+    )
 
 
 def get_get_receipt(
@@ -1045,10 +1101,6 @@ def get_send_receipt_by_email(
 
 
 # --- Reservation status, list and detail (HU-14) ---
-
-
-def get_reservation_reader(session: HotelScopedSession) -> ReservationReader:
-    return SqlAlchemyReservationReader(session)
 
 
 def get_list_reservations(

@@ -151,8 +151,10 @@ describe('cancel and No-show of a reservation (HU-16)', () => {
         confirmed: true,
         reason: 'Cambió de planes',
       })
-      expect(await screen.findByText('La reservación R-000044 se canceló')).toBeVisible()
-      expect(screen.getByText(/se avisó al huésped por correo/)).toBeVisible()
+      // The toast is announced twice (its own text and the screen-reader live region Radix adds a
+      // moment later), so the text may match one or two elements depending on timing.
+      expect((await screen.findAllByText('La reservación R-000044 se canceló'))[0]).toBeVisible()
+      expect((await screen.findAllByText(/se avisó al huésped por correo/))[0]).toBeVisible()
       await waitFor(() => {
         expect(
           screen.queryByRole('button', { name: 'Cancelar reservación' }),
@@ -178,7 +180,7 @@ describe('cancel and No-show of a reservation (HU-16)', () => {
       await user.click(within(dialog).getByRole('checkbox'))
       await user.click(within(dialog).getByRole('button', { name: 'Confirmar cancelación' }))
 
-      expect(await screen.findByText(/avísale por otro medio/)).toBeVisible()
+      expect((await screen.findAllByText(/avísale por otro medio/))[0]).toBeVisible()
       const post = api.mock.calls.find(([, init]) => init?.method === 'POST')
       expect(post?.[1]?.body).toEqual({ confirmed: true })
     })
@@ -275,7 +277,9 @@ describe('cancel and No-show of a reservation (HU-16)', () => {
       const post = api.mock.calls.find(([, init]) => init?.method === 'POST')
       expect(post?.[0]).toBe('/reservaciones/44/no-show')
       expect(post?.[1]?.body).toEqual({ confirmed: true })
-      expect(await screen.findByText('La reservación R-000044 se marcó como No-show')).toBeVisible()
+      expect(
+        (await screen.findAllByText('La reservación R-000044 se marcó como No-show'))[0],
+      ).toBeVisible()
       await waitFor(() => {
         expect(screen.queryByRole('button', { name: 'Marcar No-show' })).not.toBeInTheDocument()
       })

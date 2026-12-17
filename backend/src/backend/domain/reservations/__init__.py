@@ -1,4 +1,18 @@
 from backend.domain.reservations.capacity import ensure_guests_fit, extra_persons
+from backend.domain.reservations.check_in import (
+    BalanceDueError,
+    CheckInNotAllowedError,
+    CheckInRecord,
+    CheckInTooEarlyError,
+    IdDocument,
+    NewReservationCharge,
+    RoomGuests,
+    RoomOutOfServiceError,
+    additional_persons,
+    ensure_can_check_in,
+    is_check_in_due,
+    validated_arrival,
+)
 from backend.domain.reservations.closing import (
     CANCELLATION_CONFIRMATION_MESSAGE,
     MAX_CLOSING_REASON_LENGTH,
@@ -63,6 +77,18 @@ from backend.domain.reservations.stay_change import (
 )
 
 __all__ = [
+    "BalanceDueError",
+    "CheckInNotAllowedError",
+    "CheckInRecord",
+    "CheckInTooEarlyError",
+    "IdDocument",
+    "NewReservationCharge",
+    "RoomGuests",
+    "RoomOutOfServiceError",
+    "additional_persons",
+    "ensure_can_check_in",
+    "is_check_in_due",
+    "validated_arrival",
     "OutsideValidityError",
     "ReservationNotReschedulableError",
     "ReschedulingWindow",

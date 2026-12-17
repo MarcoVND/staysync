@@ -1,3 +1,13 @@
+from backend.application.reservations.check_in import (
+    CheckedIn,
+    CheckInCommand,
+    CheckInPlanner,
+    CheckInQuote,
+    CheckInReservation,
+    CheckInRoomQuote,
+    QuoteCheckIn,
+    QuoteCheckInCommand,
+)
 from backend.application.reservations.close_reservation import (
     CancelledReservation,
     CancelReservation,
@@ -53,6 +63,14 @@ from backend.application.reservations.stay_changer import (
 )
 
 __all__ = [
+    "CheckedIn",
+    "CheckInCommand",
+    "CheckInPlanner",
+    "CheckInQuote",
+    "CheckInReservation",
+    "CheckInRoomQuote",
+    "QuoteCheckIn",
+    "QuoteCheckInCommand",
     "GetReschedulingWindow",
     "QuoteReschedule",
     "RescheduleReservation",

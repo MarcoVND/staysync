@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Clock,
   HandCoins,
+  LogIn,
   Pencil,
   TriangleAlert,
   Undo2,
@@ -25,6 +26,7 @@ import { formatDateTime, formatMxn } from '../../shared/format'
 import { Notice } from '../../shared/standalone'
 import { PaymentDialog } from '../payments/PaymentDialog'
 import type {
+  ReservationCheckedInState,
   ReservationModifiedState,
   ReservationRescheduledState,
 } from './reservation-modified-state'
@@ -70,6 +72,16 @@ function changeNotice(state: unknown): { message: string; guestNotified: boolean
   return null
 }
 
+const CHECKED_IN_MESSAGE =
+  'Check-in completado: la reservación está En estancia y sus habitaciones, Ocupadas.'
+
+/** The notice the check-in screen (HU-18) leaves in the navigation state when it completes. */
+function checkedInNotice(state: unknown): { additionalCharge: string } | null {
+  if (typeof state !== 'object' || state === null || !('reservationCheckedIn' in state)) return null
+  const { reservationCheckedIn } = state as ReservationCheckedInState
+  return typeof reservationCheckedIn.additionalCharge === 'string' ? reservationCheckedIn : null
+}
+
 /** The deposit still to cover, never negative. */
 function pendingDeposit(reservation: ReservationDetail): string {
   const pending = Number(reservation.account.deposit_required) - Number(reservation.account.paid_total)
@@ -89,7 +101,9 @@ export function Component() {
   const [rollbackOpen, setRollbackOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [noShowOpen, setNoShowOpen] = useState(false)
-  const modified = changeNotice(useLocation().state)
+  const locationState = useLocation().state as unknown
+  const modified = changeNotice(locationState)
+  const checkedIn = checkedInNotice(locationState)
   const navigate = useNavigate()
 
   const reservation = useQuery({
@@ -163,8 +177,19 @@ export function Component() {
                   (modified.guestNotified ? GUEST_NOTIFIED_MESSAGE : GUEST_NOT_NOTIFIED_MESSAGE)}
               </Notice>
             )}
+            {checkedIn && (
+              <Notice icon={CircleCheck} tone="success" role="status">
+                {CHECKED_IN_MESSAGE +
+                  (Number(checkedIn.additionalCharge) > 0
+                    ? ` Se agregó el cargo por persona extra de ${formatMxn(checkedIn.additionalCharge)}.`
+                    : '')}
+              </Notice>
+            )}
             <ReservationHeader
               reservation={detail}
+              onCheckIn={() => {
+                void navigate(`/reservaciones/${String(detail.id)}/check-in`)
+              }}
               onRegisterPayment={() => {
                 setPaymentOpenedByHand(true)
               }}
@@ -272,6 +297,7 @@ function BackLink() {
 interface ReservationHeaderProps {
   reservation: ReservationDetail
   onRegisterPayment: () => void
+  onCheckIn: () => void
   onRollback: () => void
   onCancel: () => void
   onNoShow: () => void
@@ -282,6 +308,7 @@ interface ReservationHeaderProps {
 function ReservationHeader({
   reservation,
   onRegisterPayment,
+  onCheckIn,
   onRollback,
   onCancel,
   onNoShow,
@@ -335,6 +362,11 @@ function ReservationHeader({
         {can('register_payment') && (
           <Button icon={HandCoins} onClick={onRegisterPayment}>
             Registrar pago
+          </Button>
+        )}
+        {can('check_in') && (
+          <Button icon={LogIn} onClick={onCheckIn}>
+            Hacer check-in
           </Button>
         )}
         {can('modify') && (

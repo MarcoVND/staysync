@@ -2,6 +2,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 MAX_EXTRA_CHARGE_NAME_LENGTH = 80  # column `extra_charge_types.name`
+ADDITIONAL_PERSON_SYSTEM_CODE = (
+    "additional_person"  # the charge of the people added at the check-in
+)
 
 
 @dataclass(frozen=True, slots=True)

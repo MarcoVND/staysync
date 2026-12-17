@@ -240,7 +240,8 @@ async def test_the_detail_has_rooms_nights_account_payments_and_the_allowed_acti
 
     assert confirmed["status"] == "confirmed"
     assert confirmed["hold_expires_at"] is None
-    assert "check_in" in confirmed["allowed_actions"]
+    # Check-in is offered from the check-in day on (HU-18); the stay starts 2026-03-10, the clock says 2026-01-01.
+    assert "check_in" not in confirmed["allowed_actions"]
     assert "rollback_status" in confirmed["allowed_actions"]
     assert confirmed["rollback_target"] == "pending_deposit"
     assert pending["rollback_target"] is None
@@ -305,6 +306,14 @@ async def test_in_house_goes_back_to_confirmed_with_the_history_and_the_audit_lo
     async with session_factory() as session, session.begin():
         await session.execute(
             text("UPDATE reservations SET actual_check_in_at = now() WHERE id = :id"),
+            {"id": reservation_id},
+        )
+        # The stay starts today (the clock is 2026-01-01), so the check-in is offered again.
+        await session.execute(
+            text(
+                "UPDATE reservation_rooms SET check_in_date = '2026-01-01', "
+                "check_out_date = '2026-01-04' WHERE reservation_id = :id"
+            ),
             {"id": reservation_id},
         )
 

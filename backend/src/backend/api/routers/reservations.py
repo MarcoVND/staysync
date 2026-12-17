@@ -1,12 +1,13 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
 from backend.api.access_control import require_module
 from backend.api.dependencies import (
     RequestContext,
     get_cancel_reservation,
+    get_check_in_reservation,
     get_create_reservation,
     get_current_user,
     get_get_rescheduling_window,
@@ -16,12 +17,20 @@ from backend.api.dependencies import (
     get_list_reservations,
     get_mark_reservation_no_show,
     get_modify_reservation,
+    get_quote_check_in,
     get_quote_reschedule,
     get_quote_reservation,
     get_quote_stay_change,
+    get_realtime_event_publisher,
     get_request_context,
     get_reschedule_reservation,
     get_rollback_reservation_status,
+)
+from backend.api.schemas.check_in import (
+    CheckedInResponse,
+    CheckInQuoteResponse,
+    CheckInRequest,
+    QuoteCheckInRequest,
 )
 from backend.api.schemas.emails import SentEmailResponse
 from backend.api.schemas.reservation_details import (
@@ -46,6 +55,7 @@ from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
     CancelReservation,
     CancelReservationCommand,
+    CheckInReservation,
     CreateReservation,
     CreateReservationCommand,
     GetReschedulingWindow,
@@ -56,6 +66,7 @@ from backend.application.reservations import (
     MarkReservationNoShow,
     ModifyReservation,
     ModifyReservationCommand,
+    QuoteCheckIn,
     QuoteReschedule,
     QuoteReservation,
     QuoteStayChange,
@@ -70,6 +81,7 @@ from backend.domain.enums import ReservationStatus
 from backend.domain.errors import FieldValidationError
 from backend.domain.guests.search import search_terms
 from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
+from backend.domain.ports import RealtimeEventPublisher
 from backend.domain.reservations import ReservationFilters, ReservationSort
 from backend.domain.users import User
 
@@ -365,3 +377,47 @@ async def modify_reservation(
         )
     )
     return ModifiedReservationResponse.from_modified(modified)
+
+
+@router.post("/{reservation_id}/checkin/cotizar", response_model=CheckInQuoteResponse)
+async def quote_check_in(
+    reservation_id: int,
+    body: QuoteCheckInRequest,
+    quote_use_case: Annotated[QuoteCheckIn, Depends(get_quote_check_in)],
+) -> CheckInQuoteResponse:
+    """The extra person charge, the new total, what is paid and what is left for these people; saves nothing.
+
+    409 `check_in_not_allowed` unless «Confirmada», 409 `check_in_too_early` before the check-in day,
+    422 next to `guests` above the maximum capacity of a room.
+    """
+    return CheckInQuoteResponse.from_quote(
+        await quote_use_case.execute(body.to_command(reservation_id))
+    )
+
+
+@router.post("/{reservation_id}/checkin", response_model=CheckedInResponse)
+async def check_in_reservation(
+    reservation_id: int,
+    body: CheckInRequest,
+    check_in_use_case: Annotated[CheckInReservation, Depends(get_check_in_reservation)],
+    get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> CheckedInResponse:
+    """Checks the guest in: identification, people, real arrival (now by default), extra person charge.
+
+    409 `balance_due` unless what is paid covers the total with the extra person charge (pay first, with
+    `check_in_guests` in the payment); 409 `room_out_of_service` if a room is «Fuera de servicio»; 409 `check_in_not_allowed`; 409 `check_in_too_early`; 422 on the
+    identification, the arrival (`arrived_at`) and the people (`guests`). The rooms become «Ocupada», the
+    reservation «En estancia»; the real-time events go out after the commit.
+    """
+    checked_in = await check_in_use_case.execute(
+        body.to_check_in_command(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    background_tasks.add_task(publisher.publish, checked_in.events)
+    reservation = await get_reservation_use_case.execute(reservation_id)
+    return CheckedInResponse.from_checked_in(
+        checked_in, ReservationDetailResponse.from_view(reservation)
+    )

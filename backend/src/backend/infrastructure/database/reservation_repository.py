@@ -6,7 +6,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.domain.enums import CancellationType, ReservationStatus
+from backend.domain.enums import CancellationType, ReservationStatus, RoomStatus
 from backend.domain.errors import ConflictError, RoomNotAvailableError
 from backend.domain.ports import ReservationRepository
 from backend.domain.reservations import ExpiredHold, NewReservation, NewReservationRoom
@@ -17,6 +17,7 @@ from backend.infrastructure.database.models import (
     ReservationRoomModel,
     ReservationRoomNightModel,
     ReservationStatusHistoryModel,
+    RoomModel,
 )
 
 NO_OVERLAP_CONSTRAINT_NAME = "reservation_rooms_no_overlap"
@@ -159,6 +160,7 @@ class SqlAlchemyReservationRepository(ReservationRepository):
                 values |= {"confirmed_at": None, "hold_expires_at": hold_expires_at}
             case ReservationStatus.CONFIRMED:
                 values |= {"actual_check_in_at": None}
+                await self._free_occupied_rooms(reservation_id)
             case ReservationStatus.IN_HOUSE:
                 values |= {"actual_check_out_at": None}
         await self._session.execute(
@@ -176,6 +178,18 @@ class SqlAlchemyReservationRepository(ReservationRepository):
             )
         )
         await self._session.flush()
+
+    async def _free_occupied_rooms(self, reservation_id: int) -> None:
+        """Back from «En estancia»: the rooms the check-in occupied are available again (never touches other statuses)."""
+        room_ids = select(ReservationRoomModel.room_id).where(
+            ReservationRoomModel.reservation_id == reservation_id,
+            ReservationRoomModel.released_at.is_(None),
+        )
+        await self._session.execute(
+            update(RoomModel)
+            .where(RoomModel.id.in_(room_ids), RoomModel.status == RoomStatus.OCCUPIED)
+            .values(status=RoomStatus.AVAILABLE)
+        )
 
     async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:
         rows = await self._session.execute(
