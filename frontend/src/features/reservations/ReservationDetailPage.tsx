@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Ban,
   CircleCheck,
+  CalendarClock,
   Clock,
   HandCoins,
   Pencil,
@@ -23,7 +24,10 @@ import {
 import { formatDateTime, formatMxn } from '../../shared/format'
 import { Notice } from '../../shared/standalone'
 import { PaymentDialog } from '../payments/PaymentDialog'
-import type { ReservationModifiedState } from './reservation-modified-state'
+import type {
+  ReservationModifiedState,
+  ReservationRescheduledState,
+} from './reservation-modified-state'
 import { formatTimeLeft, useNow } from './hold-countdown'
 import { AccountTab, RoomsTab, StatusHistoryTab } from './ReservationDetailTabs'
 import {
@@ -43,14 +47,27 @@ const LIST_PATH = '/reservaciones'
 const REGISTER_DEPOSIT_PARAM = 'registrar-anticipo'
 const EXPIRED_LABEL = 'El apartado venció'
 const MODIFIED_MESSAGE = 'La reservación se modificó.'
+const RESCHEDULED_MESSAGE =
+  'La reservación se reprogramó y el anticipo pagado se trasladó a las nuevas fechas.'
 const GUEST_NOTIFIED_MESSAGE = ' Se avisó al huésped por correo.'
 const GUEST_NOT_NOTIFIED_MESSAGE = ' El huésped no tiene correo: avísale por otro medio.'
 
-/** The notice the edit screen leaves in the navigation state when it saves (HU-15). */
-function modifiedNotice(state: unknown): ReservationModifiedState['reservationModified'] | null {
-  if (typeof state !== 'object' || state === null || !('reservationModified' in state)) return null
-  const { reservationModified } = state as ReservationModifiedState
-  return typeof reservationModified.guestNotified === 'boolean' ? reservationModified : null
+/** The notice the edit (HU-15) or reschedule (HU-17) screen leaves in the navigation state when it saves. */
+function changeNotice(state: unknown): { message: string; guestNotified: boolean } | null {
+  if (typeof state !== 'object' || state === null) return null
+  if ('reservationModified' in state) {
+    const { reservationModified } = state as ReservationModifiedState
+    return typeof reservationModified.guestNotified === 'boolean'
+      ? { message: MODIFIED_MESSAGE, guestNotified: reservationModified.guestNotified }
+      : null
+  }
+  if ('reservationRescheduled' in state) {
+    const { reservationRescheduled } = state as ReservationRescheduledState
+    return typeof reservationRescheduled.guestNotified === 'boolean'
+      ? { message: RESCHEDULED_MESSAGE, guestNotified: reservationRescheduled.guestNotified }
+      : null
+  }
+  return null
 }
 
 /** The deposit still to cover, never negative. */
@@ -72,7 +89,7 @@ export function Component() {
   const [rollbackOpen, setRollbackOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [noShowOpen, setNoShowOpen] = useState(false)
-  const modified = modifiedNotice(useLocation().state)
+  const modified = changeNotice(useLocation().state)
   const navigate = useNavigate()
 
   const reservation = useQuery({
@@ -142,7 +159,7 @@ export function Component() {
                 tone={modified.guestNotified ? 'success' : 'warning'}
                 role="status"
               >
-                {MODIFIED_MESSAGE +
+                {modified.message +
                   (modified.guestNotified ? GUEST_NOTIFIED_MESSAGE : GUEST_NOT_NOTIFIED_MESSAGE)}
               </Notice>
             )}
@@ -162,6 +179,9 @@ export function Component() {
               }}
               onModify={() => {
                 void navigate(`/reservaciones/${String(detail.id)}/editar`)
+              }}
+              onReschedule={() => {
+                void navigate(`/reservaciones/${String(detail.id)}/reprogramar`)
               }}
             />
             <Tabs
@@ -256,6 +276,7 @@ interface ReservationHeaderProps {
   onCancel: () => void
   onNoShow: () => void
   onModify: () => void
+  onReschedule: () => void
 }
 
 function ReservationHeader({
@@ -265,6 +286,7 @@ function ReservationHeader({
   onCancel,
   onNoShow,
   onModify,
+  onReschedule,
 }: ReservationHeaderProps) {
   const can = (action: ReservationDetail['allowed_actions'][number]) =>
     reservation.allowed_actions.includes(action)
@@ -318,6 +340,11 @@ function ReservationHeader({
         {can('modify') && (
           <Button variant="secondary" icon={Pencil} onClick={onModify}>
             Modificar
+          </Button>
+        )}
+        {can('reschedule') && (
+          <Button variant="secondary" icon={CalendarClock} onClick={onReschedule}>
+            Reprogramar
           </Button>
         )}
         {can('rollback_status') && reservation.rollback_target && (

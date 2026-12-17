@@ -2,3 +2,8 @@
 export interface ReservationModifiedState {
   reservationModified: { guestNotified: boolean }
 }
+
+/** The same for the rescheduling screen (HU-17). */
+export interface ReservationRescheduledState {
+  reservationRescheduled: { guestNotified: boolean }
+}

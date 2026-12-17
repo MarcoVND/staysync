@@ -48,7 +48,7 @@ describe('ReservationDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Registrar pago' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Regresar estado' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Cancelar reservación' })).toBeVisible()
-    // Check-in and rescheduling are allowed by the status but have no screen here yet.
+    // Check-in is allowed by the status but has no screen here yet; rescheduling was not listed.
     expect(screen.queryByRole('button', { name: /Check-in|Reprogramar/ })).not.toBeInTheDocument()
     // No-show is not allowed before the check-in day: the API does not list it.
     expect(screen.queryByRole('button', { name: 'Marcar No-show' })).not.toBeInTheDocument()
@@ -68,6 +68,24 @@ describe('ReservationDetailPage', () => {
 
     expect(await screen.findByText('Modificar reservación')).toBeVisible()
     expect(screen.getByTestId('url')).toHaveTextContent('/reservaciones/44/editar')
+  })
+
+  it('offers «Reprogramar» when the API allows it and opens the rescheduling screen', async () => {
+    const user = userEvent.setup()
+    mockApi(
+      detailApi({
+        reservation: () =>
+          reservationDetail({
+            status: 'confirmed',
+            allowed_actions: ['register_payment', 'reschedule', 'cancel'],
+          }),
+      }),
+    )
+    renderReservationDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Reprogramar' }))
+
+    expect(screen.getByTestId('destination')).toHaveTextContent('/reservaciones/44/reprogramar')
   })
 
   it.each([

@@ -15,6 +15,7 @@ from backend.application.reservations import (
     StayChangeQuote,
 )
 from backend.domain.enums import ReservationSource, ReservationStatus
+from backend.domain.reservations import ReschedulingWindow
 
 
 class ReservationRoomRequest(BaseModel):
@@ -179,4 +180,29 @@ class ModifiedReservationResponse(StayChangeQuoteResponse):
             **quote.model_dump(),
             status=modified.change.status,
             guest_notified=modified.guest_notified,
+        )
+
+
+class ReschedulingWindowResponse(BaseModel):
+    """Until when the deposit allows rescheduling and which dates the calendar may offer.
+
+    The validity limits every night of the new stay: `latest_check_out` is the day after the deadline,
+    so the last night is the deadline itself. `earliest_check_in` is today at the hotel.
+    When `is_within_validity` is false the screen blocks the form.
+    """
+
+    confirmed_at: datetime
+    deadline: date
+    is_within_validity: bool
+    earliest_check_in: date
+    latest_check_out: date
+
+    @classmethod
+    def from_window(cls, window: ReschedulingWindow) -> ReschedulingWindowResponse:
+        return cls(
+            confirmed_at=window.confirmed_at,
+            deadline=window.deadline,
+            is_within_validity=not window.is_expired,
+            earliest_check_in=window.earliest_check_in,
+            latest_check_out=window.latest_check_out,
         )
