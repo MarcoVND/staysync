@@ -1,30 +1,6 @@
-import { useParams } from 'react-router'
-
-import { Card, CardHeader } from '../../shared/design-system'
-import { SentEmailsTab } from '../reservations/SentEmailsTab'
 import { PlaceholderPage } from './PlaceholderPage'
 
 /** One lightweight page per module that has no screen yet. Each is lazy-loaded by the router. */
-
-export function ReservationsPage() {
-  return <PlaceholderPage title="Reservaciones" description="Crea, consulta y administra las reservaciones del hotel." />
-}
-
-/** HU-14 builds the detail with tabs; until then the «Correos enviados» tab (HU-29) shows below the placeholder. */
-export function ReservationDetailPage() {
-  const reservationId = Number(useParams().id)
-  return (
-    <>
-      <PlaceholderPage title="Reservación" description="El detalle, los pagos y el estado de la reservación." />
-      {Number.isInteger(reservationId) && reservationId > 0 && (
-        <Card>
-          <CardHeader title="Correos enviados" description="Los correos que recibió el huésped por esta reservación." />
-          <SentEmailsTab reservationId={reservationId} />
-        </Card>
-      )}
-    </>
-  )
-}
 
 export function RoomsPage() {
   return <PlaceholderPage title="Habitaciones" description="Estado y catálogo de las habitaciones." />

@@ -40,6 +40,7 @@ from backend.domain.guests import (
 )
 from backend.domain.ports import DocumentNumberGenerator, GuestRepository, ReservationRepository
 from backend.domain.reservations import (
+    ExpiredHold,
     NewReservation,
     deposit_required,
     ensure_guests_fit,
@@ -254,6 +255,15 @@ class InMemoryReservationRepository(ReservationRepository):
         return len(self.saved)
 
     async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
+        raise NotImplementedError
+
+    async def rollback_status(self, *args: object) -> None:
+        raise NotImplementedError
+
+    async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:
+        raise NotImplementedError
+
+    async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
         raise NotImplementedError
 
 

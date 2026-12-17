@@ -3,6 +3,7 @@ import { hotelClient } from '../../shared/auth'
 import type { EmailStatus, ReservationStatus } from '../../shared/design-system'
 import type { RoomCategory } from '../../shared/room-kind'
 import type { Guest, GuestInput } from '../guests/guests-api'
+import type { PaymentConcept, PaymentMethod } from '../payments/payments-api'
 
 /** The channel through which the reservation arrived. */
 export type ReservationSource = 'phone' | 'message' | 'walk_in'
@@ -83,6 +84,9 @@ export interface CreatedReservation extends ReservationQuote {
 
 export const reservationQueryKeys = {
   all: ['reservations'] as const,
+  list: (params: ReservationListParams) => ['reservations', 'list', params] as const,
+  detail: (reservationId: number) => ['reservations', 'detail', reservationId] as const,
+  history: (reservationId: number) => ['reservations', 'history', reservationId] as const,
 }
 
 export function quoteReservation(request: StayRequest): Promise<ReservationQuote> {
@@ -137,4 +141,179 @@ export const reservationEmailsQueryKey = (reservationId: number) =>
 
 export function fetchReservationEmails(reservationId: number): Promise<SentEmail[]> {
   return hotelClient.request<SentEmail[]>(`/reservaciones/${String(reservationId)}/correos`)
+}
+
+/** What the staff can do with a reservation; the API lists the ones its status allows (HU-14). */
+export type ReservationAction =
+  | 'register_payment'
+  | 'check_in'
+  | 'check_out'
+  | 'cancel'
+  | 'reschedule'
+  | 'mark_no_show'
+  | 'rollback_status'
+
+export type ReservationSort =
+  | 'check_in'
+  | 'check_out'
+  | 'folio'
+  | 'total'
+  | 'balance'
+  | 'created_at'
+
+/** The filters of the list: they live in the URL (`reservation-list-params.ts`). Dates are `YYYY-MM-DD`. */
+export interface ReservationListParams {
+  statuses: ReservationStatus[]
+  dateFrom: string
+  dateTo: string
+  /** A location id as text, or empty for all. */
+  locationId: string
+  q: string
+  page: number
+  pageSize: number
+}
+
+/** A row of `GET /api/reservaciones`: the dates span every room; the amounts come from `v_reservation_account`. */
+export interface ReservationSummary {
+  id: number
+  folio: string
+  status: ReservationStatus
+  guest_id: number
+  guest_name: string
+  check_in_date: string | null
+  check_out_date: string | null
+  room_codes: string[]
+  location_names: string[]
+  hold_expires_at: string | null
+  total: string
+  paid_total: string
+  balance_due: string
+}
+
+export interface ReservationPage {
+  items: ReservationSummary[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface ReservationNight {
+  night: string
+  room_rate: string
+  extra_persons: number
+  extra_person_rate: string
+  total: string
+}
+
+export interface ReservationRoom {
+  id: number
+  room_id: number
+  room_code: string
+  room_type_name: string
+  location_id: number
+  location_name: string
+  check_in_date: string
+  check_out_date: string
+  guests_count: number
+  /** Set when the room was freed (cancellation, no-show or expired hold). */
+  released_at: string | null
+  nights: ReservationNight[]
+  total: string
+}
+
+export interface ReservationAccount {
+  lodging_total: string
+  charges_total: string
+  total: string
+  deposit_required: string
+  deposit_paid: string
+  paid_total: string
+  balance_due: string
+}
+
+export interface ReservationPayment {
+  payment_id: number
+  receipt_number: string
+  concept: PaymentConcept
+  created_at: string
+  total: string
+  methods: PaymentMethod[]
+}
+
+/** `GET /api/reservaciones/{id}`: the screen shows only the buttons of `allowed_actions`. */
+export interface ReservationDetail {
+  id: number
+  folio: string
+  status: ReservationStatus
+  source: ReservationSource | null
+  guest_id: number
+  guest_name: string
+  guest_phone: string
+  guest_email: string | null
+  deposit_percentage: string
+  hold_expires_at: string | null
+  confirmed_at: string | null
+  actual_check_in_at: string | null
+  actual_check_out_at: string | null
+  cancellation_type: 'hold_expired' | 'guest_request' | null
+  cancelled_at: string | null
+  notes: string | null
+  created_at: string
+  hotel_timezone: string
+  allowed_actions: ReservationAction[]
+  /** The status «Regresar estado» goes back to (the immediate previous one), when that is allowed. */
+  rollback_target: ReservationStatus | null
+  account: ReservationAccount
+  rooms: ReservationRoom[]
+  payments: ReservationPayment[]
+}
+
+/** One row of `GET /api/reservaciones/{id}/historial`; no author means «Sistema». */
+export interface StatusChange {
+  id: number
+  from_status: ReservationStatus | null
+  to_status: ReservationStatus
+  is_rollback: boolean
+  reason: string | null
+  changed_at: string
+  changed_by_id: number | null
+  changed_by_name: string | null
+  is_system: boolean
+}
+
+export interface RollbackStatusInput {
+  to_status: ReservationStatus
+  reason: string
+  confirmed: true
+}
+
+export function fetchReservations(params: ReservationListParams): Promise<ReservationPage> {
+  const query = new URLSearchParams({
+    page: String(params.page),
+    page_size: String(params.pageSize),
+  })
+  for (const status of params.statuses) query.append('status', status)
+  if (params.dateFrom) query.set('date_from', params.dateFrom)
+  if (params.dateTo) query.set('date_to', params.dateTo)
+  if (params.locationId) query.set('location_id', params.locationId)
+  if (params.q) query.set('q', params.q)
+  return hotelClient.request<ReservationPage>(`/reservaciones?${query.toString()}`)
+}
+
+export function fetchReservation(reservationId: number): Promise<ReservationDetail> {
+  return hotelClient.request<ReservationDetail>(`/reservaciones/${String(reservationId)}`)
+}
+
+export function fetchStatusHistory(reservationId: number): Promise<StatusChange[]> {
+  return hotelClient.request<StatusChange[]>(`/reservaciones/${String(reservationId)}/historial`)
+}
+
+export function rollbackReservationStatus(
+  reservationId: number,
+  input: RollbackStatusInput,
+): Promise<ReservationDetail> {
+  return hotelClient.request<ReservationDetail>(
+    `/reservaciones/${String(reservationId)}/regresar-estado`,
+    { method: 'POST', body: input },
+  )
 }

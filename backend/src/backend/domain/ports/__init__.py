@@ -10,6 +10,7 @@ from backend.domain.ports.emails import (
     HotelEmailScopeFactory,
     ReservationEmailContextReader,
 )
+from backend.domain.ports.jobs import HotelReservationScope, HotelReservationScopeFactory
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
     CashShiftRepository,
@@ -23,6 +24,7 @@ from backend.domain.ports.repositories import (
     LoginAttemptRepository,
     PaymentRepository,
     PlatformSessionRepository,
+    ReservationReader,
     ReservationRepository,
     RoomBookingRepository,
     RoomRepository,
@@ -61,6 +63,8 @@ __all__ = [
     "GuestRepository",
     "HotelPoliciesRepository",
     "HotelProfileReader",
+    "HotelReservationScope",
+    "HotelReservationScopeFactory",
     "HotelRepository",
     "LocationRepository",
     "LoginAttemptRepository",
@@ -69,6 +73,7 @@ __all__ = [
     "PlatformAuditLog",
     "PlatformSessionRepository",
     "ReservationEmailContextReader",
+    "ReservationReader",
     "ReservationRepository",
     "RoomBookingRepository",
     "RoomRepository",

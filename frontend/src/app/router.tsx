@@ -65,13 +65,15 @@ export const routes: RouteObject[] = [
         children: [
           privatePage('/', () => import('../features/home/HomePage')),
           privatePage('/disponibilidad', () => import('../features/availability/AvailabilityPage')),
-          privatePage('/reservaciones', lazyPlaceholder('ReservationsPage')),
+          privatePage('/reservaciones', () => import('../features/reservations/ReservationsPage')),
           privatePage(
             '/reservaciones/nueva',
             () => import('../features/reservations/NewReservationPage'),
           ),
-          // HU-14 replaces this placeholder; the wizard and availability already link to it.
-          privatePage('/reservaciones/:id', lazyPlaceholder('ReservationDetailPage')),
+          privatePage(
+            '/reservaciones/:id',
+            () => import('../features/reservations/ReservationDetailPage'),
+          ),
           privatePage('/huespedes', () => import('../features/guests/GuestsPage')),
           privatePage('/huespedes/:id', () => import('../features/guests/GuestDetailPage')),
           privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),

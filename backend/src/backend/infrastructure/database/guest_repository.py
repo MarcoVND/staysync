@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.domain.guests import Guest, GuestReservation, GuestValues
@@ -11,18 +11,7 @@ from backend.infrastructure.database.models import (
     ReservationRoomModel,
     RoomModel,
 )
-
-LIKE_ESCAPE = "\\"
-
-
-def _contains_pattern(term: str) -> str:
-    """`%term%` with the wildcards of the term itself escaped: a typed «%» or «_» is just a character."""
-    escaped = (
-        term.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2)
-        .replace("%", f"{LIKE_ESCAPE}%")
-        .replace("_", f"{LIKE_ESCAPE}_")
-    )
-    return f"%{escaped}%"
+from backend.infrastructure.database.text_search import every_term_in_any
 
 
 def _to_guest(model: GuestModel) -> Guest:
@@ -50,15 +39,9 @@ class SqlAlchemyGuestRepository(GuestRepository):
 
     async def search(self, terms: Sequence[str], limit: int) -> list[Guest]:
         query = select(GuestModel).order_by(func.lower(GuestModel.full_name), GuestModel.id)
-        for term in terms:
-            pattern = _contains_pattern(term)
+        if terms:
             query = query.where(
-                or_(
-                    *(
-                        func.unaccent(column).ilike(pattern, escape=LIKE_ESCAPE)
-                        for column in (GuestModel.full_name, GuestModel.phone, GuestModel.email)
-                    )
-                )
+                every_term_in_any(terms, (GuestModel.full_name, GuestModel.phone, GuestModel.email))
             )
         rows = await self._session.scalars(query.limit(limit))
         return [_to_guest(model) for model in rows]
