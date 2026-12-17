@@ -12,7 +12,6 @@ from backend.domain.emails import (
     RenderedEmail,
     TemplateData,
 )
-from backend.domain.hotels import ActiveHotel
 from backend.domain.ports.repositories import HotelProfileReader
 from backend.domain.reservations import ReservationEmailContext
 
@@ -62,12 +61,6 @@ class EmailOutbox(ABC):
     @abstractmethod
     async def record_failed(self, email: QueuedEmail, error_message: str) -> None:
         """Mark as failed for good and remove the secret variables from the stored data."""
-
-
-class ActiveHotelDirectory(ABC):
-    @abstractmethod
-    async def list_active(self) -> list[ActiveHotel]:
-        """Hotels in trial or active status (no tenant context needed)."""
 
 
 @dataclass(frozen=True, slots=True)

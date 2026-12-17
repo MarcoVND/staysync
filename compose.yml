@@ -84,6 +84,28 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Runs the scheduled tasks of every hotel (TEC-10): today, the expiration of reservation holds every
+  # 5 minutes. Several replicas are safe: a PostgreSQL advisory lock keeps one of them active.
+  scheduler:
+    build:
+      context: ./backend
+      target: runtime
+    image: staysync-backend
+    command: ["staysync-scheduler"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      # Same role as the API: row-level security applies; each task sets the hotel of its transaction.
+      STAYSYNC_DATABASE_URL: postgresql+asyncpg://staysync_app:${STAYSYNC_APP_DB_PASSWORD:-staysync_app_dev}@db:5432/staysync
+      STAYSYNC_SCHEDULER_HOLD_EXPIRATION_INTERVAL_SECONDS: ${STAYSYNC_SCHEDULER_HOLD_EXPIRATION_INTERVAL_SECONDS:-300}
+      STAYSYNC_SCHEDULER_LEADERSHIP_CHECK_INTERVAL_SECONDS: ${STAYSYNC_SCHEDULER_LEADERSHIP_CHECK_INTERVAL_SECONDS:-15}
+    depends_on:
+      # The backend applies the migrations before it starts answering.
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
   web:
     build:
       context: ./frontend

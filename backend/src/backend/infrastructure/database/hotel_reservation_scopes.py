@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.domain.ports import HotelReservationScope, HotelReservationScopeFactory
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog
 from backend.infrastructure.database.reservation_repository import SqlAlchemyReservationRepository
-from backend.infrastructure.database.tenant_context import PostgresTenantContext
+from backend.infrastructure.database.tenant_context import hotel_transaction
 
 
 class SqlAlchemyHotelReservationScopeFactory(HotelReservationScopeFactory):
@@ -17,8 +17,7 @@ class SqlAlchemyHotelReservationScopeFactory(HotelReservationScopeFactory):
 
     @asynccontextmanager
     async def open(self, hotel_id: int) -> AsyncIterator[HotelReservationScope]:
-        async with self._session_factory() as session, session.begin():
-            await PostgresTenantContext(session).activate(hotel_id)
+        async with hotel_transaction(self._session_factory, hotel_id) as session:
             yield HotelReservationScope(
                 reservations=SqlAlchemyReservationRepository(session),
                 audit_log=SqlAlchemyAuditLog(session),
