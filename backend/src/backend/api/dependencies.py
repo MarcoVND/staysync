@@ -53,8 +53,12 @@ from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.reservations import (
     CreateReservation,
+    GetReservation,
+    ListReservations,
+    ListReservationStatusHistory,
     QuoteReservation,
     ReservationPlanner,
+    RollbackReservationStatus,
 )
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
@@ -100,6 +104,7 @@ from backend.domain.ports import (
     PasswordHasher,
     PaymentRepository,
     ReservationEmailContextReader,
+    ReservationReader,
     ReservationRepository,
     RoomBookingRepository,
     RoomRepository,
@@ -147,6 +152,7 @@ from backend.infrastructure.database.reservation_emails import (
     SqlAlchemyEmailLogReader,
     SqlAlchemyReservationEmailContextReader,
 )
+from backend.infrastructure.database.reservation_reader import SqlAlchemyReservationReader
 from backend.infrastructure.database.reservation_repository import (
     SqlAlchemyReservationRepository,
 )
@@ -1026,3 +1032,39 @@ def get_send_receipt_by_email(
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
 ) -> SendReceiptByEmail:
     return SendReceiptByEmail(payments, hotel_profile, email_queue, audit_log)
+
+
+# --- Reservation status, list and detail (HU-14) ---
+
+
+def get_reservation_reader(session: HotelScopedSession) -> ReservationReader:
+    return SqlAlchemyReservationReader(session)
+
+
+def get_list_reservations(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+) -> ListReservations:
+    return ListReservations(reader)
+
+
+def get_get_reservation(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+) -> GetReservation:
+    return GetReservation(reader, policies)
+
+
+def get_list_reservation_status_history(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+) -> ListReservationStatusHistory:
+    return ListReservationStatusHistory(reader)
+
+
+def get_rollback_reservation_status(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reservations: Annotated[ReservationRepository, Depends(get_reservation_repository)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> RollbackReservationStatus:
+    return RollbackReservationStatus(payments, reservations, policies, audit_log, clock)

@@ -25,6 +25,7 @@ staysync-create-manager = "backend.cli.create_manager:app"
 staysync-create-hotel = "backend.cli.create_hotel:app"
 staysync-seed-dev = "backend.cli.seed_dev:app"
 staysync-email-worker = "backend.cli.email_worker:app"
+staysync-expire-holds = "backend.cli.expire_holds:app"
 staysync-send-test-email = "backend.cli.send_test_email:app"
 
 [build-system]

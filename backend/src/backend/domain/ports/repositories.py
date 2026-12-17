@@ -6,7 +6,7 @@ from decimal import Decimal
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.availability import RoomBooking
 from backend.domain.cash import CashShift
-from backend.domain.enums import AuthTokenPurpose, LoginScope
+from backend.domain.enums import AuthTokenPurpose, LoginScope, ReservationStatus
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
@@ -14,7 +14,14 @@ from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.payments import NewPayment, Receipt, ReservationAccount
 from backend.domain.policies import HotelPolicies, PolicyValues
-from backend.domain.reservations import NewReservation
+from backend.domain.reservations import (
+    ExpiredHold,
+    NewReservation,
+    ReservationDetail,
+    ReservationFilters,
+    ReservationSummary,
+    StatusChange,
+)
 from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
 from backend.domain.seasons import Season, SeasonValues
@@ -292,6 +299,55 @@ class ReservationRepository(ABC):
     async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
         """Move a `pending_deposit` reservation to `confirmed`: save `confirmed_at`, clear `hold_expires_at`
         and add the status history entry."""
+
+    @abstractmethod
+    async def rollback_status(
+        self,
+        reservation_id: int,
+        from_status: ReservationStatus,
+        to_status: ReservationStatus,
+        reason: str,
+        changed_by: int,
+        changed_at: datetime,
+        hold_expires_at: datetime | None,
+    ) -> None:
+        """Move the reservation back to the previous status of the stay and add the history entry
+        (`is_rollback`, with the reason).
+
+        It undoes what the status being left had saved: back to `pending_deposit` clears `confirmed_at`
+        and sets `hold_expires_at`; back to `confirmed` clears `actual_check_in_at`; back to `in_house`
+        clears `actual_check_out_at`.
+        """
+
+    @abstractmethod
+    async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:
+        """Lock (`FOR UPDATE SKIP LOCKED`) the `pending_deposit` reservations whose hold ended at or before `now`.
+
+        A reservation another transaction is changing at this moment (a payment) is skipped, never waited for.
+        """
+
+    @abstractmethod
+    async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
+        """Release its rooms (`released_at`), cancel it as `hold_expired` and add the history entry
+        written by the system (no author). Returns the hold with the ids of the rooms released."""
+
+
+class ReservationReader(ABC):
+    """Reads reservations of the hotel in the tenant context for the list and the detail (HU-14)."""
+
+    @abstractmethod
+    async def search(
+        self, filters: ReservationFilters, page_request: PageRequest
+    ) -> Page[ReservationSummary]:
+        """The reservations that match every filter, with their total, paid and balance, one page of them."""
+
+    @abstractmethod
+    async def get_detail(self, reservation_id: int) -> ReservationDetail | None:
+        """The reservation with its rooms, nights, account and payments; None if it does not exist."""
+
+    @abstractmethod
+    async def list_status_history(self, reservation_id: int) -> list[StatusChange] | None:
+        """Every status change, the oldest first; None if the reservation does not exist."""
 
 
 class SessionRepository(ABC):
