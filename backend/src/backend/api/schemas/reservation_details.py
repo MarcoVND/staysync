@@ -252,6 +252,26 @@ class StatusChangeResponse(BaseModel):
         )
 
 
+class CancelReservationRequest(BaseModel):
+    """Cancelling needs the explicit confirmation; the reason is optional (up to 255 characters)."""
+
+    confirmed: bool = False
+    reason: str | None = None
+
+
+class MarkNoShowRequest(BaseModel):
+    """No-show needs the explicit confirmation."""
+
+    confirmed: bool = False
+
+
+class ReservationClosedResponse(BaseModel):
+    """The reservation after being cancelled or marked as No-show, and whether the guest was emailed."""
+
+    reservation: ReservationDetailResponse
+    guest_notified: bool
+
+
 class RollbackStatusRequest(BaseModel):
     """Back to the immediate previous status: needs the explicit confirmation and the reason."""
 

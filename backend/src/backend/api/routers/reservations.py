@@ -6,12 +6,14 @@ from fastapi import APIRouter, Depends, Query, status
 from backend.api.access_control import require_module
 from backend.api.dependencies import (
     RequestContext,
+    get_cancel_reservation,
     get_create_reservation,
     get_current_user,
     get_get_reservation,
     get_list_reservation_emails,
     get_list_reservation_status_history,
     get_list_reservations,
+    get_mark_reservation_no_show,
     get_modify_reservation,
     get_quote_reservation,
     get_quote_stay_change,
@@ -20,6 +22,9 @@ from backend.api.dependencies import (
 )
 from backend.api.schemas.emails import SentEmailResponse
 from backend.api.schemas.reservation_details import (
+    CancelReservationRequest,
+    MarkNoShowRequest,
+    ReservationClosedResponse,
     ReservationDetailResponse,
     ReservationPageResponse,
     RollbackStatusRequest,
@@ -35,11 +40,15 @@ from backend.api.schemas.reservations import (
 )
 from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
+    CancelReservation,
+    CancelReservationCommand,
     CreateReservation,
     CreateReservationCommand,
     GetReservation,
     ListReservations,
     ListReservationStatusHistory,
+    MarkNoShowCommand,
+    MarkReservationNoShow,
     ModifyReservation,
     ModifyReservationCommand,
     QuoteReservation,
@@ -190,6 +199,65 @@ async def rollback_reservation_status(
     )
     return ReservationDetailResponse.from_view(
         await get_reservation_use_case.execute(reservation_id)
+    )
+
+
+@router.post("/{reservation_id}/cancelar", response_model=ReservationClosedResponse)
+async def cancel_reservation(
+    reservation_id: int,
+    body: CancelReservationRequest,
+    cancel_use_case: Annotated[CancelReservation, Depends(get_cancel_reservation)],
+    get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ReservationClosedResponse:
+    """Cancels at the guest's request (needs `confirmed: true`, optional `reason`): frees the rooms, keeps the payments, emails the guest.
+
+    409 `reservation_not_cancellable` unless it is «Pendiente de anticipo» or «Confirmada».
+    """
+    cancelled = await cancel_use_case.execute(
+        CancelReservationCommand(
+            user_id=user.id,
+            reservation_id=reservation_id,
+            reason=body.reason,
+            confirmed=body.confirmed,
+            ip_address=context.ip_address,
+        )
+    )
+    return ReservationClosedResponse(
+        reservation=ReservationDetailResponse.from_view(
+            await get_reservation_use_case.execute(reservation_id)
+        ),
+        guest_notified=cancelled.guest_notified,
+    )
+
+
+@router.post("/{reservation_id}/no-show", response_model=ReservationClosedResponse)
+async def mark_reservation_no_show(
+    reservation_id: int,
+    body: MarkNoShowRequest,
+    no_show_use_case: Annotated[MarkReservationNoShow, Depends(get_mark_reservation_no_show)],
+    get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ReservationClosedResponse:
+    """Marks a «Confirmada» reservation as No-show (needs `confirmed: true`): frees the rooms, keeps the payments, no email.
+
+    409 `no_show_not_allowed` if it is not «Confirmada», 409 `no_show_too_early` before the check-in day of the hotel.
+    """
+    await no_show_use_case.execute(
+        MarkNoShowCommand(
+            user_id=user.id,
+            reservation_id=reservation_id,
+            confirmed=body.confirmed,
+            ip_address=context.ip_address,
+        )
+    )
+    return ReservationClosedResponse(
+        reservation=ReservationDetailResponse.from_view(
+            await get_reservation_use_case.execute(reservation_id)
+        ),
+        guest_notified=False,
     )
 
 

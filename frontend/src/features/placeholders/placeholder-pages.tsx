@@ -18,6 +18,10 @@ export function MyShiftPage() {
   return <PlaceholderPage title="Mi turno" description="Tu turno de caja abierto, sus cobros y el corte." />
 }
 
+export function RescheduleReservationPage() {
+  return <PlaceholderPage title="Reprogramar reservación" description="Próximamente." />
+}
+
 export function MaintenancePage() {
   return <PlaceholderPage title="Mantenimiento" description="Fallas reportadas y su seguimiento." />
 }

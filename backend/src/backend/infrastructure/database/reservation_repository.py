@@ -168,42 +168,58 @@ class SqlAlchemyReservationRepository(ReservationRepository):
         ]
 
     async def cancel_expired_hold(self, hold: ExpiredHold, now: datetime) -> ExpiredHold:
-        released_room_ids = tuple(
-            (
-                await self._session.scalars(
-                    update(ReservationRoomModel)
-                    .where(
-                        ReservationRoomModel.reservation_id == hold.reservation_id,
-                        ReservationRoomModel.released_at.is_(None),
-                    )
-                    .values(released_at=now)
-                    .returning(ReservationRoomModel.room_id)
-                )
-            ).all()
+        released_room_ids = await self.close_reservation(
+            hold.reservation_id,
+            ReservationStatus.PENDING_DEPOSIT,
+            ReservationStatus.CANCELLED,
+            CancellationType.HOLD_EXPIRED,
+            HOLD_EXPIRED_REASON,
+            None,
+            now,
         )
-        await self._session.execute(
-            update(ReservationModel)
-            .where(ReservationModel.id == hold.reservation_id)
-            .values(
-                status=ReservationStatus.CANCELLED,
-                cancellation_type=CancellationType.HOLD_EXPIRED,
-                cancelled_at=now,
-            )
-        )
-        self._session.add(
-            ReservationStatusHistoryModel(
-                reservation_id=hold.reservation_id,
-                from_status=ReservationStatus.PENDING_DEPOSIT,
-                to_status=ReservationStatus.CANCELLED,
-                reason=HOLD_EXPIRED_REASON,
-                changed_by=None,
-                changed_at=now,
-            )
-        )
-        await self._session.flush()
         return ExpiredHold(
             reservation_id=hold.reservation_id,
             folio=hold.folio,
             hold_expires_at=hold.hold_expires_at,
-            released_room_ids=tuple(sorted(released_room_ids)),
+            released_room_ids=released_room_ids,
         )
+
+    async def close_reservation(
+        self,
+        reservation_id: int,
+        from_status: ReservationStatus,
+        to_status: ReservationStatus,
+        cancellation_type: CancellationType | None,
+        reason: str | None,
+        changed_by: int | None,
+        changed_at: datetime,
+    ) -> tuple[int, ...]:
+        released_room_ids = (
+            await self._session.scalars(
+                update(ReservationRoomModel)
+                .where(
+                    ReservationRoomModel.reservation_id == reservation_id,
+                    ReservationRoomModel.released_at.is_(None),
+                )
+                .values(released_at=changed_at)
+                .returning(ReservationRoomModel.room_id)
+            )
+        ).all()
+        values: dict[str, Any] = {"status": to_status}
+        if to_status is ReservationStatus.CANCELLED:
+            values |= {"cancellation_type": cancellation_type, "cancelled_at": changed_at}
+        await self._session.execute(
+            update(ReservationModel).where(ReservationModel.id == reservation_id).values(**values)
+        )
+        self._session.add(
+            ReservationStatusHistoryModel(
+                reservation_id=reservation_id,
+                from_status=from_status,
+                to_status=to_status,
+                reason=reason,
+                changed_by=changed_by,
+                changed_at=changed_at,
+            )
+        )
+        await self._session.flush()
+        return tuple(sorted(released_room_ids))

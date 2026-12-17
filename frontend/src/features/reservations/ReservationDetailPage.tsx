@@ -1,5 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CircleCheck, Clock, HandCoins, Pencil, TriangleAlert, Undo2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Ban,
+  CircleCheck,
+  Clock,
+  HandCoins,
+  Pencil,
+  TriangleAlert,
+  Undo2,
+  UserX,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -22,6 +32,8 @@ import {
   SOURCE_LABELS,
   type ReservationDetail,
 } from './reservations-api'
+import { CancelReservationDialog } from './CancelReservationDialog'
+import { MarkNoShowDialog } from './MarkNoShowDialog'
 import { RollbackStatusDialog } from './RollbackStatusDialog'
 import { SentEmailsTab } from './SentEmailsTab'
 import { Tabs } from './Tabs'
@@ -58,6 +70,8 @@ export function Component() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [paymentOpenedByHand, setPaymentOpenedByHand] = useState(false)
   const [rollbackOpen, setRollbackOpen] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [noShowOpen, setNoShowOpen] = useState(false)
   const modified = modifiedNotice(useLocation().state)
   const navigate = useNavigate()
 
@@ -140,6 +154,12 @@ export function Component() {
               onRollback={() => {
                 setRollbackOpen(true)
               }}
+              onCancel={() => {
+                setCancelOpen(true)
+              }}
+              onNoShow={() => {
+                setNoShowOpen(true)
+              }}
               onModify={() => {
                 void navigate(`/reservaciones/${String(detail.id)}/editar`)
               }}
@@ -187,6 +207,24 @@ export function Component() {
                 }
               />
             )}
+            {detail.allowed_actions.includes('cancel') && (
+              <CancelReservationDialog
+                open={cancelOpen}
+                onOpenChange={setCancelOpen}
+                reservation={detail}
+                onReschedule={
+                  // Rescheduling only applies to a confirmed reservation (HU-17).
+                  detail.status === 'confirmed' && detail.allowed_actions.includes('reschedule')
+                    ? () => {
+                        void navigate(`/reservaciones/${String(detail.id)}/reprogramar`)
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {detail.allowed_actions.includes('mark_no_show') && (
+              <MarkNoShowDialog open={noShowOpen} onOpenChange={setNoShowOpen} reservation={detail} />
+            )}
             {detail.allowed_actions.includes('rollback_status') && detail.rollback_target && (
               <RollbackStatusDialog
                 open={rollbackOpen}
@@ -215,6 +253,8 @@ interface ReservationHeaderProps {
   reservation: ReservationDetail
   onRegisterPayment: () => void
   onRollback: () => void
+  onCancel: () => void
+  onNoShow: () => void
   onModify: () => void
 }
 
@@ -222,6 +262,8 @@ function ReservationHeader({
   reservation,
   onRegisterPayment,
   onRollback,
+  onCancel,
+  onNoShow,
   onModify,
 }: ReservationHeaderProps) {
   const can = (action: ReservationDetail['allowed_actions'][number]) =>
@@ -259,6 +301,7 @@ function ReservationHeader({
             <dd>
               {formatDateTime(reservation.cancelled_at, reservation.hotel_timezone)}
               {reservation.cancellation_type === 'hold_expired' && ' · venció el apartado'}
+              {reservation.cancellation_type === 'guest_request' && ' · a petición del huésped'}
             </dd>
           </div>
         )}
@@ -280,6 +323,16 @@ function ReservationHeader({
         {can('rollback_status') && reservation.rollback_target && (
           <Button variant="secondary" icon={Undo2} onClick={onRollback}>
             Regresar estado
+          </Button>
+        )}
+        {can('mark_no_show') && (
+          <Button variant="secondary" icon={UserX} onClick={onNoShow}>
+            Marcar No-show
+          </Button>
+        )}
+        {can('cancel') && (
+          <Button variant="danger" icon={Ban} onClick={onCancel}>
+            Cancelar reservación
           </Button>
         )}
       </div>
