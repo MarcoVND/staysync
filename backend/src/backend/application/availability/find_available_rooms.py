@@ -44,7 +44,9 @@ class FindAvailableRooms:
         guests: int,
         location_id: int | None = None,
         room_type_id: int | None = None,
+        ignoring_reservation_id: int | None = None,
     ) -> AvailabilityResult:
+        """`ignoring_reservation_id` is the reservation being changed (HU-15): its own rooms count as free."""
         validated_guests(guests)
         inventory = await self._inventory.load(
             stay, location_id=location_id, room_type_id=room_type_id
@@ -52,7 +54,11 @@ class FindAvailableRooms:
         free: list[tuple[Room, RoomType]] = []
         for room in inventory.rooms:
             room_type = inventory.room_types[room.room_type.id]
-            bookings = inventory.bookings_by_room.get(room.id, ())
+            bookings = [
+                booking
+                for booking in inventory.bookings_by_room.get(room.id, ())
+                if booking.reservation_id != ignoring_reservation_id
+            ]
             if is_room_available(room, room_type, bookings, stay, guests):
                 free.append((room, room_type))
         if not free:

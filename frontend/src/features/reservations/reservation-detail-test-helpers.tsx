@@ -108,6 +108,12 @@ export function renderReservationDetail(search = '') {
       routePath: '/reservaciones/:id',
       otherRoutes: {
         '/reservaciones': <Destination title="Reservaciones" />,
+        '/reservaciones/:id/editar': (
+          <>
+            <Destination title="Modificar reservación" />
+            <UrlProbe />
+          </>
+        ),
         '/huespedes/:id': <Destination title="Huésped" />,
         '/comprobantes/:id': <Destination title="Comprobante" />,
       },

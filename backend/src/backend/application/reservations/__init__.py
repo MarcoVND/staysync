@@ -13,6 +13,12 @@ from backend.application.reservations.get_reservation import (
     ReservationView,
 )
 from backend.application.reservations.list_reservations import ListReservations
+from backend.application.reservations.modify_reservation import (
+    ModifiedReservation,
+    ModifyReservation,
+    ModifyReservationCommand,
+    QuoteStayChange,
+)
 from backend.application.reservations.quote_reservation import QuoteReservation
 from backend.application.reservations.reservation_plan import (
     PlannedRoom,
@@ -24,8 +30,20 @@ from backend.application.reservations.rollback_reservation_status import (
     RollbackReservationStatus,
     RollbackStatusCommand,
 )
+from backend.application.reservations.stay_changer import (
+    AppliedStayChange,
+    StayChangeQuote,
+    StayChanger,
+)
 
 __all__ = [
+    "AppliedStayChange",
+    "ModifiedReservation",
+    "ModifyReservation",
+    "ModifyReservationCommand",
+    "QuoteStayChange",
+    "StayChangeQuote",
+    "StayChanger",
     "CreateReservation",
     "CreateReservationCommand",
     "CreatedReservation",

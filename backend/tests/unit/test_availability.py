@@ -233,6 +233,23 @@ async def test_the_search_lists_only_the_free_rooms_with_their_rate(world: World
     assert result.rooms[0].estimated_total == Decimal("2400.00")
 
 
+async def test_the_rooms_of_the_reservation_being_changed_count_as_free(world: World):
+    world.add_room(1, "101")
+    world.add_room(2, "102")
+    world.bookings.bookings.append(booking(date(2026, 3, 11), date(2026, 3, 12), room_id=1))
+    world.bookings.bookings.append(
+        replace(booking(date(2026, 3, 10), date(2026, 3, 13), room_id=2), reservation_id=77)
+    )
+
+    taken = await world.find.execute(STAY, guests=2)
+    changing = await world.find.execute(STAY, guests=2, ignoring_reservation_id=77)
+
+    assert [found.room.code for found in taken.rooms] == []
+    assert [found.room.code for found in changing.rooms] == [
+        "102"
+    ]  # the other reservation still blocks 101
+
+
 async def test_the_rate_includes_the_extra_people_and_the_season(world: World):
     world.add_room(1, "101")
     world.seasons.seed(

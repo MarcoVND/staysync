@@ -24,13 +24,18 @@ async def find_available_rooms(
     guests: int = 1,
     location_id: int | None = None,
     room_type_id: int | None = None,
+    exclude_reservation_id: int | None = None,
 ) -> AvailabilityResponse:
-    """The rooms free for the nights `[check_in, check_out)` that fit `guests`, with rate and estimated total."""
+    """The rooms free for the nights `[check_in, check_out)` that fit `guests`, with rate and estimated total.
+
+    `exclude_reservation_id` (HU-15) does not count that reservation's own rooms as taken, to change its stay.
+    """
     result = await find_available_rooms_use_case.execute(
         StayRange.validated(check_in, check_out),
         guests=guests,
         location_id=location_id,
         room_type_id=room_type_id,
+        ignoring_reservation_id=exclude_reservation_id,
     )
     return AvailabilityResponse.from_result(result)
 

@@ -8,7 +8,12 @@ import {
   nightsBetween,
   toIsoDate,
 } from '../availability/availability-dates'
-import type { ReservationSource, RoomRequest, StayRequest } from './reservations-api'
+import type {
+  ReservationDetail,
+  ReservationSource,
+  RoomRequest,
+  StayRequest,
+} from './reservations-api'
 
 /** A room chosen in step 1. `code` is remembered so a room that is no longer free can still be named. */
 export interface DraftRoom {
@@ -65,6 +70,27 @@ export function draftFromSearchParams(params: URLSearchParams): ReservationDraft
       checkIn && checkOut ? { from: fromIsoDate(checkIn), to: fromIsoDate(checkOut) } : undefined,
     rooms: [...new Set(roomIds)].map((roomId) => ({ roomId, guests: defaultGuests })),
     defaultGuests,
+  }
+}
+
+/** The stay the reservation has now (HU-15): the rooms it still holds, with their dates and people. */
+export function draftFromReservation(reservation: ReservationDetail): ReservationDraft {
+  const held = reservation.rooms.filter((room) => room.released_at === null)
+  const checkIns = held.map((room) => room.check_in_date).sort()
+  const checkOuts = held.map((room) => room.check_out_date).sort()
+  const checkIn = checkIns[0]
+  const checkOut = checkOuts[checkOuts.length - 1]
+  return {
+    ...EMPTY_DRAFT,
+    range:
+      checkIn !== undefined && checkOut !== undefined
+        ? { from: fromIsoDate(checkIn), to: fromIsoDate(checkOut) }
+        : undefined,
+    rooms: held.map((room) => ({
+      roomId: room.room_id,
+      guests: room.guests_count,
+      code: room.room_code,
+    })),
   }
 }
 

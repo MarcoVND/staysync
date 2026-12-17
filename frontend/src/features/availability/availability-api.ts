@@ -13,6 +13,8 @@ export interface AvailabilityFilters {
   /** Empty string = every location / type. */
   locationId: string
   roomTypeId: string
+  /** The reservation being changed (HU-15): its own rooms count as free. */
+  excludeReservationId?: number
 }
 
 /** A free room of `GET /api/disponibilidad`. Amounts are decimal strings. */
@@ -88,6 +90,9 @@ function queryString(filters: AvailabilityFilters, withGuests: boolean): string 
   if (withGuests) params.set('guests', String(filters.guests))
   if (filters.locationId !== '') params.set('location_id', filters.locationId)
   if (filters.roomTypeId !== '') params.set('room_type_id', filters.roomTypeId)
+  if (withGuests && filters.excludeReservationId !== undefined) {
+    params.set('exclude_reservation_id', String(filters.excludeReservationId))
+  }
   return params.toString()
 }
 

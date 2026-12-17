@@ -148,6 +148,7 @@ export type ReservationAction =
   | 'register_payment'
   | 'check_in'
   | 'check_out'
+  | 'modify'
   | 'cancel'
   | 'reschedule'
   | 'mark_no_show'
@@ -316,4 +317,54 @@ export function rollbackReservationStatus(
     `/reservaciones/${String(reservationId)}/regresar-estado`,
     { method: 'POST', body: input },
   )
+}
+
+/** The stable code of the 409 that says the status no longer allows changing the stay (HU-15). */
+export const RESERVATION_NOT_MODIFIABLE_CODE = 'reservation_not_modifiable'
+
+/** The stable code of the 422 that says the new total is below what is already paid (HU-15). */
+export const TOTAL_BELOW_PAID_CODE = 'total_below_paid'
+
+/** `POST /api/reservaciones/{id}/cotizar-cambio`: the new stay and how it compares with the current one. */
+export interface StayChangeQuote {
+  check_in: string
+  check_out: string
+  nights: number
+  rooms: QuotedRoom[]
+  deposit_percentage: string
+  previous_total: string
+  new_total: string
+  /** New total minus previous total: negative when the stay costs less. */
+  difference: string
+  previous_deposit_required: string
+  new_deposit_required: string
+  paid_total: string
+  /** What is still missing to cover the new deposit; `0.00` when it is covered. */
+  deposit_shortfall: string
+}
+
+/** `PATCH /api/reservaciones/{id}`: the same comparison, the status after the change and whether the guest was emailed. */
+export interface ModifiedReservation extends StayChangeQuote {
+  status: ReservationStatus
+  guest_notified: boolean
+}
+
+export function quoteStayChange(
+  reservationId: number,
+  request: StayRequest,
+): Promise<StayChangeQuote> {
+  return hotelClient.request<StayChangeQuote>(
+    `/reservaciones/${String(reservationId)}/cotizar-cambio`,
+    { method: 'POST', body: request },
+  )
+}
+
+export function modifyReservation(
+  reservationId: number,
+  request: StayRequest,
+): Promise<ModifiedReservation> {
+  return hotelClient.request<ModifiedReservation>(`/reservaciones/${String(reservationId)}`, {
+    method: 'PATCH',
+    body: request,
+  })
 }
