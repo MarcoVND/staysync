@@ -40,6 +40,12 @@ class SqlAlchemyExtraChargeRepository(ExtraChargeRepository):
         )
         return _to_extra_charge(model) if model is not None else None
 
+    async def get_by_system_code(self, system_code: str) -> ExtraCharge | None:
+        model = await self._session.scalar(
+            select(ExtraChargeTypeModel).where(ExtraChargeTypeModel.system_code == system_code)
+        )
+        return _to_extra_charge(model) if model is not None else None
+
     async def add(self, values: ExtraChargeValues) -> ExtraCharge:
         model = ExtraChargeTypeModel(
             name=values.name,

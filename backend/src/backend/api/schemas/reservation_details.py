@@ -147,6 +147,11 @@ class ReservationAccountResponse(BaseModel):
         )
 
 
+class ReservationPaymentLineResponse(BaseModel):
+    method: PaymentMethod
+    amount: Decimal
+
+
 class ReservationPaymentResponse(BaseModel):
     payment_id: int
     receipt_number: str
@@ -154,6 +159,7 @@ class ReservationPaymentResponse(BaseModel):
     created_at: datetime
     total: Decimal
     methods: list[PaymentMethod]
+    lines: list[ReservationPaymentLineResponse]
 
     @classmethod
     def from_payment(cls, payment: ReservationPaymentSummary) -> ReservationPaymentResponse:
@@ -164,6 +170,10 @@ class ReservationPaymentResponse(BaseModel):
             created_at=payment.created_at,
             total=payment.total,
             methods=list(payment.methods),
+            lines=[
+                ReservationPaymentLineResponse(method=line.method, amount=line.amount)
+                for line in payment.lines
+            ],
         )
 
 

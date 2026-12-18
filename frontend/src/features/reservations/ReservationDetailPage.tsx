@@ -7,6 +7,7 @@ import {
   Clock,
   HandCoins,
   LogIn,
+  LogOut,
   Pencil,
   Plus,
   TriangleAlert,
@@ -84,6 +85,14 @@ function checkedInNotice(state: unknown): { additionalCharge: string } | null {
   return typeof reservationCheckedIn.additionalCharge === 'string' ? reservationCheckedIn : null
 }
 
+const CHECKED_OUT_MESSAGE =
+  'Check-out completado: la reservación está Finalizada, las habitaciones quedaron Sucias y limpieza tiene su tarea pendiente.'
+
+/** The notice the check-out screen (HU-20) leaves in the navigation state when it completes. */
+function checkedOutNotice(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'reservationCheckedOut' in state
+}
+
 /** The deposit still to cover, never negative. */
 function pendingDeposit(reservation: ReservationDetail): string {
   const pending = Number(reservation.account.deposit_required) - Number(reservation.account.paid_total)
@@ -107,6 +116,7 @@ export function Component() {
   const locationState = useLocation().state as unknown
   const modified = changeNotice(locationState)
   const checkedIn = checkedInNotice(locationState)
+  const checkedOut = checkedOutNotice(locationState)
   const navigate = useNavigate()
 
   const reservation = useQuery({
@@ -188,8 +198,16 @@ export function Component() {
                     : '')}
               </Notice>
             )}
+            {checkedOut && (
+              <Notice icon={CircleCheck} tone="success" role="status">
+                {CHECKED_OUT_MESSAGE}
+              </Notice>
+            )}
             <ReservationHeader
               reservation={detail}
+              onCheckOut={() => {
+                void navigate(`/reservaciones/${String(detail.id)}/check-out`)
+              }}
               onCheckIn={() => {
                 void navigate(`/reservaciones/${String(detail.id)}/check-in`)
               }}
@@ -311,6 +329,7 @@ interface ReservationHeaderProps {
   reservation: ReservationDetail
   onRegisterPayment: () => void
   onCheckIn: () => void
+  onCheckOut: () => void
   onAddCharge: () => void
   onRollback: () => void
   onCancel: () => void
@@ -323,6 +342,7 @@ function ReservationHeader({
   reservation,
   onRegisterPayment,
   onCheckIn,
+  onCheckOut,
   onAddCharge,
   onRollback,
   onCancel,
@@ -382,6 +402,11 @@ function ReservationHeader({
         {can('check_in') && (
           <Button icon={LogIn} onClick={onCheckIn}>
             Hacer check-in
+          </Button>
+        )}
+        {can('check_out') && (
+          <Button icon={LogOut} onClick={onCheckOut}>
+            Check-out
           </Button>
         )}
         {can('add_charge') && (

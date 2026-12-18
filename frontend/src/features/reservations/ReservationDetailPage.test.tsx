@@ -75,6 +75,42 @@ describe('ReservationDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Check-in de la reservación' })).toBeVisible()
   })
 
+  it('offers «Check-out» only when the API allows it and opens the check-out screen', async () => {
+    const user = userEvent.setup()
+    mockApi(
+      detailApi({
+        reservation: () =>
+          reservationDetail({
+            status: 'in_house',
+            hold_expires_at: null,
+            allowed_actions: ['check_out'],
+          }),
+      }),
+    )
+    renderReservationDetail()
+
+    await user.click(await screen.findByRole('button', { name: 'Check-out' }))
+
+    expect(await screen.findByRole('heading', { name: 'Check-out de la reservación' })).toBeVisible()
+  })
+
+  it('does not offer «Check-out» when the status does not allow it', async () => {
+    mockApi(
+      detailApi({
+        reservation: () =>
+          reservationDetail({
+            status: 'confirmed',
+            hold_expires_at: null,
+            allowed_actions: ['check_in'],
+          }),
+      }),
+    )
+    renderReservationDetail()
+
+    expect(await screen.findByRole('button', { name: 'Hacer check-in' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Check-out' })).not.toBeInTheDocument()
+  })
+
   it('offers «Modificar» when the status allows it and opens the edit screen', async () => {
     const user = userEvent.setup()
     mockApi(
@@ -226,6 +262,10 @@ describe('ReservationDetailPage', () => {
                 created_at: '2026-03-01T15:30:00Z',
                 total: '1200.00',
                 methods: ['cash', 'transfer'],
+                lines: [
+                  { method: 'cash', amount: '700.00' },
+                  { method: 'transfer', amount: '500.00' },
+                ],
               },
             ],
           }),
