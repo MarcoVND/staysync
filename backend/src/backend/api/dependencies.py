@@ -52,12 +52,14 @@ from backend.application.payments import (
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
 from backend.application.reservations import (
+    AddReservationCharge,
     CancelReservation,
     CheckInPlanner,
     CheckInReservation,
     CreateReservation,
     GetReschedulingWindow,
     GetReservation,
+    ListReservationCharges,
     ListReservations,
     ListReservationStatusHistory,
     MarkReservationNoShow,
@@ -118,6 +120,7 @@ from backend.domain.ports import (
     PasswordHasher,
     PaymentRepository,
     RealtimeEventPublisher,
+    ReservationChargeRepository,
     ReservationEmailContextReader,
     ReservationReader,
     ReservationRepository,
@@ -164,6 +167,9 @@ from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
+from backend.infrastructure.database.reservation_charge_repository import (
+    SqlAlchemyReservationChargeRepository,
+)
 from backend.infrastructure.database.reservation_emails import (
     SqlAlchemyEmailLogReader,
     SqlAlchemyReservationEmailContextReader,
@@ -1049,6 +1055,31 @@ def get_check_in_reservation(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> CheckInReservation:
     return CheckInReservation(payments, reader, planner, check_ins, policies, audit_log, clock)
+
+
+# --- Extra charges of the stay (HU-19) ---
+
+
+def get_reservation_charge_repository(session: HotelScopedSession) -> ReservationChargeRepository:
+    return SqlAlchemyReservationChargeRepository(session)
+
+
+def get_add_reservation_charge(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    catalog: Annotated[ExtraChargeRepository, Depends(get_extra_charge_repository)],
+    charges: Annotated[ReservationChargeRepository, Depends(get_reservation_charge_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> AddReservationCharge:
+    return AddReservationCharge(payments, reader, catalog, charges, audit_log, clock)
+
+
+def get_list_reservation_charges(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    charges: Annotated[ReservationChargeRepository, Depends(get_reservation_charge_repository)],
+) -> ListReservationCharges:
+    return ListReservationCharges(reader, charges)
 
 
 # --- Payments and receipts (HU-21) ---

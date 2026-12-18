@@ -13,6 +13,7 @@ from backend.infrastructure.database.models import (
     ReservationStatusHistoryModel,
     RoomModel,
 )
+from backend.infrastructure.database.reservation_charge_repository import charge_model
 
 
 class SqlAlchemyCheckInRepository(CheckInRepository):
@@ -49,19 +50,7 @@ class SqlAlchemyCheckInRepository(CheckInRepository):
         return charge_type_id
 
     async def check_in(self, record: CheckInRecord) -> tuple[int, ...]:
-        self._session.add_all(
-            ReservationChargeModel(
-                reservation_id=charge.reservation_id,
-                reservation_room_id=charge.reservation_room_id,
-                extra_charge_type_id=charge.extra_charge_type_id,
-                description=charge.description,
-                quantity=charge.quantity,
-                unit_amount=charge.unit_amount,
-                created_by=charge.created_by,
-                created_at=record.changed_at,
-            )
-            for charge in record.charges
-        )
+        self._session.add_all(charge_model(charge, record.changed_at) for charge in record.charges)
         for room_guests in record.guests:
             await self._session.execute(
                 update(ReservationRoomModel)

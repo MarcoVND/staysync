@@ -1,11 +1,19 @@
 from backend.domain.reservations.capacity import ensure_guests_fit, extra_persons
+from backend.domain.reservations.charges import (
+    MAX_CHARGE_DESCRIPTION_LENGTH,
+    MAX_CHARGE_QUANTITY,
+    NewReservationCharge,
+    ReservationCharge,
+    ReservationChargeNotAllowedError,
+    ensure_can_add_charge,
+    validated_new_charge,
+)
 from backend.domain.reservations.check_in import (
     BalanceDueError,
     CheckInNotAllowedError,
     CheckInRecord,
     CheckInTooEarlyError,
     IdDocument,
-    NewReservationCharge,
     RoomGuests,
     RoomOutOfServiceError,
     additional_persons,
@@ -77,6 +85,12 @@ from backend.domain.reservations.stay_change import (
 )
 
 __all__ = [
+    "MAX_CHARGE_DESCRIPTION_LENGTH",
+    "MAX_CHARGE_QUANTITY",
+    "ReservationCharge",
+    "ReservationChargeNotAllowedError",
+    "ensure_can_add_charge",
+    "validated_new_charge",
     "BalanceDueError",
     "CheckInNotAllowedError",
     "CheckInRecord",

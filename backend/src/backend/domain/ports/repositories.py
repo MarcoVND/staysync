@@ -23,7 +23,9 @@ from backend.domain.reservations import (
     CheckInRecord,
     ExpiredHold,
     NewReservation,
+    NewReservationCharge,
     NewReservationRoom,
+    ReservationCharge,
     ReservationDetail,
     ReservationFilters,
     ReservationSummary,
@@ -385,6 +387,22 @@ class CheckInRepository(ABC):
 
         Returns the ids of the rooms occupied, sorted.
         """
+
+
+class ReservationChargeRepository(ABC):
+    """The extra charges of a reservation, in the transaction of the request (HU-19)."""
+
+    @abstractmethod
+    async def add(self, charge: NewReservationCharge, created_at: datetime) -> int:
+        """Persist the charge; returns its id."""
+
+    @abstractmethod
+    async def get(self, charge_id: int) -> ReservationCharge | None:
+        """The charge with its description resolved; None if unknown."""
+
+    @abstractmethod
+    async def list_for_reservation(self, reservation_id: int) -> list[ReservationCharge]:
+        """The charges of the reservation, the oldest first."""
 
 
 class ReservationReader(ABC):

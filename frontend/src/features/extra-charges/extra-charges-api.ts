@@ -20,11 +20,18 @@ export interface ExtraChargeInput {
 export const extraChargesQueryKeys = {
   all: ['extra-charges'] as const,
   catalog: ['extra-charges', 'catalog'] as const,
+  /** What the staff can apply to a stay: only the active charges. */
+  active: ['extra-charges', 'active'] as const,
 }
 
 /** The manager's screen needs the closed charges too, to reactivate them. */
 export function fetchExtraCharges(): Promise<ExtraCharge[]> {
   return hotelClient.request<ExtraCharge[]>('/cargos-extra?include_inactive=true')
+}
+
+/** The active charges of the catalog: the receptionist applies them to a stay (HU-19). */
+export function fetchActiveExtraCharges(): Promise<ExtraCharge[]> {
+  return hotelClient.request<ExtraCharge[]>('/cargos-extra')
 }
 
 export function createExtraCharge(input: ExtraChargeInput): Promise<ExtraCharge> {

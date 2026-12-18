@@ -87,6 +87,7 @@ export const reservationQueryKeys = {
   list: (params: ReservationListParams) => ['reservations', 'list', params] as const,
   detail: (reservationId: number) => ['reservations', 'detail', reservationId] as const,
   history: (reservationId: number) => ['reservations', 'history', reservationId] as const,
+  charges: (reservationId: number) => ['reservations', 'charges', reservationId] as const,
   validity: (reservationId: number) => ['reservations', 'validity', reservationId] as const,
 }
 
@@ -149,6 +150,7 @@ export type ReservationAction =
   | 'register_payment'
   | 'check_in'
   | 'check_out'
+  | 'add_charge'
   | 'modify'
   | 'cancel'
   | 'reschedule'
