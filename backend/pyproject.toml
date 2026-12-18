@@ -39,6 +39,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.7",
 ]
 
@@ -46,6 +47,9 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+    "perf: timing-sensitive tests; run them alone and in series (`pytest -m perf`), never under xdist load",
+]
 
 [tool.ruff]
 line-length = 100

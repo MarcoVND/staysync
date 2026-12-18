@@ -513,6 +513,26 @@ aplicación como `staysync_app` (la preparación y la limpieza usan el dueño, q
 Para correrlos fuera de Docker: `docker compose up -d db` y `uv run pytest`; por defecto se conectan a
 `localhost:5432/staysync_test` con las contraseñas de desarrollo de `compose.yml`.
 
+### Pruebas en paralelo (pytest-xdist)
+
+```bash
+cd backend
+uv run pytest -n auto -m "not perf"   # suite en paralelo (un worker por núcleo)
+uv run pytest -m perf                 # pruebas de tiempo, siempre en serie y al final
+```
+
+- **Una base por worker.** Con xdist, el worker `gwN` usa `<base>_gwN` (p. ej. `staysync_test_gw0`) en lugar de `staysync_test`. La
+  primera vez en cada corrida, un worker migra la plantilla `<base>_template` (los roles `staysync_app` y `staysync_platform`, sus
+  contraseñas y las extensiones son del clúster o viajan en la plantilla, así que se crean una sola vez) y cada worker recrea su base con
+  `CREATE DATABASE … TEMPLATE`, todo bajo un `pg_advisory_lock` para que nadie lea la plantilla mientras se copia. El código está en
+  `tests/integration/database_provisioning.py`. Los advisory locks y `FOR UPDATE` son por base de datos, así que las pruebas de
+  concurrencia no se estorban entre workers.
+- **Sin xdist** (`uv run pytest` o `-n 0`) todo sigue igual: se usa la base `staysync_test` de las variables `STAYSYNC_*DATABASE_URL`.
+  `addopts` no lleva `-n` para poder depurar con `--pdb` o un solo proceso.
+- **Marcador `perf`.** Las pruebas con presupuesto de tiempo (p. ej. disponibilidad con 30 habitaciones y 60 días) se marcan con
+  `@pytest.mark.perf`; con la CPU saturada por los workers dejan de ser confiables, por eso se excluyen del paralelo y se corren aparte.
+- Las bases `<base>_gwN` y `<base>_template` quedan en el servidor al terminar; se recrean en la siguiente corrida.
+
 > La base `staysync_test` se crea al inicializar el volumen de PostgreSQL por primera vez. Si el volumen
 > ya existía, créala con `docker compose exec db createdb -U staysync staysync_test`.
 
