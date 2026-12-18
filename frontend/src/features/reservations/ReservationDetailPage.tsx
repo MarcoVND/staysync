@@ -8,6 +8,7 @@ import {
   HandCoins,
   LogIn,
   Pencil,
+  Plus,
   TriangleAlert,
   Undo2,
   UserX,
@@ -38,6 +39,7 @@ import {
   SOURCE_LABELS,
   type ReservationDetail,
 } from './reservations-api'
+import { AddChargeDialog } from './AddChargeDialog'
 import { CancelReservationDialog } from './CancelReservationDialog'
 import { MarkNoShowDialog } from './MarkNoShowDialog'
 import { RollbackStatusDialog } from './RollbackStatusDialog'
@@ -101,6 +103,7 @@ export function Component() {
   const [rollbackOpen, setRollbackOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [noShowOpen, setNoShowOpen] = useState(false)
+  const [addChargeOpen, setAddChargeOpen] = useState(false)
   const locationState = useLocation().state as unknown
   const modified = changeNotice(locationState)
   const checkedIn = checkedInNotice(locationState)
@@ -193,6 +196,9 @@ export function Component() {
               onRegisterPayment={() => {
                 setPaymentOpenedByHand(true)
               }}
+              onAddCharge={() => {
+                setAddChargeOpen(true)
+              }}
               onRollback={() => {
                 setRollbackOpen(true)
               }}
@@ -252,6 +258,13 @@ export function Component() {
                 }
               />
             )}
+            {detail.allowed_actions.includes('add_charge') && (
+              <AddChargeDialog
+                open={addChargeOpen}
+                onOpenChange={setAddChargeOpen}
+                reservation={detail}
+              />
+            )}
             {detail.allowed_actions.includes('cancel') && (
               <CancelReservationDialog
                 open={cancelOpen}
@@ -298,6 +311,7 @@ interface ReservationHeaderProps {
   reservation: ReservationDetail
   onRegisterPayment: () => void
   onCheckIn: () => void
+  onAddCharge: () => void
   onRollback: () => void
   onCancel: () => void
   onNoShow: () => void
@@ -309,6 +323,7 @@ function ReservationHeader({
   reservation,
   onRegisterPayment,
   onCheckIn,
+  onAddCharge,
   onRollback,
   onCancel,
   onNoShow,
@@ -367,6 +382,11 @@ function ReservationHeader({
         {can('check_in') && (
           <Button icon={LogIn} onClick={onCheckIn}>
             Hacer check-in
+          </Button>
+        )}
+        {can('add_charge') && (
+          <Button variant="secondary" icon={Plus} onClick={onAddCharge}>
+            Agregar cargo
           </Button>
         )}
         {can('modify') && (

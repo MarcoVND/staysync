@@ -6,12 +6,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from backend.api.access_control import require_module
 from backend.api.dependencies import (
     RequestContext,
+    get_add_reservation_charge,
     get_cancel_reservation,
     get_check_in_reservation,
     get_create_reservation,
     get_current_user,
     get_get_rescheduling_window,
     get_get_reservation,
+    get_list_reservation_charges,
     get_list_reservation_emails,
     get_list_reservation_status_history,
     get_list_reservations,
@@ -33,6 +35,10 @@ from backend.api.schemas.check_in import (
     QuoteCheckInRequest,
 )
 from backend.api.schemas.emails import SentEmailResponse
+from backend.api.schemas.reservation_charges import (
+    AddReservationChargeRequest,
+    ReservationChargeResponse,
+)
 from backend.api.schemas.reservation_details import (
     CancelReservationRequest,
     MarkNoShowRequest,
@@ -53,6 +59,7 @@ from backend.api.schemas.reservations import (
 )
 from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
+    AddReservationCharge,
     CancelReservation,
     CancelReservationCommand,
     CheckInReservation,
@@ -60,6 +67,7 @@ from backend.application.reservations import (
     CreateReservationCommand,
     GetReschedulingWindow,
     GetReservation,
+    ListReservationCharges,
     ListReservations,
     ListReservationStatusHistory,
     MarkNoShowCommand,
@@ -421,3 +429,42 @@ async def check_in_reservation(
     return CheckedInResponse.from_checked_in(
         checked_in, ReservationDetailResponse.from_view(reservation)
     )
+
+
+@router.get("/{reservation_id}/cargos", response_model=list[ReservationChargeResponse])
+async def list_reservation_charges(
+    reservation_id: int,
+    list_use_case: Annotated[ListReservationCharges, Depends(get_list_reservation_charges)],
+) -> list[ReservationChargeResponse]:
+    """The extra charges of the account, the oldest first: description, room, quantity, unit, subtotal, who and when. 404 if the reservation does not exist."""
+    return [
+        ReservationChargeResponse.from_charge(charge)
+        for charge in await list_use_case.execute(reservation_id)
+    ]
+
+
+@router.post(
+    "/{reservation_id}/cargos",
+    response_model=ReservationChargeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_reservation_charge(
+    reservation_id: int,
+    body: AddReservationChargeRequest,
+    add_use_case: Annotated[AddReservationCharge, Depends(get_add_reservation_charge)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ReservationChargeResponse:
+    """Adds an extra charge to a stay: from the catalog (`extra_charge_type_id`, its suggested amount unless `unit_amount` adjusts it) or free (description and amount).
+
+    409 `charge_not_allowed` unless the reservation is «En estancia»; 404 if the catalog charge is unknown;
+    422 next to `quantity` (above 0), `unit_amount` (not negative), `description` (required without a
+    catalog charge) or `reservation_room_id` (a room of this reservation).
+    """
+    added = await add_use_case.execute(
+        body.to_command(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    background_tasks.add_task(publisher.publish, added.events)
+    return ReservationChargeResponse.from_charge(added.charge)

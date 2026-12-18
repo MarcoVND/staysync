@@ -17,6 +17,7 @@ import {
   PAYMENT_METHOD_LABELS,
   receiptPath,
 } from '../payments/payments-api'
+import { fetchReservationCharges, type ReservationCharge } from './reservation-charges-api'
 import {
   fetchStatusHistory,
   reservationQueryKeys,
@@ -88,7 +89,49 @@ export function RoomsTab({ reservation }: { reservation: ReservationDetail }) {
   )
 }
 
-/** «Estado de cuenta»: what is owed and paid, and the payments with a link to each receipt. */
+/** The extra charges of the stay (HU-19): what, for which room, how many, who added them and when. */
+function ChargesTable({ reservationId, timeZone }: { reservationId: number; timeZone: string }) {
+  const charges = useQuery({
+    queryKey: reservationQueryKeys.charges(reservationId),
+    queryFn: () => fetchReservationCharges(reservationId),
+    retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2,
+  })
+  const columns: TableColumn<ReservationCharge>[] = [
+    { id: 'description', header: 'Cargo', cell: (charge) => charge.description },
+    { id: 'room', header: 'Habitación', cell: (charge) => charge.room_code ?? 'Toda la estancia' },
+    { id: 'quantity', header: 'Cantidad', align: 'end', cell: (charge) => charge.quantity },
+    { id: 'unit', header: 'Unitario', align: 'end', cell: (charge) => formatMxn(charge.unit_amount) },
+    { id: 'subtotal', header: 'Subtotal', align: 'end', cell: (charge) => formatMxn(charge.subtotal) },
+    { id: 'author', header: 'Registró', cell: (charge) => charge.created_by_name },
+    { id: 'date', header: 'Fecha', cell: (charge) => formatDateTime(charge.created_at, timeZone) },
+  ]
+  return (
+    <PageState
+      isLoading={charges.isLoading}
+      isError={charges.isError}
+      onRetry={() => {
+        void charges.refetch()
+      }}
+      errorMessage="No pudimos cargar los cargos extra. Inténtalo de nuevo."
+    >
+      <Table
+        caption="Cargos extra de la reservación"
+        columns={columns}
+        rows={charges.data ?? []}
+        getRowId={(charge) => charge.id}
+        emptyState={
+          <EmptyState
+            icon={ReceiptText}
+            title="Sin cargos extra"
+            description="Los cargos que agregues durante la estancia aparecerán aquí."
+          />
+        }
+      />
+    </PageState>
+  )
+}
+
+/** «Estado de cuenta»: what is owed and paid, the extra charges and the payments with a link to each receipt. */
 export function AccountTab({
   reservation,
   timeZone,
@@ -147,6 +190,7 @@ export function AccountTab({
           </dd>
         </div>
       </dl>
+      <ChargesTable reservationId={reservation.id} timeZone={timeZone} />
       <Table
         caption="Pagos de la reservación"
         columns={paymentColumns}

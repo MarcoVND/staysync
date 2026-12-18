@@ -14,6 +14,7 @@ from decimal import Decimal
 
 from backend.domain.enums import IdDocumentType, ReservationStatus
 from backend.domain.errors import ConflictError, FieldValidationError
+from backend.domain.reservations.charges import NewReservationCharge
 from backend.domain.reservations.closing import hotel_local_date, is_no_show_due
 from backend.domain.reservations.status import (
     RESERVATION_STATUS_LABELS,
@@ -112,19 +113,6 @@ class IdDocument:
         if len(cleaned) > MAX_ID_DOCUMENT_NUMBER_LENGTH:
             raise FieldValidationError("id_document_number", ID_DOCUMENT_NUMBER_TOO_LONG_MESSAGE)
         return cls(type_, cleaned)
-
-
-@dataclass(frozen=True, slots=True)
-class NewReservationCharge:
-    """A catalog charge to add to the account of the reservation, for one room."""
-
-    reservation_id: int
-    reservation_room_id: int
-    extra_charge_type_id: int | None
-    description: str
-    quantity: int
-    unit_amount: Decimal
-    created_by: int
 
 
 @dataclass(frozen=True, slots=True)

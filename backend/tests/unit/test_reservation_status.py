@@ -90,6 +90,7 @@ def test_the_allowed_actions_depend_on_the_status():
     assert ReservationAction.CHECK_IN not in allowed_actions(PENDING)
     assert ReservationAction.CHECK_OUT in allowed_actions(IN_HOUSE)
     assert ReservationAction.CANCEL not in allowed_actions(IN_HOUSE)
+    assert ReservationAction.ADD_CHARGE in allowed_actions(IN_HOUSE)
     assert allowed_actions(CANCELLED) == allowed_actions(NO_SHOW) == ()
     assert ReservationAction.ROLLBACK_STATUS not in allowed_actions(PENDING)
     assert ReservationAction.MODIFY in allowed_actions(PENDING)

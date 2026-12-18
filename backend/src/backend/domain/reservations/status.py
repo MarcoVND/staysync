@@ -45,6 +45,7 @@ class ReservationAction(StrEnum):
     REGISTER_PAYMENT = "register_payment"
     CHECK_IN = "check_in"
     CHECK_OUT = "check_out"
+    ADD_CHARGE = "add_charge"
     MODIFY = "modify"
     CANCEL = "cancel"
     RESCHEDULE = "reschedule"
@@ -69,6 +70,7 @@ _ACTIONS_BY_STATUS: dict[ReservationStatus, tuple[ReservationAction, ...]] = {
     ),
     STATUS.IN_HOUSE: (
         ReservationAction.REGISTER_PAYMENT,
+        ReservationAction.ADD_CHARGE,
         ReservationAction.CHECK_OUT,
         ReservationAction.ROLLBACK_STATUS,
     ),
