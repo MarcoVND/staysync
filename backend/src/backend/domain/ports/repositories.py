@@ -17,12 +17,14 @@ from backend.domain.enums import (
     CancellationType,
     LoginScope,
     ReservationStatus,
+    RoomStatus,
 )
 from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
+from backend.domain.panel import PanelReservation
 from backend.domain.payments import NewPayment, Receipt, ReservationAccount
 from backend.domain.policies import HotelPolicies, PolicyValues
 from backend.domain.reservations import (
@@ -628,3 +630,35 @@ class PaymentRepository(ABC):
     @abstractmethod
     async def mark_printed(self, payment_id: int, printed_at: datetime) -> None:
         """Save the moment the receipt was printed (the last time, if it is printed again)."""
+
+
+class DailyPanelReader(ABC):
+    """Reads what the home screen needs from the hotel in the tenant context (HU-45).
+
+    Every method takes the optional `location_id`: only reservations with a room in that location
+    (and only that location's rooms in the counts). Each one costs a fixed number of queries.
+    """
+
+    @abstractmethod
+    async def arrivals_on(self, day: date, location_id: int | None) -> Sequence[PanelReservation]:
+        """Reservations «Confirmada» or «Pendiente de anticipo» whose stay starts on `day`."""
+
+    @abstractmethod
+    async def departures_on(self, day: date, location_id: int | None) -> Sequence[PanelReservation]:
+        """Reservations «En estancia» whose stay ends on `day`."""
+
+    @abstractmethod
+    async def overdue_arrivals_before(
+        self, day: date, location_id: int | None
+    ) -> Sequence[PanelReservation]:
+        """«Confirmada» reservations whose stay started before `day`: no check-in and no no-show yet, oldest first."""
+
+    @abstractmethod
+    async def holds_ending_before(
+        self, deadline: datetime, location_id: int | None
+    ) -> Sequence[PanelReservation]:
+        """«Pendiente de anticipo» reservations whose hold ends before `deadline`, the soonest first."""
+
+    @abstractmethod
+    async def count_rooms_by_status(self, location_id: int | None) -> dict[RoomStatus, int]:
+        """How many active rooms have each status; statuses without rooms are absent."""
