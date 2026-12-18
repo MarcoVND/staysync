@@ -42,6 +42,7 @@ from backend.application.guests import (
 )
 from backend.application.health import CheckHealth
 from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
+from backend.application.panel import GetDailyPanel
 from backend.application.passwords import (
     AuthTokenResolver,
     ChangePassword,
@@ -118,6 +119,7 @@ from backend.domain.ports import (
     CheckInRepository,
     CheckOutRepository,
     Clock,
+    DailyPanelReader,
     DatabaseHealthCheck,
     DocumentNumberGenerator,
     EmailLogReader,
@@ -157,6 +159,7 @@ from backend.infrastructure.database.cash_shift_reader import SqlAlchemyCashShif
 from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.check_in_repository import SqlAlchemyCheckInRepository
 from backend.infrastructure.database.check_out_repository import SqlAlchemyCheckOutRepository
+from backend.infrastructure.database.daily_panel_reader import SqlAlchemyDailyPanelReader
 from backend.infrastructure.database.document_number_generator import (
     SqlAlchemyDocumentNumberGenerator,
 )
@@ -1059,6 +1062,23 @@ def get_list_cash_cuts(
 
 def get_reservation_reader(session: HotelScopedSession) -> ReservationReader:
     return SqlAlchemyReservationReader(session)
+
+
+# --- Daily panel (HU-45) ---
+
+
+def get_daily_panel_reader(session: HotelScopedSession) -> DailyPanelReader:
+    return SqlAlchemyDailyPanelReader(session)
+
+
+def get_get_daily_panel(
+    reader: Annotated[DailyPanelReader, Depends(get_daily_panel_reader)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    shift_reader: Annotated[CashShiftReader, Depends(get_cash_shift_reader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> GetDailyPanel:
+    return GetDailyPanel(reader, policies, shifts, shift_reader, clock)
 
 
 # --- Check-in (HU-18) ---

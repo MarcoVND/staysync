@@ -2,7 +2,7 @@ import { canAny, type HotelModule, type HotelRole } from '../shared/auth'
 
 /** Modules each private path needs: the router and the menu both read it, so they cannot drift. */
 export const PATH_MODULES = {
-  '/': ['dashboard', 'reservations'],
+  '/': ['dashboard'],
   '/disponibilidad': ['reservations'],
   '/reservaciones': ['reservations'],
   '/reservaciones/nueva': ['reservations'],

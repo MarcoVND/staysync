@@ -174,7 +174,7 @@ async def test_login_returns_role_data_for_receptionist(
     )
 
     user = response.json()["user"]
-    assert user["home_module"] == "reservations"
+    assert user["home_module"] == "dashboard"
     assert "reports" not in user["modules"]
 
 

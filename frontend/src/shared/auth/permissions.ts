@@ -46,6 +46,7 @@ export const ROLE_MODULES: Readonly<Record<HotelRole, readonly HotelModule[]>> =
     'extra_charges',
   ],
   receptionist: [
+    'dashboard',
     'reservations',
     'front_desk',
     'cash_register',

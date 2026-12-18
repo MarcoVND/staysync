@@ -65,8 +65,9 @@ ROLE_ACCESS: MappingProxyType[UserRole, RoleAccess] = MappingProxyType(
             ),
         ),
         UserRole.RECEPTIONIST: RoleAccess(
-            home_module=Module.RESERVATIONS,
+            home_module=Module.DASHBOARD,
             modules=(
+                Module.DASHBOARD,
                 Module.RESERVATIONS,
                 Module.FRONT_DESK,
                 Module.CASH_REGISTER,
