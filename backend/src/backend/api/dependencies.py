@@ -56,7 +56,9 @@ from backend.application.reservations import (
     CancelReservation,
     CheckInPlanner,
     CheckInReservation,
+    CheckOutReservation,
     CreateReservation,
+    GetAccountStatement,
     GetReschedulingWindow,
     GetReservation,
     ListReservationCharges,
@@ -106,6 +108,7 @@ from backend.domain.ports import (
     AuthTokenRepository,
     CashShiftRepository,
     CheckInRepository,
+    CheckOutRepository,
     Clock,
     DatabaseHealthCheck,
     DocumentNumberGenerator,
@@ -144,6 +147,7 @@ from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemy
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
 from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.check_in_repository import SqlAlchemyCheckInRepository
+from backend.infrastructure.database.check_out_repository import SqlAlchemyCheckOutRepository
 from backend.infrastructure.database.document_number_generator import (
     SqlAlchemyDocumentNumberGenerator,
 )
@@ -1080,6 +1084,32 @@ def get_list_reservation_charges(
     charges: Annotated[ReservationChargeRepository, Depends(get_reservation_charge_repository)],
 ) -> ListReservationCharges:
     return ListReservationCharges(reader, charges)
+
+
+# --- Check-out and account statement (HU-20) ---
+
+
+def get_check_out_repository(session: HotelScopedSession) -> CheckOutRepository:
+    return SqlAlchemyCheckOutRepository(session)
+
+
+def get_get_account_statement(
+    reader: Annotated[ReservationReader, Depends(get_reservation_reader)],
+    charges: Annotated[ReservationChargeRepository, Depends(get_reservation_charge_repository)],
+    catalog: Annotated[ExtraChargeRepository, Depends(get_extra_charge_repository)],
+    policies: Annotated[HotelPoliciesRepository, Depends(get_hotel_policies_repository)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> GetAccountStatement:
+    return GetAccountStatement(reader, charges, catalog, policies, clock)
+
+
+def get_check_out_reservation(
+    payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
+    check_outs: Annotated[CheckOutRepository, Depends(get_check_out_repository)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> CheckOutReservation:
+    return CheckOutReservation(payments, check_outs, audit_log, clock)
 
 
 # --- Payments and receipts (HU-21) ---

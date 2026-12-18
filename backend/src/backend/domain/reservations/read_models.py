@@ -106,6 +106,14 @@ class ReservationRoomDetail:
 
 
 @dataclass(frozen=True, slots=True)
+class ReservationPaymentLine:
+    """How much of a payment was paid with one method (`payment_lines`)."""
+
+    method: PaymentMethod
+    amount: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class ReservationPaymentSummary:
     payment_id: int
     receipt_number: str
@@ -113,6 +121,7 @@ class ReservationPaymentSummary:
     created_at: datetime
     total: Decimal
     methods: tuple[PaymentMethod, ...]
+    lines: tuple[ReservationPaymentLine, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

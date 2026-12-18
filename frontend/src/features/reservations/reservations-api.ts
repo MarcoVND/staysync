@@ -242,6 +242,8 @@ export interface ReservationPayment {
   created_at: string
   total: string
   methods: PaymentMethod[]
+  /** How much was paid with each method. */
+  lines: { method: PaymentMethod; amount: string }[]
 }
 
 /** `GET /api/reservaciones/{id}`: the screen shows only the buttons of `allowed_actions`. */

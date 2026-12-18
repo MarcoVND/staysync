@@ -9,8 +9,10 @@ from backend.api.dependencies import (
     get_add_reservation_charge,
     get_cancel_reservation,
     get_check_in_reservation,
+    get_check_out_reservation,
     get_create_reservation,
     get_current_user,
+    get_get_account_statement,
     get_get_rescheduling_window,
     get_get_reservation,
     get_list_reservation_charges,
@@ -34,6 +36,7 @@ from backend.api.schemas.check_in import (
     CheckInRequest,
     QuoteCheckInRequest,
 )
+from backend.api.schemas.check_out import AccountStatementResponse, CheckedOutResponse
 from backend.api.schemas.emails import SentEmailResponse
 from backend.api.schemas.reservation_charges import (
     AddReservationChargeRequest,
@@ -63,8 +66,11 @@ from backend.application.reservations import (
     CancelReservation,
     CancelReservationCommand,
     CheckInReservation,
+    CheckOutCommand,
+    CheckOutReservation,
     CreateReservation,
     CreateReservationCommand,
+    GetAccountStatement,
     GetReschedulingWindow,
     GetReservation,
     ListReservationCharges,
@@ -468,3 +474,39 @@ async def add_reservation_charge(
     )
     background_tasks.add_task(publisher.publish, added.events)
     return ReservationChargeResponse.from_charge(added.charge)
+
+
+@router.get("/{reservation_id}/estado-cuenta", response_model=AccountStatementResponse)
+async def get_account_statement(
+    reservation_id: int,
+    statement_use_case: Annotated[GetAccountStatement, Depends(get_get_account_statement)],
+) -> AccountStatementResponse:
+    """The full account: lodging per night and room, extra charges, payments with their methods and the totals.
+
+    `late_checkout_suggestion` is the catalog charge `late_checkout` when the stay is «En estancia», it is past the
+    check-out time of the hotel on the departure day (or the departure day passed), the charge is active and the
+    account does not carry it yet. It is only a suggestion: the screen adds it with the charges endpoint. 404 if
+    the reservation does not exist.
+    """
+    return AccountStatementResponse.from_statement(await statement_use_case.execute(reservation_id))
+
+
+@router.post("/{reservation_id}/checkout", response_model=CheckedOutResponse)
+async def check_out_reservation(
+    reservation_id: int,
+    check_out_use_case: Annotated[CheckOutReservation, Depends(get_check_out_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> CheckedOutResponse:
+    """Closes the stay: the reservation is «Finalizada», its rooms «Sucia» and housekeeping gets a pending task per room.
+
+    409 `balance_due` unless the balance is $0 (charge it first with the payments endpoint); 409
+    `check_out_not_allowed` unless «En estancia». The real-time events go out after the commit.
+    """
+    checked_out = await check_out_use_case.execute(
+        CheckOutCommand(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    background_tasks.add_task(publisher.publish, checked_out.events)
+    return CheckedOutResponse.from_checked_out(checked_out)

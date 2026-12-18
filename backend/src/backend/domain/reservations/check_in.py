@@ -62,13 +62,10 @@ class BalanceDueError(ConflictError):
     """The balance is not covered: the check-in is not completed (RF-25) and the API answers 409."""
 
     CODE = "balance_due"
+    MESSAGE = "El saldo debe estar cubierto para completar el check-in"
 
-    def __init__(self, balance_due: Decimal) -> None:
-        super().__init__(
-            self.CODE,
-            "El saldo debe estar cubierto para completar el check-in",
-            {"balance_due": str(balance_due)},
-        )
+    def __init__(self, balance_due: Decimal, message: str | None = None) -> None:
+        super().__init__(self.CODE, message or self.MESSAGE, {"balance_due": str(balance_due)})
 
 
 class RoomOutOfServiceError(ConflictError):

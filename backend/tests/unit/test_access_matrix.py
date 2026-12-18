@@ -162,3 +162,12 @@ def test_the_policies_and_the_extra_charges_are_read_by_the_manager_and_the_rece
             UserRole.MANAGER,
             UserRole.RECEPTIONIST,
         }
+
+
+def test_the_account_statement_and_the_check_out_belong_to_reservations():
+    assert (
+        _module_of("GET", "/api/reservaciones/{reservation_id}/estado-cuenta")
+        is Module.RESERVATIONS
+    )
+    assert _module_of("POST", "/api/reservaciones/{reservation_id}/checkout") is Module.RESERVATIONS
+    assert not ROLE_ACCESS[UserRole.HOUSEKEEPING].allows(Module.RESERVATIONS)

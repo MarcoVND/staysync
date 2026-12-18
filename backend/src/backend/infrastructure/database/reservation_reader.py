@@ -11,6 +11,7 @@ from backend.domain.reservations import (
     ReservationDetail,
     ReservationFilters,
     ReservationNightDetail,
+    ReservationPaymentLine,
     ReservationPaymentSummary,
     ReservationRoomDetail,
     ReservationSort,
@@ -288,6 +289,10 @@ class SqlAlchemyReservationReader(ReservationReader):
             payment = row.PaymentModel
             previous = payments.get(payment.id)
             methods = (*previous.methods, row.method) if previous else (row.method,)
+            lines = (
+                *(previous.lines if previous else ()),
+                ReservationPaymentLine(row.method, row.amount),
+            )
             payments[payment.id] = ReservationPaymentSummary(
                 payment_id=payment.id,
                 receipt_number=payment.receipt_number,
@@ -295,6 +300,7 @@ class SqlAlchemyReservationReader(ReservationReader):
                 created_at=payment.created_at,
                 total=(previous.total if previous else ZERO) + row.amount,
                 methods=tuple(dict.fromkeys(methods)),
+                lines=lines,
             )
         return tuple(payments.values())
 

@@ -12,3 +12,8 @@ export interface ReservationRescheduledState {
 export interface ReservationCheckedInState {
   reservationCheckedIn: { additionalCharge: string }
 }
+
+/** The same for the check-out screen (HU-20). */
+export interface ReservationCheckedOutState {
+  reservationCheckedOut: { roomCount: number }
+}

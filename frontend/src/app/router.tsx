@@ -84,6 +84,10 @@ export const routes: RouteObject[] = [
             () => import('../features/reservations/CheckInPage'),
           ),
           privatePage(
+            '/reservaciones/:id/check-out',
+            () => import('../features/reservations/CheckOutPage'),
+          ),
+          privatePage(
             '/reservaciones/:id',
             () => import('../features/reservations/ReservationDetailPage'),
           ),

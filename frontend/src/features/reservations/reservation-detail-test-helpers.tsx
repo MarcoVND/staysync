@@ -130,6 +130,7 @@ export function renderReservationDetail(search = '') {
         ),
         '/reservaciones/:id/reprogramar': <Destination title="Reprogramar reservación" />,
         '/reservaciones/:id/check-in': <Destination title="Check-in de la reservación" />,
+        '/reservaciones/:id/check-out': <Destination title="Check-out de la reservación" />,
         '/huespedes/:id': <Destination title="Huésped" />,
         '/comprobantes/:id': <Destination title="Comprobante" />,
       },

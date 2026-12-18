@@ -21,6 +21,8 @@ from backend.domain.payments import NewPayment, Receipt, ReservationAccount
 from backend.domain.policies import HotelPolicies, PolicyValues
 from backend.domain.reservations import (
     CheckInRecord,
+    CheckOutRecord,
+    CheckOutResult,
     ExpiredHold,
     NewReservation,
     NewReservationCharge,
@@ -205,6 +207,10 @@ class ExtraChargeRepository(ABC):
         """The charge of the hotel (active or not); None if unknown."""
 
     @abstractmethod
+    async def get_by_system_code(self, system_code: str) -> ExtraCharge | None:
+        """The charge the system finds by itself (`late_checkout`), active or not; None if the hotel has none."""
+
+    @abstractmethod
     async def add(self, values: ExtraChargeValues) -> ExtraCharge:
         """Persist a charge without `system_code`. Raises DuplicateNameError if the name is taken (any letter case)."""
 
@@ -386,6 +392,17 @@ class CheckInRepository(ABC):
         to `in_house` with `actual_check_in_at`, mark its active rooms `occupied` and add the history entry.
 
         Returns the ids of the rooms occupied, sorted.
+        """
+
+
+class CheckOutRepository(ABC):
+    """What the check-out writes, in the transaction of the request (HU-20)."""
+
+    @abstractmethod
+    async def check_out(self, record: CheckOutRecord) -> CheckOutResult:
+        """Move the reservation to `completed` with `actual_check_out_at`, mark its active rooms `dirty`
+        (a room «Fuera de servicio» stays as it is), open one `pending` cleaning task per room that has none
+        open (the open one is reused) and add the history entry.
         """
 
 

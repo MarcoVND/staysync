@@ -71,6 +71,9 @@ class InMemoryExtraChargeRepository(ExtraChargeRepository):
     async def get_by_id(self, extra_charge_id: int) -> ExtraCharge | None:
         return self.charges.get(extra_charge_id)
 
+    async def get_by_system_code(self, system_code: str) -> ExtraCharge | None:
+        return next((c for c in self.charges.values() if c.system_code == system_code), None)
+
     async def add(self, values: ExtraChargeValues) -> ExtraCharge:
         if self._name_taken(values.name):
             raise DuplicateNameError
