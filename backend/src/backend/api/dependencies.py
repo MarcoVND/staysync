@@ -24,7 +24,14 @@ from backend.application.availability import (
     GetAvailabilityCalendar,
     HotelInventoryLoader,
 )
-from backend.application.cash import GetCurrentShift, OpenCashShift
+from backend.application.cash import (
+    CashShiftDetailLoader,
+    CloseCashShift,
+    GetCashShift,
+    GetCurrentShift,
+    ListCashCuts,
+    OpenCashShift,
+)
 from backend.application.emails import GuestNotifier, ListReservationEmails
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.guests import (
@@ -106,6 +113,7 @@ from backend.domain.errors import InvalidSessionError
 from backend.domain.ports import (
     AuditLog,
     AuthTokenRepository,
+    CashShiftReader,
     CashShiftRepository,
     CheckInRepository,
     CheckOutRepository,
@@ -145,6 +153,7 @@ from backend.infrastructure.clock import SystemClock
 from backend.infrastructure.config import Settings, get_settings
 from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyUserAuditTrail
 from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.cash_shift_reader import SqlAlchemyCashShiftReader
 from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.check_in_repository import SqlAlchemyCheckInRepository
 from backend.infrastructure.database.check_out_repository import SqlAlchemyCheckOutRepository
@@ -1013,6 +1022,39 @@ def get_get_current_shift(
     shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
 ) -> GetCurrentShift:
     return GetCurrentShift(shifts)
+
+
+def get_cash_shift_reader(session: HotelScopedSession) -> CashShiftReader:
+    return SqlAlchemyCashShiftReader(session)
+
+
+def get_cash_shift_detail_loader(
+    reader: Annotated[CashShiftReader, Depends(get_cash_shift_reader)],
+) -> CashShiftDetailLoader:
+    return CashShiftDetailLoader(reader)
+
+
+def get_close_cash_shift(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    reader: Annotated[CashShiftReader, Depends(get_cash_shift_reader)],
+    loader: Annotated[CashShiftDetailLoader, Depends(get_cash_shift_detail_loader)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> CloseCashShift:
+    return CloseCashShift(shifts, reader, loader, audit_log, clock)
+
+
+def get_get_cash_shift(
+    shifts: Annotated[CashShiftRepository, Depends(get_cash_shift_repository)],
+    loader: Annotated[CashShiftDetailLoader, Depends(get_cash_shift_detail_loader)],
+) -> GetCashShift:
+    return GetCashShift(shifts, loader)
+
+
+def get_list_cash_cuts(
+    reader: Annotated[CashShiftReader, Depends(get_cash_shift_reader)],
+) -> ListCashCuts:
+    return ListCashCuts(reader)
 
 
 def get_reservation_reader(session: HotelScopedSession) -> ReservationReader:

@@ -1,0 +1,14 @@
+.even {
+  color: var(--text-success);
+  font-weight: var(--weight-semibold);
+}
+
+.over {
+  color: var(--color-secondary-800);
+  font-weight: var(--weight-semibold);
+}
+
+.short {
+  color: var(--text-danger);
+  font-weight: var(--weight-semibold);
+}

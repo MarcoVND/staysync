@@ -18,6 +18,7 @@ from backend.domain.ports.jobs import (
 )
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
+    CashShiftReader,
     CashShiftRepository,
     CheckInRepository,
     CheckOutRepository,
@@ -57,6 +58,7 @@ __all__ = [
     "ActiveHotelDirectory",
     "AuditLog",
     "AuthTokenRepository",
+    "CashShiftReader",
     "CashShiftRepository",
     "CheckInRepository",
     "CheckOutRepository",
