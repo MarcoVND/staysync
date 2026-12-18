@@ -63,7 +63,8 @@ class RegisterPayment:
     """Charges a reservation with one or several methods and issues the receipt (HU-21, RF-31 to RF-33, RF-36).
 
     Everything happens in the transaction of the request, in this order:
-    1. the user needs an open cash shift (409 `no_open_shift`);
+    1. the user needs an open cash shift (409 `no_open_shift`), which is locked so a close cannot
+       happen meanwhile: a closed shift never receives a payment;
     2. the lines are validated: amount above 0, reference in transfer and terminal, cash received
        not below the amount (422 next to `lines.<index>.<field>`);
     3. the reservation is locked (`FOR UPDATE`), so two simultaneous payments cannot exceed the
@@ -98,7 +99,7 @@ class RegisterPayment:
         self._clock = clock
 
     async def execute(self, command: RegisterPaymentCommand) -> RegisteredPayment:
-        shift = await self._shifts.get_open_by_user(command.user_id)
+        shift = await self._shifts.lock_open_by_user(command.user_id)
         if shift is None:
             raise NoOpenShiftError
         lines = validated_payment_lines(command.lines)

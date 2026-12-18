@@ -1,0 +1,72 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.filter {
+  flex: 1 1 10rem;
+  min-width: 9rem;
+}
+
+/* A shortfall: the row (or card) is tinted red on top of the red text of its difference. */
+.shortfall {
+  background: var(--color-danger-50);
+}
+
+.shortfall td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-danger-600);
+}
+
+.cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.card.shortfall {
+  border-color: var(--color-danger-300);
+  background: var(--color-danger-50);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cardMeta {
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.amounts dt {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.amounts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}

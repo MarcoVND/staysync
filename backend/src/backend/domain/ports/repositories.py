@@ -5,7 +5,13 @@ from decimal import Decimal
 
 from backend.domain.auth import LoginAttemptWindow
 from backend.domain.availability import RoomBooking
-from backend.domain.cash import CashShift
+from backend.domain.cash import (
+    CashCutRow,
+    CashShift,
+    CashShiftFilters,
+    CashShiftSummary,
+    ShiftPayment,
+)
 from backend.domain.enums import (
     AuthTokenPurpose,
     CancellationType,
@@ -558,6 +564,46 @@ class CashShiftRepository(ABC):
         self, user_id: int, location_id: int, opening_float: Decimal, opened_at: datetime
     ) -> CashShift:
         """Persist an open shift. Raises OpenShiftAlreadyExistsError if the user already has one."""
+
+    @abstractmethod
+    async def lock_open_by_user(self, user_id: int) -> CashShift | None:
+        """The user's open shift, locked against closing until the end of the transaction.
+
+        Registering a payment uses it: a shift that is being closed makes the payment wait, and
+        once closed it is no longer found, so a closed shift never receives a payment.
+        """
+
+    @abstractmethod
+    async def lock_by_id(self, shift_id: int) -> CashShift | None:
+        """The shift (open or closed) locked (`FOR UPDATE`) until the end of the transaction; None if it is not of this hotel."""
+
+    @abstractmethod
+    async def get_by_id(self, shift_id: int) -> CashShift | None:
+        """The shift (open or closed); None if it does not exist or is another hotel's."""
+
+    @abstractmethod
+    async def close(
+        self, shift_id: int, counted_cash: Decimal, notes: str | None, closed_at: datetime
+    ) -> None:
+        """Save the cut: counted cash, notes and closing moment together."""
+
+
+class CashShiftReader(ABC):
+    """Reads the cut of the shifts of the hotel (`v_cash_shift_summary`) and their payments (HU-23)."""
+
+    @abstractmethod
+    async def get_summary(self, shift_id: int) -> CashShiftSummary | None:
+        """Totals by method, expected cash and difference of the shift; None if it is not of this hotel."""
+
+    @abstractmethod
+    async def list_payments(self, shift_id: int) -> Sequence[ShiftPayment]:
+        """The payments received in the shift, oldest first, with their lines by method."""
+
+    @abstractmethod
+    async def search_closed(
+        self, filters: CashShiftFilters, page_request: PageRequest
+    ) -> Page[CashCutRow]:
+        """The closed shifts that match every filter, the most recently closed first."""
 
 
 class PaymentRepository(ABC):

@@ -16,7 +16,7 @@ export const PATH_MODULES = {
   '/habitaciones': ['front_desk'],
   '/limpieza': ['front_desk'],
   '/caja': ['cash_register'],
-  '/caja/mi-turno': ['cash_register'],
+  '/caja/cortes': ['cash_register'],
   '/comprobantes/:id': ['cash_register'],
   '/mantenimiento': ['front_desk'],
   '/reportes': ['reports'],
