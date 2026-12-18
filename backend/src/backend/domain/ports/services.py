@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 
+from backend.domain.realtime import RealtimeEvent
 from backend.domain.tokens import IssuedToken, TokenClaims, TokenType
 
 
@@ -59,3 +61,11 @@ class DatabaseHealthCheck(ABC):
     @abstractmethod
     async def is_available(self) -> bool:
         """True when the database answers a trivial query; never raises."""
+
+
+class RealtimeEventPublisher(ABC):
+    """Tells the open screens of a hotel that something changed (TEC-13 implements the transport)."""
+
+    @abstractmethod
+    async def publish(self, events: Sequence[RealtimeEvent]) -> None:
+        """Send the events. It runs after the transaction is committed and must never raise."""

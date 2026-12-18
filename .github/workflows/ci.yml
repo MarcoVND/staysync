@@ -65,8 +65,13 @@ jobs:
       - name: Mypy
         run: uv run mypy src
 
-      - name: Pytest
-        run: uv run pytest
+      # Each xdist worker uses its own database cloned from a migrated template (tests/integration/database_provisioning.py).
+      - name: Pytest (parallel)
+        run: uv run pytest -n auto -m "not perf"
+
+      # Timing tests run alone: under parallel load their budget is meaningless.
+      - name: Pytest (perf, serial)
+        run: uv run pytest -m perf
 
   frontend:
     runs-on: ubuntu-latest

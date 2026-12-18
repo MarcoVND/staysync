@@ -5,6 +5,8 @@ import { Destination } from '../availability/Destination'
 import { cashShiftRecord } from '../cash/cash-test-helpers'
 import { receiptRecord } from '../payments/payments-test-helpers'
 import { Component as ReservationDetailPage } from './ReservationDetailPage'
+import type { ExtraCharge } from '../extra-charges/extra-charges-api'
+import type { ReservationCharge } from './reservation-charges-api'
 import type { ReservationDetail, StatusChange } from './reservations-api'
 
 export function reservationDetail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
@@ -81,16 +83,23 @@ export function statusChange(overrides: Partial<StatusChange> = {}): StatusChang
 export function detailApi(options: {
   reservation: () => ReservationDetail
   history?: StatusChange[]
+  charges?: () => ReservationCharge[]
+  catalog?: ExtraCharge[]
   onPost?: RequestHandler
 }): RequestHandler {
   return (path, init) => {
     if (path === '/reservaciones/44') return options.reservation()
     if (path === '/reservaciones/44/historial') return options.history ?? [statusChange()]
     if (path === '/reservaciones/44/correos') return []
+    if (path === '/cargos-extra') return options.catalog ?? []
+    if (path === '/reservaciones/44/cargos' && init?.method !== 'POST') {
+      return options.charges?.() ?? []
+    }
     const postPaths = [
       '/reservaciones/44/regresar-estado',
       '/reservaciones/44/cancelar',
       '/reservaciones/44/no-show',
+      '/reservaciones/44/cargos',
     ]
     if (postPaths.includes(path) && init?.method === 'POST') {
       return options.onPost?.(path, init)
@@ -120,6 +129,8 @@ export function renderReservationDetail(search = '') {
           </>
         ),
         '/reservaciones/:id/reprogramar': <Destination title="Reprogramar reservación" />,
+        '/reservaciones/:id/check-in': <Destination title="Check-in de la reservación" />,
+        '/reservaciones/:id/check-out': <Destination title="Check-out de la reservación" />,
         '/huespedes/:id': <Destination title="Huésped" />,
         '/comprobantes/:id': <Destination title="Comprobante" />,
       },

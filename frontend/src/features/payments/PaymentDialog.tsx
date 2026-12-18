@@ -56,6 +56,8 @@ export interface PaymentDialogProps {
   balanceDue?: string
   /** The deposit that confirms the reservation: with it covered, the dialog says it will be confirmed. */
   depositToConfirm?: string
+  /** The people of the check-in in progress (HU-18): the total may then reach the extra person charge. */
+  checkInGuests?: { reservation_room_id: number; guests: number }[]
   /** Called once the payment is saved, with the receipt (the host can refresh its data). */
   onPaid?: (payment: RegisteredPayment) => void
 }
@@ -83,6 +85,7 @@ function PaymentDialogContent({
   suggestedAmount,
   balanceDue,
   depositToConfirm,
+  checkInGuests,
   onPaid,
 }: PaymentDialogProps) {
   const navigate = useNavigate()
@@ -108,7 +111,11 @@ function PaymentDialogContent({
 
   const payment = useMutation({
     mutationFn: (): Promise<RegisteredPayment> =>
-      registerPayment(reservation.id, { concept, lines: lines.map(lineToInput) }),
+      registerPayment(reservation.id, {
+        concept,
+        lines: lines.map(lineToInput),
+        ...(checkInGuests ? { check_in_guests: checkInGuests } : {}),
+      }),
     onSuccess: async (registered) => {
       setPaid(registered)
       onPaid?.(registered)

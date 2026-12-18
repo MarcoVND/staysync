@@ -11,6 +11,7 @@ from backend.domain.reservations import (
     StatusChange,
     allowed_actions,
     hotel_local_date,
+    is_check_in_due,
     is_no_show_due,
     previous_status,
 )
@@ -37,7 +38,7 @@ class ReservationView:
 class GetReservation:
     """The detail screen: the API says which actions the current status allows, the screen shows only those.
 
-    Registering a payment also needs something left to pay, and No-show only appears from the
+    Registering a payment also needs something left to pay, and No-show and check-in only appear from the
     check-in day (the earliest arrival of the rooms) on the calendar of the hotel's time zone.
     """
 
@@ -68,6 +69,9 @@ class GetReservation:
             case ReservationAction.MARK_NO_SHOW:
                 check_in = min((room.check_in_date for room in detail.rooms), default=None)
                 return check_in is not None and is_no_show_due(check_in, today)
+            case ReservationAction.CHECK_IN:
+                check_in = min((room.check_in_date for room in detail.rooms), default=None)
+                return check_in is not None and is_check_in_due(check_in, today)
             case _:
                 return True
 

@@ -18,6 +18,11 @@ from sqlalchemy.pool import NullPool
 
 from backend.domain.access import Module
 from backend.domain.users import UserRole
+from tests.integration.database_provisioning import (
+    current_xdist_worker,
+    database_url_for_worker,
+    provision_worker_database,
+)
 from tests.integration.tenancy import TenantHotel, TenantUser, TwoHotels
 from tests.integration.tenant_test_router import build_tenant_test_router
 from tests.unit.fakes import FakeClock
@@ -50,6 +55,14 @@ for _database_url in (APP_DATABASE_URL, PLATFORM_DATABASE_URL, OWNER_DATABASE_UR
             "Integration tests truncate every table. The STAYSYNC_*DATABASE_URL variables must "
             "point to a database whose name ends in '_test'."
         )
+
+# With pytest-xdist every worker has its own database (`<base>_gw0`...), created from a template in
+# `migrated_database`; without xdist the URLs are used as they are.
+XDIST_WORKER = current_xdist_worker()
+BASE_OWNER_DATABASE_URL = OWNER_DATABASE_URL
+APP_DATABASE_URL = database_url_for_worker(APP_DATABASE_URL, XDIST_WORKER)
+PLATFORM_DATABASE_URL = database_url_for_worker(PLATFORM_DATABASE_URL, XDIST_WORKER)
+OWNER_DATABASE_URL = database_url_for_worker(OWNER_DATABASE_URL, XDIST_WORKER)
 
 # The CLI commands and the app settings read the databases from the environment.
 os.environ["STAYSYNC_DATABASE_URL"] = APP_DATABASE_URL
@@ -90,13 +103,21 @@ def prepare_database() -> None:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def migrated_database() -> None:
-    """Apply the migrations once per run, using the same code path as `staysync-migrate`.
+def migrated_database(worker_id: str, testrun_uid: str) -> None:
+    """Leave the test database migrated, using the same code path as `staysync-migrate`.
+
+    Without xdist it migrates the configured database. With xdist, each worker gets its own database
+    cloned from a template that is migrated once per run.
 
     This fixture is synchronous on purpose: Alembic's async env runs its own event loop,
     which cannot be started inside a running one.
     """
-    prepare_database()
+    if worker_id == "master":
+        prepare_database()
+        return
+    provision_worker_database(
+        BASE_OWNER_DATABASE_URL, worker_id, testrun_uid, APP_PASSWORD, PLATFORM_PASSWORD
+    )
 
 
 @pytest.fixture

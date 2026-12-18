@@ -1,29 +1,47 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
 from backend.api.access_control import require_module
 from backend.api.dependencies import (
     RequestContext,
+    get_add_reservation_charge,
     get_cancel_reservation,
+    get_check_in_reservation,
+    get_check_out_reservation,
     get_create_reservation,
     get_current_user,
+    get_get_account_statement,
     get_get_rescheduling_window,
     get_get_reservation,
+    get_list_reservation_charges,
     get_list_reservation_emails,
     get_list_reservation_status_history,
     get_list_reservations,
     get_mark_reservation_no_show,
     get_modify_reservation,
+    get_quote_check_in,
     get_quote_reschedule,
     get_quote_reservation,
     get_quote_stay_change,
+    get_realtime_event_publisher,
     get_request_context,
     get_reschedule_reservation,
     get_rollback_reservation_status,
 )
+from backend.api.schemas.check_in import (
+    CheckedInResponse,
+    CheckInQuoteResponse,
+    CheckInRequest,
+    QuoteCheckInRequest,
+)
+from backend.api.schemas.check_out import AccountStatementResponse, CheckedOutResponse
 from backend.api.schemas.emails import SentEmailResponse
+from backend.api.schemas.reservation_charges import (
+    AddReservationChargeRequest,
+    ReservationChargeResponse,
+)
 from backend.api.schemas.reservation_details import (
     CancelReservationRequest,
     MarkNoShowRequest,
@@ -44,18 +62,25 @@ from backend.api.schemas.reservations import (
 )
 from backend.application.emails import ListReservationEmails
 from backend.application.reservations import (
+    AddReservationCharge,
     CancelReservation,
     CancelReservationCommand,
+    CheckInReservation,
+    CheckOutCommand,
+    CheckOutReservation,
     CreateReservation,
     CreateReservationCommand,
+    GetAccountStatement,
     GetReschedulingWindow,
     GetReservation,
+    ListReservationCharges,
     ListReservations,
     ListReservationStatusHistory,
     MarkNoShowCommand,
     MarkReservationNoShow,
     ModifyReservation,
     ModifyReservationCommand,
+    QuoteCheckIn,
     QuoteReschedule,
     QuoteReservation,
     QuoteStayChange,
@@ -70,6 +95,7 @@ from backend.domain.enums import ReservationStatus
 from backend.domain.errors import FieldValidationError
 from backend.domain.guests.search import search_terms
 from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
+from backend.domain.ports import RealtimeEventPublisher
 from backend.domain.reservations import ReservationFilters, ReservationSort
 from backend.domain.users import User
 
@@ -365,3 +391,122 @@ async def modify_reservation(
         )
     )
     return ModifiedReservationResponse.from_modified(modified)
+
+
+@router.post("/{reservation_id}/checkin/cotizar", response_model=CheckInQuoteResponse)
+async def quote_check_in(
+    reservation_id: int,
+    body: QuoteCheckInRequest,
+    quote_use_case: Annotated[QuoteCheckIn, Depends(get_quote_check_in)],
+) -> CheckInQuoteResponse:
+    """The extra person charge, the new total, what is paid and what is left for these people; saves nothing.
+
+    409 `check_in_not_allowed` unless «Confirmada», 409 `check_in_too_early` before the check-in day,
+    422 next to `guests` above the maximum capacity of a room.
+    """
+    return CheckInQuoteResponse.from_quote(
+        await quote_use_case.execute(body.to_command(reservation_id))
+    )
+
+
+@router.post("/{reservation_id}/checkin", response_model=CheckedInResponse)
+async def check_in_reservation(
+    reservation_id: int,
+    body: CheckInRequest,
+    check_in_use_case: Annotated[CheckInReservation, Depends(get_check_in_reservation)],
+    get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> CheckedInResponse:
+    """Checks the guest in: identification, people, real arrival (now by default), extra person charge.
+
+    409 `balance_due` unless what is paid covers the total with the extra person charge (pay first, with
+    `check_in_guests` in the payment); 409 `room_out_of_service` if a room is «Fuera de servicio»; 409 `check_in_not_allowed`; 409 `check_in_too_early`; 422 on the
+    identification, the arrival (`arrived_at`) and the people (`guests`). The rooms become «Ocupada», the
+    reservation «En estancia»; the real-time events go out after the commit.
+    """
+    checked_in = await check_in_use_case.execute(
+        body.to_check_in_command(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    background_tasks.add_task(publisher.publish, checked_in.events)
+    reservation = await get_reservation_use_case.execute(reservation_id)
+    return CheckedInResponse.from_checked_in(
+        checked_in, ReservationDetailResponse.from_view(reservation)
+    )
+
+
+@router.get("/{reservation_id}/cargos", response_model=list[ReservationChargeResponse])
+async def list_reservation_charges(
+    reservation_id: int,
+    list_use_case: Annotated[ListReservationCharges, Depends(get_list_reservation_charges)],
+) -> list[ReservationChargeResponse]:
+    """The extra charges of the account, the oldest first: description, room, quantity, unit, subtotal, who and when. 404 if the reservation does not exist."""
+    return [
+        ReservationChargeResponse.from_charge(charge)
+        for charge in await list_use_case.execute(reservation_id)
+    ]
+
+
+@router.post(
+    "/{reservation_id}/cargos",
+    response_model=ReservationChargeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_reservation_charge(
+    reservation_id: int,
+    body: AddReservationChargeRequest,
+    add_use_case: Annotated[AddReservationCharge, Depends(get_add_reservation_charge)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> ReservationChargeResponse:
+    """Adds an extra charge to a stay: from the catalog (`extra_charge_type_id`, its suggested amount unless `unit_amount` adjusts it) or free (description and amount).
+
+    409 `charge_not_allowed` unless the reservation is «En estancia»; 404 if the catalog charge is unknown;
+    422 next to `quantity` (above 0), `unit_amount` (not negative), `description` (required without a
+    catalog charge) or `reservation_room_id` (a room of this reservation).
+    """
+    added = await add_use_case.execute(
+        body.to_command(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    background_tasks.add_task(publisher.publish, added.events)
+    return ReservationChargeResponse.from_charge(added.charge)
+
+
+@router.get("/{reservation_id}/estado-cuenta", response_model=AccountStatementResponse)
+async def get_account_statement(
+    reservation_id: int,
+    statement_use_case: Annotated[GetAccountStatement, Depends(get_get_account_statement)],
+) -> AccountStatementResponse:
+    """The full account: lodging per night and room, extra charges, payments with their methods and the totals.
+
+    `late_checkout_suggestion` is the catalog charge `late_checkout` when the stay is «En estancia», it is past the
+    check-out time of the hotel on the departure day (or the departure day passed), the charge is active and the
+    account does not carry it yet. It is only a suggestion: the screen adds it with the charges endpoint. 404 if
+    the reservation does not exist.
+    """
+    return AccountStatementResponse.from_statement(await statement_use_case.execute(reservation_id))
+
+
+@router.post("/{reservation_id}/checkout", response_model=CheckedOutResponse)
+async def check_out_reservation(
+    reservation_id: int,
+    check_out_use_case: Annotated[CheckOutReservation, Depends(get_check_out_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_current_user)],
+    context: Annotated[RequestContext, Depends(get_request_context)],
+) -> CheckedOutResponse:
+    """Closes the stay: the reservation is «Finalizada», its rooms «Sucia» and housekeeping gets a pending task per room.
+
+    409 `balance_due` unless the balance is $0 (charge it first with the payments endpoint); 409
+    `check_out_not_allowed` unless «En estancia». The real-time events go out after the commit.
+    """
+    checked_out = await check_out_use_case.execute(
+        CheckOutCommand(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    background_tasks.add_task(publisher.publish, checked_out.events)
+    return CheckedOutResponse.from_checked_out(checked_out)

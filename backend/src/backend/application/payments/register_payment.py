@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import Protocol
 
 from backend.application.emails import GuestNotifier
 from backend.application.shared.require_found import require_found
@@ -26,6 +27,7 @@ from backend.domain.ports import (
     PaymentRepository,
     ReservationRepository,
 )
+from backend.domain.reservations import RoomGuests
 
 ZERO = Decimal("0.00")
 
@@ -38,12 +40,23 @@ class RegisterPaymentCommand:
     concept: PaymentConcept
     lines: Sequence[PaymentLine]
     ip_address: str | None = None
+    # HU-18: the people the check-in screen shows. The payment may then also cover the extra person
+    # charge the check-in will add (see `CheckInAllowance`), so the guest pays before the check-in.
+    check_in_guests: Sequence[RoomGuests] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class RegisteredPayment:
     receipt: Receipt
     reservation_confirmed: bool
+
+
+class CheckInAllowance(Protocol):
+    """What a «Confirmada» reservation will still be charged when it checks in with these people (HU-18)."""
+
+    async def additional_charge_total(
+        self, reservation_id: int, guests: Sequence[RoomGuests]
+    ) -> Decimal: ...
 
 
 class RegisterPayment:
@@ -59,6 +72,8 @@ class RegisterPayment:
     4. the receipt number of the hotel (TEC-11) is taken and the payment saved with the clock time;
     5. if the reservation waited for its deposit and the payment covers it, it becomes `confirmed`
        (`confirmed_at` saved, hold cleared) and the confirmation email is queued when the guest has one.
+    The total may exceed the balance by the extra person charge of a check-in in progress
+    (`check_in_guests`, only for a «Confirmada» reservation): the charge is added when it checks in.
     Any error rolls everything back, including the receipt number taken.
     """
 
@@ -71,7 +86,9 @@ class RegisterPayment:
         notifier: GuestNotifier,
         audit_log: AuditLog,
         clock: Clock,
+        check_in_allowance: CheckInAllowance | None = None,
     ) -> None:
+        self._check_in_allowance = check_in_allowance
         self._shifts = shifts
         self._payments = payments
         self._reservations = reservations
@@ -89,7 +106,7 @@ class RegisterPayment:
             "reservation", await self._payments.lock_reservation_account(command.reservation_id)
         )
         total = sum((line.amount for line in lines), ZERO)
-        self._ensure_can_be_charged(account, total)
+        self._ensure_can_be_charged(account, total, await self._check_in_extra(account, command))
 
         now = self._clock.now()
         receipt_number = await self._numbers.next_receipt_number(command.hotel_id)
@@ -126,14 +143,30 @@ class RegisterPayment:
         receipt = require_found("payment", await self._payments.get_receipt(payment_id))
         return RegisteredPayment(receipt=receipt, reservation_confirmed=confirmed)
 
+    async def _check_in_extra(
+        self, account: ReservationAccount, command: RegisterPaymentCommand
+    ) -> Decimal:
+        if (
+            self._check_in_allowance is None
+            or command.check_in_guests is None
+            or account.status is not ReservationStatus.CONFIRMED
+        ):
+            return ZERO
+        return await self._check_in_allowance.additional_charge_total(
+            account.reservation_id, command.check_in_guests
+        )
+
     @staticmethod
-    def _ensure_can_be_charged(account: ReservationAccount, total: Decimal) -> None:
+    def _ensure_can_be_charged(
+        account: ReservationAccount, total: Decimal, check_in_extra: Decimal
+    ) -> None:
         if not account.is_payable:
             raise ReservationNotPayableError
-        if total > account.balance_due:
+        payable = account.balance_due + check_in_extra
+        if total > payable:
             raise FieldValidationError(
                 "lines",
-                f"El total no puede rebasar el saldo pendiente de {format_pesos(account.balance_due)}",
+                f"El total no puede rebasar el saldo pendiente de {format_pesos(payable)}",
             )
 
     async def _confirm(

@@ -6,7 +6,10 @@ import {
   CalendarClock,
   Clock,
   HandCoins,
+  LogIn,
+  LogOut,
   Pencil,
+  Plus,
   TriangleAlert,
   Undo2,
   UserX,
@@ -25,6 +28,7 @@ import { formatDateTime, formatMxn } from '../../shared/format'
 import { Notice } from '../../shared/standalone'
 import { PaymentDialog } from '../payments/PaymentDialog'
 import type {
+  ReservationCheckedInState,
   ReservationModifiedState,
   ReservationRescheduledState,
 } from './reservation-modified-state'
@@ -36,6 +40,7 @@ import {
   SOURCE_LABELS,
   type ReservationDetail,
 } from './reservations-api'
+import { AddChargeDialog } from './AddChargeDialog'
 import { CancelReservationDialog } from './CancelReservationDialog'
 import { MarkNoShowDialog } from './MarkNoShowDialog'
 import { RollbackStatusDialog } from './RollbackStatusDialog'
@@ -70,6 +75,24 @@ function changeNotice(state: unknown): { message: string; guestNotified: boolean
   return null
 }
 
+const CHECKED_IN_MESSAGE =
+  'Check-in completado: la reservación está En estancia y sus habitaciones, Ocupadas.'
+
+/** The notice the check-in screen (HU-18) leaves in the navigation state when it completes. */
+function checkedInNotice(state: unknown): { additionalCharge: string } | null {
+  if (typeof state !== 'object' || state === null || !('reservationCheckedIn' in state)) return null
+  const { reservationCheckedIn } = state as ReservationCheckedInState
+  return typeof reservationCheckedIn.additionalCharge === 'string' ? reservationCheckedIn : null
+}
+
+const CHECKED_OUT_MESSAGE =
+  'Check-out completado: la reservación está Finalizada, las habitaciones quedaron Sucias y limpieza tiene su tarea pendiente.'
+
+/** The notice the check-out screen (HU-20) leaves in the navigation state when it completes. */
+function checkedOutNotice(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'reservationCheckedOut' in state
+}
+
 /** The deposit still to cover, never negative. */
 function pendingDeposit(reservation: ReservationDetail): string {
   const pending = Number(reservation.account.deposit_required) - Number(reservation.account.paid_total)
@@ -89,7 +112,11 @@ export function Component() {
   const [rollbackOpen, setRollbackOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [noShowOpen, setNoShowOpen] = useState(false)
-  const modified = changeNotice(useLocation().state)
+  const [addChargeOpen, setAddChargeOpen] = useState(false)
+  const locationState = useLocation().state as unknown
+  const modified = changeNotice(locationState)
+  const checkedIn = checkedInNotice(locationState)
+  const checkedOut = checkedOutNotice(locationState)
   const navigate = useNavigate()
 
   const reservation = useQuery({
@@ -163,10 +190,32 @@ export function Component() {
                   (modified.guestNotified ? GUEST_NOTIFIED_MESSAGE : GUEST_NOT_NOTIFIED_MESSAGE)}
               </Notice>
             )}
+            {checkedIn && (
+              <Notice icon={CircleCheck} tone="success" role="status">
+                {CHECKED_IN_MESSAGE +
+                  (Number(checkedIn.additionalCharge) > 0
+                    ? ` Se agregó el cargo por persona extra de ${formatMxn(checkedIn.additionalCharge)}.`
+                    : '')}
+              </Notice>
+            )}
+            {checkedOut && (
+              <Notice icon={CircleCheck} tone="success" role="status">
+                {CHECKED_OUT_MESSAGE}
+              </Notice>
+            )}
             <ReservationHeader
               reservation={detail}
+              onCheckOut={() => {
+                void navigate(`/reservaciones/${String(detail.id)}/check-out`)
+              }}
+              onCheckIn={() => {
+                void navigate(`/reservaciones/${String(detail.id)}/check-in`)
+              }}
               onRegisterPayment={() => {
                 setPaymentOpenedByHand(true)
+              }}
+              onAddCharge={() => {
+                setAddChargeOpen(true)
               }}
               onRollback={() => {
                 setRollbackOpen(true)
@@ -227,6 +276,13 @@ export function Component() {
                 }
               />
             )}
+            {detail.allowed_actions.includes('add_charge') && (
+              <AddChargeDialog
+                open={addChargeOpen}
+                onOpenChange={setAddChargeOpen}
+                reservation={detail}
+              />
+            )}
             {detail.allowed_actions.includes('cancel') && (
               <CancelReservationDialog
                 open={cancelOpen}
@@ -272,6 +328,9 @@ function BackLink() {
 interface ReservationHeaderProps {
   reservation: ReservationDetail
   onRegisterPayment: () => void
+  onCheckIn: () => void
+  onCheckOut: () => void
+  onAddCharge: () => void
   onRollback: () => void
   onCancel: () => void
   onNoShow: () => void
@@ -282,6 +341,9 @@ interface ReservationHeaderProps {
 function ReservationHeader({
   reservation,
   onRegisterPayment,
+  onCheckIn,
+  onCheckOut,
+  onAddCharge,
   onRollback,
   onCancel,
   onNoShow,
@@ -335,6 +397,21 @@ function ReservationHeader({
         {can('register_payment') && (
           <Button icon={HandCoins} onClick={onRegisterPayment}>
             Registrar pago
+          </Button>
+        )}
+        {can('check_in') && (
+          <Button icon={LogIn} onClick={onCheckIn}>
+            Hacer check-in
+          </Button>
+        )}
+        {can('check_out') && (
+          <Button icon={LogOut} onClick={onCheckOut}>
+            Check-out
+          </Button>
+        )}
+        {can('add_charge') && (
+          <Button variant="secondary" icon={Plus} onClick={onAddCharge}>
+            Agregar cargo
           </Button>
         )}
         {can('modify') && (

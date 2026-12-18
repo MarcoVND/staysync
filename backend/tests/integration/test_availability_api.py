@@ -526,6 +526,7 @@ class StatementCounter:
         self.count += 1
 
 
+@pytest.mark.perf
 async def test_a_hotel_of_30_rooms_and_60_days_answers_fast_with_a_constant_number_of_queries(
     client: httpx.AsyncClient,
     manager_headers: dict[str, str],
