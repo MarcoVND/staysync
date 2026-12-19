@@ -62,11 +62,21 @@ class CheckOutRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenedCleaningTask:
+    task_id: int
+    room_id: int
+
+
+@dataclass(frozen=True, slots=True)
 class CheckOutResult:
     """The rooms left «Sucia» and, of them, the ones that got a new cleaning task (the others reused the open one)."""
 
     dirty_room_ids: tuple[int, ...]
-    new_task_room_ids: tuple[int, ...]
+    new_tasks: tuple[OpenedCleaningTask, ...]
+
+    @property
+    def new_task_room_ids(self) -> tuple[int, ...]:
+        return tuple(task.room_id for task in self.new_tasks)
 
 
 def ensure_can_check_out(status: ReservationStatus, balance_due: Decimal) -> None:

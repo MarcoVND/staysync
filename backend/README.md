@@ -36,6 +36,7 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_LOGIN_MAX_ATTEMPTS` / `STAYSYNC_LOGIN_ATTEMPT_WINDOW_MINUTES` | `5` / `15` | Intentos fallidos permitidos por correo e IP dentro de la ventana |
 | `STAYSYNC_RESEND_API_KEY` | — | (opcional) Clave de Resend. Vacía: el worker usa el envío por consola (solo escribe el correo en su log) |
 | `STAYSYNC_EMAIL_FROM` | — | Dirección remitente (dominio verificado en Resend); obligatoria si hay clave. El nombre que se ve es el del hotel |
+| `STAYSYNC_REALTIME_HEARTBEAT_INTERVAL_SECONDS` | `25` | Segundos entre los `: ping` del canal de eventos `/api/eventos` |
 | `STAYSYNC_EMAIL_WORKER_INTERVAL_SECONDS` | `15` | Segundos entre pasadas del worker de correos |
 | `STAYSYNC_EMAIL_WORKER_BATCH_SIZE` | `20` | Correos que toma el worker por hotel y pasada |
 | `STAYSYNC_EMAIL_REQUEST_TIMEOUT_SECONDS` | `10` | Tiempo máximo de cada petición a Resend |
@@ -491,6 +492,78 @@ pre-lanzamiento y su autor desaconseja usarla en producción).
 docker compose logs -f scheduler
 docker compose up -d --scale scheduler=2   # la segunda réplica queda en espera
 ```
+
+## Tiempo real (TEC-13)
+
+Las pantallas abiertas se actualizan solas con un canal de eventos del servidor (SSE) por hotel.
+
+### Canal `GET /api/eventos`
+
+- Requiere sesión (`Authorization: Bearer`, 401 sin ella). **No es `EventSource`**: ese API del navegador no
+  manda encabezados, y la sesión de la app es un token de acceso en `Authorization` (nunca va en la URL,
+  porque quedaría en los registros de acceso y del proxy). El frontend lee el canal con `fetch` en streaming.
+- Responde `Content-Type: text/event-stream` con `Cache-Control: no-cache` y `X-Accel-Buffering: no`. El
+  `nginx` del frontend tiene un `location = /api/eventos` sin buffering y con `proxy_read_timeout 1h`.
+- Cada evento lleva `id`, `event` y `data` (una línea de JSON). Los comentarios `: connected` (al abrir) y
+  `: ping` (latido cada 25 s, configurable con `STAYSYNC_REALTIME_HEARTBEAT_INTERVAL_SECONDS`) los ignoran
+  los clientes.
+- El stream termina cuando vence el token de acceso (15 min): el cliente reconecta con el token renovado, así
+  que una sesión revocada o vencida no sigue escuchando. También termina si el listener del proceso pierde su
+  conexión (pudo perder eventos): el cliente reconecta y vuelve a consultar todo.
+- Cada usuario recibe solo los eventos de su hotel. El personal de limpieza recibe solo los que mencionan su
+  locación (`users.location_id`) en `location_ids`; los eventos sin locación (por ejemplo `reservation.changed`)
+  no le llegan.
+
+### Eventos y payload
+
+`data` de cada evento (el cliente vuelve a consultar la API; no viajan entidades completas):
+
+```json
+{
+  "id": "e3b0c44298fc1c149afbf4c8996fb924",
+  "type": "room.status_changed",
+  "hotel_id": 1,
+  "location_ids": [3],
+  "entity_id": 12,
+  "data": {"status": "dirty", "room_id": 12},
+  "truncated": false
+}
+```
+
+| `type` | `entity_id` | `data` | `location_ids` | Lo emiten |
+|---|---|---|---|---|
+| `reservation.changed` | reservación | `status` (si se conoce) | vacío | crear, modificar, reprogramar, cancelar, no-show, regresar estado, pagos, cargos, check-in y check-out |
+| `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada) y check-out (sucia) |
+| `cleaning_task.changed` | tarea de limpieza | `status`, `room_id` | locación de la habitación | check-out (tarea `pending` nueva) |
+| `notification.created` | notificación | vacío | locaciones afectadas | nadie todavía: punto de extensión de HU-46 |
+
+`truncated: true` indica que el payload se redujo (sin `data` ni `location_ids`) para respetar el límite de
+8000 bytes de `NOTIFY`; el personal lo recibe y limpieza no.
+
+### Cómo funciona
+
+1. **Publicar** (`PostgresRealtimeEventPublisher`): los casos de uso devuelven sus eventos y el router los
+   publica con `pg_notify('staysync_events', json)` **dentro de la transacción de la petición**. PostgreSQL
+   entrega el NOTIFY solo al hacer commit y lo descarta en un rollback, así que una pantalla nunca se entera
+   de un cambio que no ocurrió ni se pierde uno que sí (no hay ventana entre el commit y una segunda
+   conexión). El publicador completa `location_ids` de los eventos de habitación leyendo `rooms`.
+2. **Escuchar** (`PostgresEventListener`): un solo listener por proceso, con una conexión asyncpg dedicada
+   (`LISTEN staysync_events`) que arranca en el `lifespan`. No lee tablas, por eso usa el rol de la API
+   (`STAYSYNC_DATABASE_URL`, `staysync_app`). Si la conexión cae (o deja de contestar su `SELECT 1` cada 30 s)
+   termina los streams del proceso y reconecta con espera creciente (1 s a 30 s). Varios procesos de la API
+   reciben cada NOTIFY.
+3. **Repartir** (`EventHub`): una `asyncio.Queue` por conexión SSE, con el filtro por hotel y por locación
+   (`RealtimeAudience`). Una conexión lenta pierde sus eventos más viejos, no los nuevos.
+
+Para cerrar limpio, uvicorn corre con `--timeout-graceful-shutdown 10` (los streams abiertos no frenan el apagado).
+
+### Frontend
+
+`RealtimeProvider` (en el shell autenticado) abre el canal, invalida las consultas por evento
+(`shared/realtime/query-invalidation.ts`), reintenta con espera exponencial (1 s a 30 s, con jitter) y, mientras
+el canal está caído, las pantallas hacen polling cada 30 s (`useFallbackPolling`). Sin internet
+(`navigator.onLine`) se muestra el aviso «Sin conexión: no se pueden hacer cambios» y los botones que guardan
+(`Button type="submit"` o `requiresConnection`) se deshabilitan.
 
 ## Ejecutar los tests
 

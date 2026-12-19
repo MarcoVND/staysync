@@ -3,11 +3,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
+from backend.api.dependencies import get_event_hub
 from backend.api.error_handlers import register_error_handlers
 from backend.api.routers import (
     auth,
     availability,
     cash,
+    events,
     extra_charges,
     guests,
     health,
@@ -24,6 +26,7 @@ from backend.api.routers import (
     users,
 )
 from backend.infrastructure.config import get_settings
+from backend.infrastructure.realtime import PostgresEventListener
 from backend.infrastructure.version import get_application_version
 
 API_PREFIX = "/api"
@@ -49,14 +52,22 @@ def create_api_router() -> APIRouter:
     api_router.include_router(cash.router)
     api_router.include_router(payments.router)
     api_router.include_router(panel.router)
+    api_router.include_router(events.router)
     return api_router
 
 
 @asynccontextmanager
 async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
     # Fail at startup, not on the first login, if a token secret is missing or weak.
-    get_settings().require_token_secrets()
-    yield
+    settings = get_settings()
+    settings.require_token_secrets()
+    # One listener per process: it feeds the hub the open event streams read from (TEC-13).
+    listener = PostgresEventListener(settings.database_url, get_event_hub())
+    await listener.start()
+    try:
+        yield
+    finally:
+        await listener.stop()
 
 
 def create_app() -> FastAPI:

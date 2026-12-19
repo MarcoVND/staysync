@@ -123,7 +123,7 @@ export function Component() {
                         Desactivar
                       </Button>
                     ) : (
-                      <Button
+                      <Button requiresConnection
                         variant="secondary"
                         icon={UserCheck}
                         loading={reactivation.isPending}

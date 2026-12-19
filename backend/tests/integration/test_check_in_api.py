@@ -324,6 +324,8 @@ async def test_check_in_records_everything_in_one_transaction(
         )
     ).status_code == 201
 
+    publisher.events.clear()  # the creation and the payment announce the reservation too
+
     response = await check_in(client, manager_headers, reservation_id, **guests)
 
     assert response.status_code == 200, response.text
@@ -399,6 +401,7 @@ async def test_check_in_is_refused_with_balance_due_and_changes_nothing(
     publisher: RecordingPublisher,
 ):
     reservation_id = await confirmed_today(client, manager_headers, session_factory, rooms.first)
+    publisher.events.clear()
 
     response = await check_in(client, manager_headers, reservation_id)
 
@@ -750,6 +753,8 @@ async def test_a_room_out_of_service_refuses_the_check_in_and_the_quote_says_so(
     await execute(
         session_factory, f"UPDATE rooms SET status = 'out_of_service' WHERE id = {rooms.first}"
     )
+
+    publisher.events.clear()
 
     quoted = await quote(client, manager_headers, reservation_id, {"rooms": []})
     response = await check_in(client, manager_headers, reservation_id)

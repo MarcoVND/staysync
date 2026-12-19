@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentProps } from 'react'
 
+import { OFFLINE_MESSAGE, useCanMutate } from '../../../connectivity'
 import { classNames } from '../../class-names'
 import { Spinner } from '../Spinner/Spinner'
 import styles from './Button.module.css'
@@ -17,6 +18,12 @@ export interface ButtonProps extends ComponentProps<'button'> {
   /** Icon before the text. */
   icon?: LucideIcon
   fullWidth?: boolean
+  /**
+   * The button saves something, so it is disabled while there is no internet. Every `type="submit"`
+   * does by default; set it on a save button that is not a submit, or `false` where the screen
+   * handles a connection error itself (login, password recovery).
+   */
+  requiresConnection?: boolean
 }
 
 export function Button({
@@ -26,11 +33,15 @@ export function Button({
   icon: Icon,
   fullWidth = false,
   type = 'button',
+  requiresConnection = type === 'submit',
   disabled,
+  title,
   className,
   children,
   ...rest
 }: ButtonProps) {
+  const canMutate = useCanMutate()
+  const offline = requiresConnection && !canMutate
   return (
     <button
       type={type}
@@ -41,7 +52,8 @@ export function Button({
         fullWidth && styles.fullWidth,
         className,
       )}
-      disabled={disabled || loading}
+      disabled={disabled || loading || offline}
+      title={offline ? OFFLINE_MESSAGE : title}
       aria-busy={loading || undefined}
       {...rest}
     >

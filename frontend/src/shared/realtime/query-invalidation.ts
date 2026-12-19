@@ -1,0 +1,36 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
+
+import type { RealtimeEvent, RealtimeEventType } from './events'
+
+/**
+ * The query-key prefixes each event makes stale. They are the roots of the key factories of each
+ * feature (`reservationQueryKeys.all`, `dailyPanelQueryKeys.all`, `availabilityQueryKeys.all`,
+ * `roomsQueryKeys.all`); `query-invalidation.test.ts` fails if a factory moves away from them.
+ */
+export const RESERVATIONS_KEY: QueryKey = ['reservations']
+export const DAILY_PANEL_KEY: QueryKey = ['daily-panel']
+// The availability search AND the calendar of rooms live under this prefix.
+export const AVAILABILITY_KEY: QueryKey = ['availability']
+export const ROOMS_KEY: QueryKey = ['rooms']
+/** Housekeeping (HU-26) must build its query keys under this prefix to refresh with its events. */
+export const CLEANING_KEY: QueryKey = ['cleaning']
+
+export const QUERY_KEYS_BY_EVENT: Record<RealtimeEventType, readonly QueryKey[]> = {
+  'reservation.changed': [RESERVATIONS_KEY, DAILY_PANEL_KEY, AVAILABILITY_KEY],
+  'room.status_changed': [ROOMS_KEY, DAILY_PANEL_KEY],
+  'cleaning_task.changed': [CLEANING_KEY, DAILY_PANEL_KEY],
+  // EXTENSION POINT (HU-46): the notification bell and its list invalidate their key here.
+  'notification.created': [],
+}
+
+/** Marks stale (and refetches, if on screen) what the event changed. */
+export function invalidateForEvent(queryClient: QueryClient, event: RealtimeEvent) {
+  for (const queryKey of QUERY_KEYS_BY_EVENT[event.type]) {
+    void queryClient.invalidateQueries({ queryKey })
+  }
+}
+
+/** After a gap in the channel events may have been missed: everything on screen is asked again. */
+export function invalidateEverything(queryClient: QueryClient) {
+  void queryClient.invalidateQueries()
+}

@@ -53,7 +53,7 @@ class CheckedOut:
     reservation_id: int
     dirty_room_ids: tuple[int, ...]
     new_task_room_ids: tuple[int, ...]
-    events: tuple[RealtimeEvent, ...]  # to publish once the transaction is committed
+    events: tuple[RealtimeEvent, ...]  # queued in the transaction: delivered on commit
 
 
 class GetAccountStatement:
@@ -108,9 +108,8 @@ class CheckOutReservation:
     3. the reservation becomes «Finalizada» with `actual_check_out_at` now, its active rooms «Sucia», every
        room gets an open cleaning task (the open one is reused) and the history entry is added;
     4. the audit log records `reservation_checked_out`.
-    The events are returned and the API publishes them after the commit: `reservation.changed`,
-    `room.status_changed` per room and `cleaning.tasks_created` per room with a new task (the extension
-    point housekeeping, HU-26, will listen to).
+    The events are returned and the API publishes them in the same transaction (delivered on commit):
+    `reservation.changed`, `room.status_changed` per room and `cleaning_task.changed` per new task.
     """
 
     def __init__(
@@ -166,10 +165,10 @@ class CheckOutReservation:
                 for room_id in result.dirty_room_ids
             ),
             *(
-                RealtimeEvent.cleaning_tasks_created(
-                    command.hotel_id, room_id, CleaningTaskStatus.PENDING
+                RealtimeEvent.cleaning_task_changed(
+                    command.hotel_id, task.task_id, task.room_id, CleaningTaskStatus.PENDING
                 )
-                for room_id in result.new_task_room_ids
+                for task in result.new_tasks
             ),
         )
         return CheckedOut(

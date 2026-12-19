@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from backend.api.access_control import require_module
 from backend.api.dependencies import (
@@ -96,6 +96,7 @@ from backend.domain.errors import FieldValidationError
 from backend.domain.guests.search import search_terms
 from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
 from backend.domain.ports import RealtimeEventPublisher
+from backend.domain.realtime import RealtimeEvent
 from backend.domain.reservations import ReservationFilters, ReservationSort
 from backend.domain.users import User
 
@@ -155,6 +156,7 @@ async def quote_reservation(
 async def create_reservation(
     body: CreateReservationRequest,
     create_reservation_use_case: Annotated[CreateReservation, Depends(get_create_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> CreatedReservationResponse:
@@ -170,6 +172,9 @@ async def create_reservation(
             new_guest=body.guest.to_values() if body.guest else None,
             ip_address=context.ip_address,
         )
+    )
+    await publisher.publish(
+        [RealtimeEvent.reservation_changed(user.hotel_id, created.id, created.status)]
     )
     return CreatedReservationResponse.from_created(created)
 
@@ -217,6 +222,7 @@ async def rollback_reservation_status(
         RollbackReservationStatus, Depends(get_rollback_reservation_status)
     ],
     get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ReservationDetailResponse:
@@ -231,9 +237,11 @@ async def rollback_reservation_status(
             ip_address=context.ip_address,
         )
     )
-    return ReservationDetailResponse.from_view(
-        await get_reservation_use_case.execute(reservation_id)
+    view = await get_reservation_use_case.execute(reservation_id)
+    await publisher.publish(
+        [RealtimeEvent.reservation_changed(user.hotel_id, reservation_id, view.detail.status)]
     )
+    return ReservationDetailResponse.from_view(view)
 
 
 @router.post("/{reservation_id}/cancelar", response_model=ReservationClosedResponse)
@@ -242,6 +250,7 @@ async def cancel_reservation(
     body: CancelReservationRequest,
     cancel_use_case: Annotated[CancelReservation, Depends(get_cancel_reservation)],
     get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ReservationClosedResponse:
@@ -258,10 +267,12 @@ async def cancel_reservation(
             ip_address=context.ip_address,
         )
     )
+    view = await get_reservation_use_case.execute(reservation_id)
+    await publisher.publish(
+        [RealtimeEvent.reservation_changed(user.hotel_id, reservation_id, view.detail.status)]
+    )
     return ReservationClosedResponse(
-        reservation=ReservationDetailResponse.from_view(
-            await get_reservation_use_case.execute(reservation_id)
-        ),
+        reservation=ReservationDetailResponse.from_view(view),
         guest_notified=cancelled.guest_notified,
     )
 
@@ -272,6 +283,7 @@ async def mark_reservation_no_show(
     body: MarkNoShowRequest,
     no_show_use_case: Annotated[MarkReservationNoShow, Depends(get_mark_reservation_no_show)],
     get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ReservationClosedResponse:
@@ -287,11 +299,12 @@ async def mark_reservation_no_show(
             ip_address=context.ip_address,
         )
     )
+    view = await get_reservation_use_case.execute(reservation_id)
+    await publisher.publish(
+        [RealtimeEvent.reservation_changed(user.hotel_id, reservation_id, view.detail.status)]
+    )
     return ReservationClosedResponse(
-        reservation=ReservationDetailResponse.from_view(
-            await get_reservation_use_case.execute(reservation_id)
-        ),
-        guest_notified=False,
+        reservation=ReservationDetailResponse.from_view(view), guest_notified=False
     )
 
 
@@ -352,6 +365,7 @@ async def reschedule_reservation(
     reservation_id: int,
     body: QuoteReservationRequest,
     reschedule_use_case: Annotated[RescheduleReservation, Depends(get_reschedule_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ModifiedReservationResponse:
@@ -369,6 +383,13 @@ async def reschedule_reservation(
             ip_address=context.ip_address,
         )
     )
+    await publisher.publish(
+        [
+            RealtimeEvent.reservation_changed(
+                user.hotel_id, reservation_id, rescheduled.change.status
+            )
+        ]
+    )
     return ModifiedReservationResponse.from_modified(rescheduled)
 
 
@@ -377,6 +398,7 @@ async def modify_reservation(
     reservation_id: int,
     body: QuoteReservationRequest,
     modify_use_case: Annotated[ModifyReservation, Depends(get_modify_reservation)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ModifiedReservationResponse:
@@ -389,6 +411,9 @@ async def modify_reservation(
             rooms=[room.to_request() for room in body.rooms],
             ip_address=context.ip_address,
         )
+    )
+    await publisher.publish(
+        [RealtimeEvent.reservation_changed(user.hotel_id, reservation_id, modified.change.status)]
     )
     return ModifiedReservationResponse.from_modified(modified)
 
@@ -416,7 +441,6 @@ async def check_in_reservation(
     check_in_use_case: Annotated[CheckInReservation, Depends(get_check_in_reservation)],
     get_reservation_use_case: Annotated[GetReservation, Depends(get_get_reservation)],
     publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
-    background_tasks: BackgroundTasks,
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> CheckedInResponse:
@@ -425,12 +449,12 @@ async def check_in_reservation(
     409 `balance_due` unless what is paid covers the total with the extra person charge (pay first, with
     `check_in_guests` in the payment); 409 `room_out_of_service` if a room is «Fuera de servicio»; 409 `check_in_not_allowed`; 409 `check_in_too_early`; 422 on the
     identification, the arrival (`arrived_at`) and the people (`guests`). The rooms become «Ocupada», the
-    reservation «En estancia»; the real-time events go out after the commit.
+    reservation «En estancia»; the real-time events are queued in the transaction and go out when it commits.
     """
     checked_in = await check_in_use_case.execute(
         body.to_check_in_command(user.hotel_id, user.id, reservation_id, context.ip_address)
     )
-    background_tasks.add_task(publisher.publish, checked_in.events)
+    await publisher.publish(checked_in.events)
     reservation = await get_reservation_use_case.execute(reservation_id)
     return CheckedInResponse.from_checked_in(
         checked_in, ReservationDetailResponse.from_view(reservation)
@@ -459,7 +483,6 @@ async def add_reservation_charge(
     body: AddReservationChargeRequest,
     add_use_case: Annotated[AddReservationCharge, Depends(get_add_reservation_charge)],
     publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
-    background_tasks: BackgroundTasks,
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ReservationChargeResponse:
@@ -472,7 +495,7 @@ async def add_reservation_charge(
     added = await add_use_case.execute(
         body.to_command(user.hotel_id, user.id, reservation_id, context.ip_address)
     )
-    background_tasks.add_task(publisher.publish, added.events)
+    await publisher.publish(added.events)
     return ReservationChargeResponse.from_charge(added.charge)
 
 
@@ -496,17 +519,16 @@ async def check_out_reservation(
     reservation_id: int,
     check_out_use_case: Annotated[CheckOutReservation, Depends(get_check_out_reservation)],
     publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
-    background_tasks: BackgroundTasks,
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> CheckedOutResponse:
     """Closes the stay: the reservation is «Finalizada», its rooms «Sucia» and housekeeping gets a pending task per room.
 
     409 `balance_due` unless the balance is $0 (charge it first with the payments endpoint); 409
-    `check_out_not_allowed` unless «En estancia». The real-time events go out after the commit.
+    `check_out_not_allowed` unless «En estancia». The real-time events are queued in the transaction and go out when it commits.
     """
     checked_out = await check_out_use_case.execute(
         CheckOutCommand(user.hotel_id, user.id, reservation_id, context.ip_address)
     )
-    background_tasks.add_task(publisher.publish, checked_out.events)
+    await publisher.publish(checked_out.events)
     return CheckedOutResponse.from_checked_out(checked_out)

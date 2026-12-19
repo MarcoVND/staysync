@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { hotelSessionStore, useSession } from '../../shared/auth'
+import { useFallbackPolling } from '../../shared/realtime'
 import {
   Button,
   PageHeader,
@@ -94,15 +95,18 @@ export function Component() {
     queryKey: availabilityQueryKeys.roomTypes,
     queryFn: fetchActiveRoomTypes,
   })
+  const refetchInterval = useFallbackPolling()
   const availability = useQuery({
     queryKey: filters ? availabilityQueryKeys.search(filters) : ['availability', 'idle'],
     queryFn: () => fetchAvailability(filters as AvailabilityFilters),
     enabled: filters !== null,
+    refetchInterval,
   })
   const calendar = useQuery({
     queryKey: filters ? availabilityQueryKeys.calendar(filters) : ['availability', 'idle-calendar'],
     queryFn: () => fetchCalendar(filters as AvailabilityFilters),
     enabled: filters !== null && view === 'calendar',
+    refetchInterval,
   })
 
   const freeRooms = availability.data?.rooms ?? []

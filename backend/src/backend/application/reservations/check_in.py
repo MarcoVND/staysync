@@ -114,7 +114,7 @@ class CheckedIn:
     quote: CheckInQuote
     arrived_at: datetime
     occupied_room_ids: tuple[int, ...]
-    events: tuple[RealtimeEvent, ...]  # to publish once the transaction is committed
+    events: tuple[RealtimeEvent, ...]  # queued in the transaction: delivered on commit
 
 
 class CheckInPlanner:
@@ -234,7 +234,7 @@ class CheckInReservation:
     5. the charge, the people per room, the identification, `actual_check_in_at`, the status
        `in_house`, the rooms `occupied` and the history entry are saved together, and the audit log
        records `reservation_checked_in`.
-    The events (`reservation.changed`, `room.status_changed`) are returned: the API publishes them after the commit.
+    The events (`reservation.changed`, `room.status_changed`) are returned: the API publishes them in the same transaction.
     """
 
     def __init__(

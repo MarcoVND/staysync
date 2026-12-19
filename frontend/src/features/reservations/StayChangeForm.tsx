@@ -199,7 +199,7 @@ export function StayChangeForm({
               >
                 Cancelar
               </Button>
-              <Button loading={saving.isPending} onClick={save}>
+              <Button requiresConnection loading={saving.isPending} onClick={save}>
                 {applyLabel}
               </Button>
             </div>

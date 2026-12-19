@@ -88,7 +88,7 @@ function MarkNoShowDialogContent({ onOpenChange, reservation }: MarkNoShowDialog
           >
             Volver
           </Button>
-          <Button variant="danger" loading={markNoShow.isPending} onClick={submit}>
+          <Button requiresConnection variant="danger" loading={markNoShow.isPending} onClick={submit}>
             Confirmar No-show
           </Button>
         </div>

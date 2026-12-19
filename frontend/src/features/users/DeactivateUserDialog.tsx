@@ -52,7 +52,7 @@ export function DeactivateUserDialog({ user, onClose }: DeactivateUserDialogProp
           <Button variant="secondary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button
+          <Button requiresConnection
             variant="danger"
             loading={deactivation.isPending}
             onClick={() => {

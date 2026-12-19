@@ -109,7 +109,7 @@ export function Component() {
             <Button icon={Printer} onClick={print}>
               Imprimir
             </Button>
-            <Button
+            <Button requiresConnection
               variant="secondary"
               icon={Mail}
               disabled={!hasEmail}

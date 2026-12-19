@@ -1,4 +1,4 @@
-import { ApiError, apiRequest, type ApiRequestInit } from '../api'
+import { ApiError, apiOpenStream, apiRequest, type ApiRequestInit } from '../api'
 import type { Session, SessionStore } from './session-store'
 
 /** Why the user went back to the login (the `motivo` query parameter of `/login`). */
@@ -21,6 +21,11 @@ export interface AuthenticatedClientOptions<TUser> {
 export interface AuthenticatedClient {
   /** Request with `Authorization: Bearer`; on a 401, refresh ONCE and repeat the request. */
   request: <T>(path: string, init?: ApiRequestInit) => Promise<T>
+  /**
+   * GET that stays open (server-sent events), with the same `Bearer` and the same refresh-once on a 401.
+   * The body is not read: the caller reads `response.body` and aborts with `init.signal`.
+   */
+  openStream: (path: string, init?: { signal?: AbortSignal }) => Promise<Response>
   /** Recover the session from the refresh cookie (app opened or reloaded). False if there is none. */
   restoreSession: () => Promise<{ restored: true } | { restored: false; reason: SessionLostReason }>
 }
@@ -52,19 +57,29 @@ export function createAuthenticatedClient<TUser>(
     onSessionLost(reason)
   }
 
-  function send<T>(path: string, init: ApiRequestInit | undefined, accessToken: string | null) {
-    const headers: Record<string, string> =
-      accessToken === null ? {} : { Authorization: `Bearer ${accessToken}` }
-    return apiRequest<T>(path, {
-      ...init,
-      headers: { ...init?.headers, ...headers },
-    })
+  /** Sends the request with a given token (or none). */
+  type Sender<T> = (accessToken: string | null) => Promise<T>
+
+  function authorization(accessToken: string | null): Record<string, string> {
+    return accessToken === null ? {} : { Authorization: `Bearer ${accessToken}` }
   }
 
-  async function request<T>(path: string, init?: ApiRequestInit): Promise<T> {
+  function request<T>(path: string, init?: ApiRequestInit): Promise<T> {
+    return execute<T>((accessToken) =>
+      apiRequest<T>(path, { ...init, headers: { ...init?.headers, ...authorization(accessToken) } }),
+    )
+  }
+
+  function openStream(path: string, init?: { signal?: AbortSignal }): Promise<Response> {
+    return execute((accessToken) =>
+      apiOpenStream(path, { signal: init?.signal, headers: authorization(accessToken) }),
+    )
+  }
+
+  async function execute<T>(send: Sender<T>): Promise<T> {
     const usedToken = store.getSession()?.accessToken ?? null
     try {
-      return await send<T>(path, init, usedToken)
+      return await send(usedToken)
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.status === FORBIDDEN && error.code === HOTEL_UNAVAILABLE_CODE) {
@@ -72,13 +87,12 @@ export function createAuthenticatedClient<TUser>(
         throw error
       }
       if (error.status !== UNAUTHORIZED) throw error
-      return await retryAfterRefresh<T>(path, init, usedToken, error)
+      return await retryAfterRefresh<T>(send, usedToken, error)
     }
   }
 
   async function retryAfterRefresh<T>(
-    path: string,
-    init: ApiRequestInit | undefined,
+    send: Sender<T>,
     usedToken: string | null,
     unauthorized: ApiError,
   ): Promise<T> {
@@ -97,7 +111,7 @@ export function createAuthenticatedClient<TUser>(
       }
     }
     try {
-      return await send<T>(path, init, freshToken)
+      return await send(freshToken)
     } catch (error) {
       // Only ONE refresh per request: a second 401 means the session is over.
       if (error instanceof ApiError) {
@@ -124,5 +138,5 @@ export function createAuthenticatedClient<TUser>(
     }
   }
 
-  return { request, restoreSession }
+  return { request, openStream, restoreSession }
 }

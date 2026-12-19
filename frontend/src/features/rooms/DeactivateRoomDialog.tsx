@@ -58,7 +58,7 @@ export function DeactivateRoomDialog({ room, onClose }: DeactivateRoomDialogProp
           <Button variant="secondary" onClick={handleClose}>
             Cancelar
           </Button>
-          <Button
+          <Button requiresConnection
             variant="danger"
             loading={deactivation.isPending}
             onClick={() => {

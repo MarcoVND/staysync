@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+
+import { availabilityQueryKeys } from '../../features/availability/availability-api'
+import { dailyPanelQueryKeys } from '../../features/home/daily-panel-api'
+import { checkOutQueryKeys } from '../../features/reservations/check-out-api'
+import { reservationQueryKeys } from '../../features/reservations/reservations-api'
+import { roomsQueryKeys } from '../../features/rooms/rooms-api'
+import {
+  AVAILABILITY_KEY,
+  DAILY_PANEL_KEY,
+  QUERY_KEYS_BY_EVENT,
+  RESERVATIONS_KEY,
+  ROOMS_KEY,
+} from './query-invalidation'
+import { REALTIME_EVENT_TYPES } from './events'
+
+describe('query keys of the realtime events', () => {
+  it('are the roots of the keys the features really use', () => {
+    expect(reservationQueryKeys.all).toEqual(RESERVATIONS_KEY)
+    expect(reservationQueryKeys.detail(1).slice(0, 1)).toEqual(RESERVATIONS_KEY)
+    expect(checkOutQueryKeys.statement(1).slice(0, 1)).toEqual(RESERVATIONS_KEY)
+    expect(dailyPanelQueryKeys.all).toEqual(DAILY_PANEL_KEY)
+    expect(availabilityQueryKeys.all).toEqual(AVAILABILITY_KEY)
+    expect(roomsQueryKeys.all).toEqual(ROOMS_KEY)
+    const filters = {
+      checkIn: '2026-01-01',
+      checkOut: '2026-01-02',
+      guests: 1,
+      locationId: '',
+      roomTypeId: '',
+    }
+    expect(availabilityQueryKeys.calendar(filters).slice(0, 1)).toEqual(AVAILABILITY_KEY)
+    expect(availabilityQueryKeys.search(filters).slice(0, 1)).toEqual(AVAILABILITY_KEY)
+  })
+
+  it('cover every event of the channel', () => {
+    expect(Object.keys(QUERY_KEYS_BY_EVENT).sort()).toEqual([...REALTIME_EVENT_TYPES].sort())
+  })
+})
