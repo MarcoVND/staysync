@@ -68,7 +68,7 @@ export function DeactivateLocationDialog({ location, onClose }: DeactivateLocati
           <Button variant="secondary" onClick={handleClose}>
             Cancelar
           </Button>
-          <Button
+          <Button requiresConnection
             variant="danger"
             loading={deactivation.isPending}
             onClick={() => {

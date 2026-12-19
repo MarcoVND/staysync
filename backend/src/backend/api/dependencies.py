@@ -59,6 +59,7 @@ from backend.application.payments import (
 )
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
+from backend.application.realtime import EventHub
 from backend.application.reservations import (
     AddReservationCharge,
     CancelReservation,
@@ -202,7 +203,7 @@ from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomT
 from backend.infrastructure.database.season_repository import SqlAlchemySeasonRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
-from backend.infrastructure.realtime import LoggingRealtimeEventPublisher
+from backend.infrastructure.realtime import PostgresRealtimeEventPublisher
 from backend.infrastructure.security import (
     JwtTokenService,
     PwdlibPasswordHasher,
@@ -1088,10 +1089,15 @@ def get_check_in_repository(session: HotelScopedSession) -> CheckInRepository:
     return SqlAlchemyCheckInRepository(session)
 
 
+def get_realtime_event_publisher(session: HotelScopedSession) -> RealtimeEventPublisher:
+    """`pg_notify` in the request's transaction: delivered on commit, dropped on rollback."""
+    return PostgresRealtimeEventPublisher(session)
+
+
 @lru_cache
-def get_realtime_event_publisher() -> RealtimeEventPublisher:
-    """Logs the events until TEC-13 brings the real transport."""
-    return LoggingRealtimeEventPublisher()
+def get_event_hub() -> EventHub:
+    """The subscribers of this process; the lifespan connects the listener that feeds it."""
+    return EventHub()
 
 
 def get_check_in_planner(

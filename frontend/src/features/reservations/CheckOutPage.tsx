@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { ApiError, isConnectionError } from '../../shared/api'
+import { useFallbackPolling } from '../../shared/realtime'
 import {
   Button,
   EmptyState,
@@ -139,8 +140,10 @@ export function Component() {
   const reservationId = Number(useParams().id)
   const isValidId = Number.isInteger(reservationId) && reservationId > 0
 
+  const refetchInterval = useFallbackPolling()
   const reservation = useQuery({
     queryKey: reservationQueryKeys.detail(reservationId),
+    refetchInterval,
     queryFn: () => fetchReservation(reservationId),
     enabled: isValidId,
     retry: retryUnlessRefused,
@@ -191,8 +194,10 @@ function CheckOut({ reservationId, folio }: { reservationId: number; folio: stri
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [ignoredChargeTypeId, setIgnoredChargeTypeId] = useState<number | null>(null)
 
+  const refetchInterval = useFallbackPolling()
   const statement = useQuery({
     queryKey: checkOutQueryKeys.statement(reservationId),
+    refetchInterval,
     queryFn: () => fetchAccountStatement(reservationId),
     retry: retryUnlessRefused,
     // The account moves with every payment and charge: never reuse an old answer.
@@ -291,7 +296,7 @@ function CheckOut({ reservationId, folio }: { reservationId: number; folio: stri
               <Notice icon={CircleAlert} role="status" title="Salida tardía">
                 {`La salida rebasa el horario del hotel. Cargo sugerido: ${suggestion.name}, ${formatMxn(suggestion.suggested_amount)}.`}
                 <div className={styles.suggestionActions}>
-                  <Button
+                  <Button requiresConnection
                     icon={Plus}
                     loading={addingLateCharge.isPending}
                     onClick={() => {
@@ -337,7 +342,7 @@ function CheckOut({ reservationId, folio }: { reservationId: number; folio: stri
               >
                 Cancelar
               </Button>
-              <Button
+              <Button requiresConnection
                 icon={LogOut}
                 loading={confirming.isPending}
                 disabled={!canConfirm}

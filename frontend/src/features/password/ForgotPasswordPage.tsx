@@ -99,7 +99,7 @@ export function Component() {
                   {...register('email')}
                 />
               </FormField>
-              <Button type="submit" loading={isSubmitting} fullWidth>
+              <Button type="submit" requiresConnection={false} loading={isSubmitting} fullWidth>
                 {isSubmitting ? 'Enviando…' : 'Enviar enlace'}
               </Button>
             </form>

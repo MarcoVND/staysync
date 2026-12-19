@@ -138,6 +138,7 @@ export function Component() {
               />
             ) : (
               <IconButton
+                requiresConnection
                 icon={UserCheck}
                 label={`Reactivar a ${user.full_name}`}
                 title="Reactivar"

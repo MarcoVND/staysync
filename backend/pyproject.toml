@@ -71,6 +71,6 @@ plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["fastapi_users.*", "alembic.*", "apscheduler.*"]
+module = ["fastapi_users.*", "alembic.*", "apscheduler.*", "asyncpg.*"]
 ignore_missing_imports = true
 

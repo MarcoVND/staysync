@@ -135,7 +135,7 @@ export function SummaryStep({
         <Button variant="secondary" onClick={onBack} disabled={isSaving}>
           Atrás
         </Button>
-        <Button loading={isSaving} onClick={onConfirm}>
+        <Button requiresConnection loading={isSaving} onClick={onConfirm}>
           Crear reservación
         </Button>
       </div>

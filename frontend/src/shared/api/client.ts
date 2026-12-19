@@ -47,3 +47,20 @@ export function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
     headers: init?.headers as Record<string, string> | undefined,
   })
 }
+
+/**
+ * Open a response that is read as a stream (server-sent events) and return it without reading the body.
+ * A non-2xx answer is an `ApiError`, like in `apiRequest`. The caller aborts it with `init.signal`.
+ */
+export async function apiOpenStream(
+  path: string,
+  init: Pick<ApiRequestInit, 'headers' | 'signal'> = {},
+): Promise<Response> {
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'GET',
+    signal: init.signal,
+    headers: { Accept: 'text/event-stream', 'Cache-Control': 'no-cache', ...init.headers },
+  })
+  if (!response.ok) throw new ApiError(response.status, await readBody(response))
+  return response
+}

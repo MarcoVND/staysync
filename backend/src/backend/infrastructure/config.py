@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     # that decide which instance leads (the others wait and take over if the leader dies).
     scheduler_hold_expiration_interval_seconds: int = 300
     scheduler_leadership_check_interval_seconds: int = 15
+    # Real time (TEC-13): seconds between the `: ping` comments of an idle event stream (proxies and
+    # load balancers close silent connections).
+    realtime_heartbeat_interval_seconds: float = 25.0
     # Web push (VAPID).
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None

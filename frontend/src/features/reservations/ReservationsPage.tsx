@@ -23,6 +23,7 @@ import {
   type TableColumn,
 } from '../../shared/design-system'
 import { formatCalendarDate, formatMxn } from '../../shared/format'
+import { useFallbackPolling } from '../../shared/realtime'
 import { useDebouncedValue } from '../../shared/hooks/use-debounced-value'
 import { fetchActiveLocations } from '../availability/availability-api'
 import {
@@ -113,8 +114,10 @@ export function Component() {
   }
 
   const locations = useQuery({ queryKey: ['locations', 'active'], queryFn: fetchActiveLocations })
+  const refetchInterval = useFallbackPolling()
   const reservations = useQuery({
     queryKey: reservationQueryKeys.list(params),
+    refetchInterval,
     queryFn: () => fetchReservations(params),
     placeholderData: keepPreviousData,
   })

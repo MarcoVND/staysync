@@ -35,7 +35,7 @@ export function ConfirmCloseDialog({
           <Button variant="secondary" onClick={onCancel} disabled={isClosing}>
             Cancelar
           </Button>
-          <Button onClick={onConfirm} loading={isClosing}>
+          <Button requiresConnection onClick={onConfirm} loading={isClosing}>
             Confirmar cierre
           </Button>
         </>

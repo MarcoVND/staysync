@@ -75,7 +75,7 @@ export function DeactivateRoomTypeDialog({ roomType, onClose }: DeactivateRoomTy
           <Button variant="secondary" onClick={handleClose}>
             Cancelar
           </Button>
-          <Button
+          <Button requiresConnection
             variant="danger"
             loading={deactivation.isPending}
             onClick={() => {

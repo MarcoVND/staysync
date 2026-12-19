@@ -15,7 +15,7 @@ import { apiFailure, mockApi, signInAs } from '../../shared/testing/api-test-hel
 import { mockMatchMedia } from '../../test/match-media'
 import { dailyPanelQueryKeys, type DailyPanel, type PanelReservation } from './daily-panel-api'
 import { Component as HomePage } from './HomePage'
-import { DAILY_PANEL_REFETCH_INTERVAL_MS } from './use-daily-panel'
+import { FALLBACK_POLLING_INTERVAL_MS as DAILY_PANEL_REFETCH_INTERVAL_MS } from '../../shared/realtime'
 
 function panelReservation(overrides: Partial<PanelReservation> = {}): PanelReservation {
   return {

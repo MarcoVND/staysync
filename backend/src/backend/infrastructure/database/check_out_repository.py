@@ -7,7 +7,7 @@ from sqlalchemy.sql import text
 
 from backend.domain.enums import CleaningTaskStatus, ReservationStatus, RoomStatus
 from backend.domain.ports import CheckOutRepository
-from backend.domain.reservations import CheckOutRecord, CheckOutResult
+from backend.domain.reservations import CheckOutRecord, CheckOutResult, OpenedCleaningTask
 from backend.infrastructure.database.models import (
     CleaningTaskModel,
     ReservationModel,
@@ -48,7 +48,7 @@ class SqlAlchemyCheckOutRepository(CheckOutRepository):
         await self._session.execute(
             update(RoomModel).where(RoomModel.id.in_(room_ids)).values(status=RoomStatus.DIRTY)
         )
-        new_task_room_ids = await self._open_cleaning_tasks(stay_rooms)
+        new_tasks = await self._open_cleaning_tasks(stay_rooms)
         self._session.add(
             ReservationStatusHistoryModel(
                 reservation_id=record.reservation_id,
@@ -59,15 +59,15 @@ class SqlAlchemyCheckOutRepository(CheckOutRepository):
             )
         )
         await self._session.flush()
-        return CheckOutResult(dirty_room_ids=room_ids, new_task_room_ids=new_task_room_ids)
+        return CheckOutResult(dirty_room_ids=room_ids, new_tasks=new_tasks)
 
     async def _open_cleaning_tasks(
         self, stay_rooms: Sequence[Row[tuple[int, int]]]
-    ) -> tuple[int, ...]:
+    ) -> tuple[OpenedCleaningTask, ...]:
         """One `pending` task per room, unless the room already has an open one (the index allows a single one)."""
         if not stay_rooms:
             return ()
-        created = await self._session.scalars(
+        created = await self._session.execute(
             insert(CleaningTaskModel)
             .values(
                 [
@@ -80,6 +80,11 @@ class SqlAlchemyCheckOutRepository(CheckOutRepository):
                 ]
             )
             .on_conflict_do_nothing(index_elements=["room_id"], index_where=OPEN_CLEANING_TASK)
-            .returning(CleaningTaskModel.room_id)
+            .returning(CleaningTaskModel.id, CleaningTaskModel.room_id)
         )
-        return tuple(sorted(created.all()))
+        return tuple(
+            sorted(
+                (OpenedCleaningTask(task_id, room_id) for task_id, room_id in created.all()),
+                key=lambda task: task.room_id,
+            )
+        )

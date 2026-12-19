@@ -75,7 +75,7 @@ export function DeactivateExtraChargeDialog({
           <Button variant="secondary" onClick={handleClose}>
             Cancelar
           </Button>
-          <Button
+          <Button requiresConnection
             variant="danger"
             loading={deactivation.isPending}
             onClick={() => {
