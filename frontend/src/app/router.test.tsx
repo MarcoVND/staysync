@@ -102,7 +102,7 @@ describe('private routes', () => {
     ['housekeeping', '/config/usuarios'],
     ['housekeeping', '/reportes'],
     ['housekeeping', '/caja'],
-    ['housekeeping', '/caja/mi-turno'],
+    ['housekeeping', '/caja/cortes'],
     ['housekeeping', '/reservaciones'],
   ] as const)('shows the 403 screen when %s types %s', async (role, url) => {
     const router = renderAt(role, url)

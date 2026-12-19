@@ -58,8 +58,9 @@ def test_manager_access():
 
 def test_receptionist_access_excludes_reports_configuration_and_users():
     access = ROLE_ACCESS[UserRole.RECEPTIONIST]
-    assert access.home_module == Module.RESERVATIONS
+    assert access.home_module == Module.DASHBOARD
     assert set(access.modules) == {
+        Module.DASHBOARD,
         Module.RESERVATIONS,
         Module.FRONT_DESK,
         Module.CASH_REGISTER,

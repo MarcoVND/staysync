@@ -12,6 +12,7 @@ from backend.api.routers import (
     guests,
     health,
     locations,
+    panel,
     passwords,
     payments,
     policies,
@@ -47,6 +48,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(reservations.router)
     api_router.include_router(cash.router)
     api_router.include_router(payments.router)
+    api_router.include_router(panel.router)
     return api_router
 
 

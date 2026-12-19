@@ -4,8 +4,15 @@ from decimal import Decimal
 
 from backend.domain.audit import AuditEntry
 from backend.domain.auth import LoginAttemptWindow
-from backend.domain.cash import CashShift, OpenShiftAlreadyExistsError
-from backend.domain.enums import HotelStatus, LoginScope, RoomStatus
+from backend.domain.cash import (
+    CashCutRow,
+    CashShift,
+    CashShiftFilters,
+    CashShiftSummary,
+    OpenShiftAlreadyExistsError,
+    ShiftPayment,
+)
+from backend.domain.enums import HotelStatus, LoginScope, PaymentMethod, RoomStatus
 from backend.domain.errors import (
     DuplicateNameError,
     DuplicateRoomCodeError,
@@ -16,6 +23,7 @@ from backend.domain.locations import Location, LocationValues
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.ports import (
     AuditLog,
+    CashShiftReader,
     CashShiftRepository,
     Clock,
     HotelProfileReader,
@@ -503,3 +511,75 @@ class InMemoryCashShiftRepository(CashShiftRepository):
         )
         self.shifts.append(shift)
         return shift
+
+    async def lock_open_by_user(self, user_id: int) -> CashShift | None:
+        return await self.get_open_by_user(user_id)
+
+    async def get_by_id(self, shift_id: int) -> CashShift | None:
+        return next((s for s in self.shifts if s.id == shift_id), None)
+
+    async def lock_by_id(self, shift_id: int) -> CashShift | None:
+        return await self.get_by_id(shift_id)
+
+    async def close(
+        self, shift_id: int, counted_cash: Decimal, notes: str | None, closed_at: datetime
+    ) -> None:
+        index = next(i for i, s in enumerate(self.shifts) if s.id == shift_id)
+        self.shifts[index] = replace(
+            self.shifts[index], counted_cash=counted_cash, notes=notes, closed_at=closed_at
+        )
+
+
+class InMemoryCashShiftReader(CashShiftReader):
+    """Computes the summary like `v_cash_shift_summary` from the payments seeded for each shift."""
+
+    def __init__(self, shifts: InMemoryCashShiftRepository) -> None:
+        self._shifts = shifts
+        self.payments: dict[int, list[ShiftPayment]] = {}
+
+    async def get_summary(self, shift_id: int) -> CashShiftSummary | None:
+        shift = await self._shifts.get_by_id(shift_id)
+        if shift is None:
+            return None
+        totals = {method: Decimal("0.00") for method in PaymentMethod}
+        for payment in self.payments.get(shift_id, []):
+            for line in payment.lines:
+                totals[line.method] += line.amount
+        expected = shift.opening_float + totals[PaymentMethod.CASH]
+        return CashShiftSummary(
+            opening_float=shift.opening_float,
+            cash_total=totals[PaymentMethod.CASH],
+            transfer_total=totals[PaymentMethod.TRANSFER],
+            terminal_total=totals[PaymentMethod.CARD_TERMINAL],
+            expected_cash=expected,
+            counted_cash=shift.counted_cash,
+            cash_difference=(None if shift.counted_cash is None else shift.counted_cash - expected),
+        )
+
+    async def list_payments(self, shift_id: int) -> list[ShiftPayment]:
+        return list(self.payments.get(shift_id, []))
+
+    async def search_closed(
+        self, filters: CashShiftFilters, page_request: PageRequest
+    ) -> Page[CashCutRow]:
+        rows: list[CashCutRow] = []
+        for shift in self._shifts.shifts:
+            summary = await self.get_summary(shift.id)
+            if shift.closed_at is None or summary is None:
+                continue
+            if filters.user_id not in (None, shift.user_id):
+                continue
+            rows.append(
+                CashCutRow(
+                    shift.id,
+                    shift.user_id,
+                    shift.user_name,
+                    shift.location_id,
+                    shift.location_name,
+                    shift.opened_at,
+                    shift.closed_at,
+                    summary,
+                )
+            )
+        page = rows[page_request.offset : page_request.offset + page_request.page_size]
+        return Page(tuple(page), len(rows), page_request.page, page_request.page_size)

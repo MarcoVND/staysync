@@ -1,0 +1,105 @@
+.sheet {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-4);
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: #fff;
+  color: #000;
+}
+
+.header {
+  text-align: center;
+}
+
+.header p {
+  margin: 0;
+}
+
+.hotel {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed currentcolor;
+}
+
+.facts div,
+.payments li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.facts dt {
+  color: var(--text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.strong {
+  font-weight: var(--weight-semibold);
+}
+
+.notes {
+  margin: 0;
+}
+
+.listTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md, 1rem);
+}
+
+.payments {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.signature {
+  margin: var(--space-6) 0 0;
+  text-align: center;
+}
+
+@media print {
+  /* Only the summary goes to paper: the menu, the top bar and the buttons stay out. */
+  :global(body *) {
+    visibility: hidden;
+  }
+
+  .sheet,
+  .sheet * {
+    visibility: visible;
+  }
+
+  .sheet {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}

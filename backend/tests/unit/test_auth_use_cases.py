@@ -289,7 +289,7 @@ async def test_logout_keeps_other_sessions_active(
         (UserRole.MANAGER, Module.DASHBOARD, set()),
         (
             UserRole.RECEPTIONIST,
-            Module.RESERVATIONS,
+            Module.DASHBOARD,
             {Module.REPORTS, Module.CONFIGURATION, Module.USERS},
         ),
         (

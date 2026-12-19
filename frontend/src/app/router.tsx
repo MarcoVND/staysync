@@ -95,9 +95,9 @@ export const routes: RouteObject[] = [
           privatePage('/huespedes/:id', () => import('../features/guests/GuestDetailPage')),
           privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
           privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
-          privatePage('/caja', lazyPlaceholder('CashPage')),
-          // The shift of the signed-in user; HU-23 (the cut) replaces this placeholder.
-          privatePage('/caja/mi-turno', lazyPlaceholder('MyShiftPage')),
+          // «Mi turno»: the payments of the open shift and the cut (HU-23).
+          privatePage('/caja', () => import('../features/cash/MyShiftPage')),
+          privatePage('/caja/cortes', () => import('../features/cash/CashCutsPage')),
           // The receipt of a payment (HU-21): printed on letter or 80 mm paper, or sent by email.
           privatePage('/comprobantes/:id', () => import('../features/payments/ReceiptPage')),
           privatePage('/mantenimiento', lazyPlaceholder('MaintenancePage')),

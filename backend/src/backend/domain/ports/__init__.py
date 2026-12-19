@@ -18,9 +18,11 @@ from backend.domain.ports.jobs import (
 )
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
+    CashShiftReader,
     CashShiftRepository,
     CheckInRepository,
     CheckOutRepository,
+    DailyPanelReader,
     DocumentNumberGenerator,
     ExtraChargeRepository,
     GuestRepository,
@@ -57,9 +59,11 @@ __all__ = [
     "ActiveHotelDirectory",
     "AuditLog",
     "AuthTokenRepository",
+    "CashShiftReader",
     "CashShiftRepository",
     "CheckInRepository",
     "CheckOutRepository",
+    "DailyPanelReader",
     "DocumentNumberGenerator",
     "Clock",
     "DatabaseHealthCheck",
