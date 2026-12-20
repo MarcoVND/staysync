@@ -9,7 +9,7 @@ import { ToastProvider } from '../shared/design-system'
 import { mockApi } from '../shared/testing/api-test-helpers'
 import { mockMatchMedia } from '../test/match-media'
 import { DEFAULT_SHELL_DATA, ShellDataContext } from './layouts/shell-data'
-import { ACCOUNT_PATH, PATH_MODULES, type RouteAccess } from './route-access'
+import { ACCOUNT_PATH, PATH_MODULES, ROLE_ONLY_PATHS, type RouteAccess } from './route-access'
 import { routes } from './router'
 
 vi.mock('../shared/auth/hotel-session', async (importOriginal) => {
@@ -78,7 +78,8 @@ describe('private routes', () => {
       if (page.path === ACCOUNT_PATH) {
         expect(access).toEqual({ anyRole: true })
       } else {
-        expect(access, page.path).toEqual({ modules: PATH_MODULES[page.path as keyof typeof PATH_MODULES] })
+        const path = page.path as keyof typeof PATH_MODULES
+        expect(access, page.path).toEqual({ modules: PATH_MODULES[path], roles: ROLE_ONLY_PATHS[path] })
       }
     }
   })
@@ -166,6 +167,20 @@ describe('private routes', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/')
     })
+  })
+
+  it.each([
+    ['manager', '/mis-tareas'],
+    ['manager', '/pendientes'],
+    ['receptionist', '/mis-tareas'],
+    ['receptionist', '/pendientes'],
+  ] as const)('shows %s the 403 screen on %s, without calling the API', async (role, path) => {
+    const api = mockApi(() => [])
+
+    renderAt(role, path)
+
+    expect(await screen.findByText('403')).toBeInTheDocument()
+    expect(api.mock.calls.filter(([url]) => url.startsWith('/limpieza'))).toHaveLength(0)
   })
 
   it('opens the pending and my tasks screens for housekeeping, with a menu entry each', async () => {
