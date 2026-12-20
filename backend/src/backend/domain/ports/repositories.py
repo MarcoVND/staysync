@@ -19,6 +19,7 @@ from backend.domain.cleaning import (
     CleaningTaskFilters,
     NewStaffNotification,
     StaffNotification,
+    TaskTaking,
     TaskToAssign,
 )
 from backend.domain.enums import (
@@ -702,6 +703,14 @@ class CleaningTaskRepository(ABC):
     @abstractmethod
     async def assign(self, assignment: Assignment) -> None:
         """Give the task to the employee: `assigned_to`, `assigned_by`, `assigned_at` and the status `assigned`."""
+
+    @abstractmethod
+    async def take(self, taking: TaskTaking) -> bool:
+        """The employee takes the task: `assigned`, `assigned_to` = them, `assigned_by` empty, `assigned_at` = now.
+
+        A conditional update (`WHERE status = 'pending' AND assigned_to IS NULL`): False, with nothing
+        changed, if somebody took or was given the task first.
+        """
 
 
 class CleaningTaskReader(ABC):

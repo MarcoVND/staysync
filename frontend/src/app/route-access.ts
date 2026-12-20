@@ -38,6 +38,16 @@ export const PATH_MODULES = {
 
 export type PrivatePath = keyof typeof PATH_MODULES
 
+/**
+ * Paths that, besides the modules, belong only to some roles (HU-26). `housekeeping` is also a module of the
+ * manager and the receptionist, but «Mis tareas» and «Pendientes» work with the employee's own tasks and
+ * location (their API answers 403 to the front desk, which has `/limpieza`), so the other roles get the 403 screen.
+ */
+export const ROLE_ONLY_PATHS: Partial<Record<PrivatePath, readonly HotelRole[]>> = {
+  '/mis-tareas': ['housekeeping'],
+  '/pendientes': ['housekeeping'],
+}
+
 /** The page of the signed-in user (HU-44): every hotel role opens it, so it needs no module. */
 export const ACCOUNT_PATH = '/mi-cuenta'
 
@@ -45,10 +55,13 @@ export const ACCOUNT_PATH = '/mi-cuenta'
  * What a private route declares (as `handle.access`): the user needs ANY of these modules, or the
  * page is for every signed-in role.
  */
-export type RouteAccess = { modules: readonly HotelModule[] } | { anyRole: true }
+export type RouteAccess =
+  | { modules: readonly HotelModule[]; roles?: readonly HotelRole[] }
+  | { anyRole: true }
 
 export function accessFor(path: PrivatePath): { access: RouteAccess } {
-  return { access: { modules: PATH_MODULES[path] } }
+  const roles = ROLE_ONLY_PATHS[path]
+  return { access: roles ? { modules: PATH_MODULES[path], roles } : { modules: PATH_MODULES[path] } }
 }
 
 export function accessForAnyRole(): { access: RouteAccess } {
@@ -56,5 +69,6 @@ export function accessForAnyRole(): { access: RouteAccess } {
 }
 
 export function roleCanOpen(role: HotelRole, access: RouteAccess): boolean {
-  return 'anyRole' in access || canAny(role, access.modules)
+  if ('anyRole' in access) return true
+  return canAny(role, access.modules) && (access.roles === undefined || access.roles.includes(role))
 }

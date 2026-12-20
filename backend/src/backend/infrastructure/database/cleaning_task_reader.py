@@ -50,6 +50,8 @@ class SqlAlchemyCleaningTaskReader(CleaningTaskReader):
             query = query.where(RoomModel.location_id == filters.location_id)
         if filters.status is not None:
             query = query.where(CleaningTaskModel.status == filters.status)
+        if filters.assignee_id is not None:
+            query = query.where(CleaningTaskModel.assigned_to == filters.assignee_id)
         rows = await self._session.execute(
             query.order_by(CleaningTaskModel.created_at, CleaningTaskModel.id)
         )

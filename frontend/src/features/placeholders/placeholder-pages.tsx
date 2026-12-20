@@ -10,14 +10,6 @@ export function ReportsPage() {
   return <PlaceholderPage title="Reportes" description="Ocupación, ingresos y desempeño del hotel." />
 }
 
-export function MyTasksPage() {
-  return <PlaceholderPage title="Mis tareas" description="Las habitaciones que tienes asignadas." />
-}
-
-export function PendingTasksPage() {
-  return <PlaceholderPage title="Pendientes" description="Habitaciones de tu locación que esperan limpieza." />
-}
-
 export function ReportIssuePage() {
   return <PlaceholderPage title="Reportar falla" description="Avisa de una falla que encontraste en una habitación." />
 }

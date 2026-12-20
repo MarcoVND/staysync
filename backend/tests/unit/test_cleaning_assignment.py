@@ -19,6 +19,7 @@ from backend.domain.cleaning import (
     CleaningTaskFilters,
     NewStaffNotification,
     StaffNotification,
+    TaskTaking,
     TaskToAssign,
     ensure_assignee_can_clean,
     ensure_task_is_assignable,
@@ -116,6 +117,8 @@ class FakeTasks(CleaningTaskRepository, CleaningTaskReader):
     def __init__(self, task: TaskToAssign | None) -> None:
         self.task = task
         self.assignments: list[Assignment] = []
+        self.takings: list[TaskTaking] = []
+        self.can_take = True  # False: the conditional update finds the task already taken
         self.locked: list[int] = []
 
     async def lock_for_assignment(self, task_id: int) -> TaskToAssign | None:
@@ -124,6 +127,10 @@ class FakeTasks(CleaningTaskRepository, CleaningTaskReader):
 
     async def assign(self, assignment: Assignment) -> None:
         self.assignments.append(assignment)
+
+    async def take(self, taking: TaskTaking) -> bool:
+        self.takings.append(taking)
+        return self.can_take
 
     async def list_tasks(
         self, filters, finished_from, finished_until

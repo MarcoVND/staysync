@@ -21,10 +21,18 @@ from backend.domain.cleaning.board import (
     CleaningTaskFilters,
 )
 from backend.domain.cleaning.notifications import (
+    ROOM_DIRTY_TITLE,
     TASK_ASSIGNED_TITLE,
     NewStaffNotification,
     StaffNotification,
+    room_dirty_notification,
     task_assigned_notification,
+)
+from backend.domain.cleaning.taking import (
+    TASK_TAKEN_CODE,
+    TASK_TAKEN_MESSAGE,
+    TaskTaking,
+    ensure_task_can_be_taken,
 )
 
 __all__ = [
@@ -36,7 +44,10 @@ __all__ = [
     "NOT_HOUSEKEEPING_MESSAGE",
     "OPEN_STATUSES",
     "OTHER_LOCATION_MESSAGE",
+    "ROOM_DIRTY_TITLE",
     "TASK_ASSIGNED_TITLE",
+    "TASK_TAKEN_CODE",
+    "TASK_TAKEN_MESSAGE",
     "UNKNOWN_ASSIGNEE_MESSAGE",
     "Assignment",
     "CleaningPerson",
@@ -45,9 +56,12 @@ __all__ = [
     "CleaningTaskFilters",
     "NewStaffNotification",
     "StaffNotification",
+    "TaskTaking",
     "TaskToAssign",
+    "ensure_task_can_be_taken",
     "ensure_assignee_can_clean",
     "ensure_task_is_assignable",
     "is_already_assigned_to",
+    "room_dirty_notification",
     "task_assigned_notification",
 ]

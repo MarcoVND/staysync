@@ -14,6 +14,7 @@ from backend.api.routers import (
     extra_charges,
     guests,
     health,
+    housekeeping_tasks,
     locations,
     panel,
     passwords,
@@ -46,6 +47,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(rooms.router)
     api_router.include_router(room_board.router)
     api_router.include_router(cleaning.router)
+    api_router.include_router(housekeeping_tasks.router)
     api_router.include_router(seasons.router)
     api_router.include_router(rates.router)
     api_router.include_router(policies.router)
