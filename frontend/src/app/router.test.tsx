@@ -104,6 +104,7 @@ describe('private routes', () => {
     ['housekeeping', '/caja'],
     ['housekeeping', '/caja/cortes'],
     ['housekeeping', '/reservaciones'],
+    ['housekeeping', '/limpieza'],
   ] as const)('shows the 403 screen when %s types %s', async (role, url) => {
     const router = renderAt(role, url)
 
@@ -122,6 +123,19 @@ describe('private routes', () => {
       renderAt(role, '/habitaciones')
 
       expect(await screen.findByRole('heading', { name: 'Habitaciones' })).toBeInTheDocument()
+      expect(screen.queryByText('403')).not.toBeInTheDocument()
+    },
+  )
+
+  it.each(['manager', 'receptionist'] as const)(
+    'opens the cleaning screen for %s',
+    async (role) => {
+      mockApi((path) => (path.startsWith('/limpieza/tareas') ? [] : null))
+
+      renderAt(role, '/limpieza')
+
+      expect(await screen.findByRole('heading', { name: 'Limpieza' })).toBeInTheDocument()
+      expect(await screen.findByRole('region', { name: /Pendientes/ })).toBeInTheDocument()
       expect(screen.queryByText('403')).not.toBeInTheDocument()
     },
   )

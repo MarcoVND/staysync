@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 
 import { ButtonLink } from '../../shared/design-system'
+import { canAssign } from '../cleaning/cleaning-labels'
 import { detailPath } from '../reservations/reservation-paths'
 import type { HotelModule } from '../../shared/auth'
+import { AssignCleaningAction } from './AssignCleaningAction'
 import type { RoomBoardEntry } from './room-board-api'
 
 /** What an action of the side panel needs to decide whether it applies and how it looks. */
@@ -39,8 +41,15 @@ const VIEW_RESERVATION: RoomAction = {
   },
 }
 
-/**
- * EXTENSION POINT (HU-25): «Asignar limpieza» goes here. Add a `RoomAction` to this list (it opens its
- * own dialog or calls its own mutation from `render`); the panel and its tests do not change.
- */
-export const ROOM_ACTIONS: readonly RoomAction[] = [VIEW_RESERVATION]
+// Giving the cleaning of the room to somebody (HU-25): only with an open task that can still be assigned.
+const ASSIGN_CLEANING: RoomAction = {
+  id: 'assign-cleaning',
+  render: ({ room, can }) => {
+    const task = room.cleaning_task
+    if (task === null || !can('front_desk') || !canAssign(task.status)) return null
+    return <AssignCleaningAction room={room} task={task} />
+  },
+}
+
+/** The actions of the side panel, in order. To add one, add a `RoomAction` here: the panel and its tests do not change. */
+export const ROOM_ACTIONS: readonly RoomAction[] = [VIEW_RESERVATION, ASSIGN_CLEANING]

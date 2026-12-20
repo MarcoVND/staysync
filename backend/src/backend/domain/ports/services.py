@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
+from backend.domain.cleaning import StaffNotification
 from backend.domain.realtime import RealtimeEvent
 from backend.domain.tokens import IssuedToken, TokenClaims, TokenType
 
@@ -69,3 +70,16 @@ class RealtimeEventPublisher(ABC):
     @abstractmethod
     async def publish(self, events: Sequence[RealtimeEvent]) -> None:
         """Queue the events. It runs INSIDE the transaction of the change: they are delivered only if it commits."""
+
+
+class PushNotifier(ABC):
+    """Sends a saved staff notice to the phone of its recipient as a push (TEC-09 provides the real one)."""
+
+    @abstractmethod
+    async def send(self, notification: StaffNotification) -> None:
+        """Hand the notice to the push channel.
+
+        It runs INSIDE the transaction of the operation, so an implementation that talks to the network
+        must queue the push (and send it after the commit) instead of sending it here, and must never fail
+        the operation: the in-app notice is already saved. It sets `staff_notifications.push_sent_at` when it sends.
+        """
