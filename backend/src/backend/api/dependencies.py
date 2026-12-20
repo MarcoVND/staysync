@@ -86,6 +86,7 @@ from backend.application.reservations import (
     RollbackReservationStatus,
     StayChanger,
 )
+from backend.application.room_board import GetRoomBoard
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
 from backend.application.seasons import (
@@ -138,6 +139,7 @@ from backend.domain.ports import (
     ReservationEmailContextReader,
     ReservationReader,
     ReservationRepository,
+    RoomBoardReader,
     RoomBookingRepository,
     RoomRepository,
     RoomTypeRepository,
@@ -195,6 +197,7 @@ from backend.infrastructure.database.reservation_reader import SqlAlchemyReserva
 from backend.infrastructure.database.reservation_repository import (
     SqlAlchemyReservationRepository,
 )
+from backend.infrastructure.database.room_board_reader import SqlAlchemyRoomBoardReader
 from backend.infrastructure.database.room_booking_repository import (
     SqlAlchemyRoomBookingRepository,
 )
@@ -1080,6 +1083,21 @@ def get_get_daily_panel(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> GetDailyPanel:
     return GetDailyPanel(reader, policies, shifts, shift_reader, clock)
+
+
+# --- Room status board (HU-24) ---
+
+
+def get_room_board_reader(session: HotelScopedSession) -> RoomBoardReader:
+    return SqlAlchemyRoomBoardReader(session)
+
+
+def get_get_room_board(
+    reader: Annotated[RoomBoardReader, Depends(get_room_board_reader)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> GetRoomBoard:
+    return GetRoomBoard(reader, hotels, clock)
 
 
 # --- Check-in (HU-18) ---

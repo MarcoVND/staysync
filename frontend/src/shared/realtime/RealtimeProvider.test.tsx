@@ -61,9 +61,9 @@ describe('RealtimeProvider', () => {
   }
 
   it.each([
-    ['reservation.changed', [['reservations'], ['daily-panel'], ['availability']]],
-    ['room.status_changed', [['rooms'], ['daily-panel']]],
-    ['cleaning_task.changed', [['cleaning'], ['daily-panel']]],
+    ['reservation.changed', [['reservations'], ['daily-panel'], ['availability'], ['room-board']]],
+    ['room.status_changed', [['rooms'], ['daily-panel'], ['room-board']]],
+    ['cleaning_task.changed', [['cleaning'], ['daily-panel'], ['room-board']]],
     ['notification.created', []],
   ])('%s invalidates the queries it changes', async (type, expectedKeys) => {
     const stream = controllableStream()

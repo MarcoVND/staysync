@@ -47,6 +47,9 @@ class RollbackReservationStatus:
     Back to «Pendiente de anticipo» the confirmation is cleared and a deposit still not covered gets a
     new hold of the hotel policy (counted from now); with the deposit already covered there is no
     hold, so the scheduled task never cancels a reservation that has its deposit paid.
+
+    Returns the ids of the rooms that went back to «Disponible» (rolling back from «En estancia»), so the
+    API can announce their new status.
     """
 
     def __init__(
@@ -63,7 +66,7 @@ class RollbackReservationStatus:
         self._audit_log = audit_log
         self._clock = clock
 
-    async def execute(self, command: RollbackStatusCommand) -> None:
+    async def execute(self, command: RollbackStatusCommand) -> tuple[int, ...]:
         reason = self._validated_reason(command)
         account = require_found(
             "reservation", await self._payments.lock_reservation_account(command.reservation_id)
@@ -78,7 +81,7 @@ class RollbackReservationStatus:
             hold_expires_at = await self._new_hold(
                 account.paid_total >= account.deposit_required, now
             )
-        await self._reservations.rollback_status(
+        freed_room_ids = await self._reservations.rollback_status(
             command.reservation_id,
             current,
             command.to_status,
@@ -98,6 +101,7 @@ class RollbackReservationStatus:
                 ip_address=command.ip_address,
             )
         )
+        return freed_room_ids
 
     @staticmethod
     def _validated_reason(command: RollbackStatusCommand) -> str:

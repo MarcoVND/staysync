@@ -8,6 +8,7 @@ from backend.api.dependencies import (
     get_create_room,
     get_current_user,
     get_list_rooms,
+    get_realtime_event_publisher,
     get_request_context,
     get_update_room,
 )
@@ -22,11 +23,16 @@ from backend.application.rooms import (
 from backend.domain.access import ROLE_ACCESS, Module
 from backend.domain.enums import RoomStatus
 from backend.domain.errors import ModuleAccessDeniedError
+from backend.domain.ports import RealtimeEventPublisher
+from backend.domain.realtime import RealtimeEvent
 from backend.domain.rooms import RoomFilters
 from backend.domain.users import User
 
 # Reading is open to every role (`rooms`); writing is the manager's (`configuration`).
 router = APIRouter(prefix="/habitaciones", tags=["rooms"])
+
+# The fields of a room that decide whether and where it appears on the room status board.
+BOARD_CHANGES = frozenset({"is_active", "location_id"})
 
 
 @router.get(
@@ -89,12 +95,22 @@ async def update_room(
     room_id: int,
     body: UpdateRoomRequest,
     update_room_use_case: Annotated[UpdateRoom, Depends(get_update_room)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
+    user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> RoomResponse:
+    changes = body.sent_changes()
     command = UpdateRoomCommand(
         room_id=room_id,
         actor=context.actor,
         ip_address=context.ip_address,
-        **body.sent_changes(),  # type: ignore[arg-type]
+        **changes,  # type: ignore[arg-type]
     )
-    return RoomResponse.from_room(await update_room_use_case.execute(command))
+    room = await update_room_use_case.execute(command)
+    if BOARD_CHANGES & changes.keys():
+        # Closing, reopening or moving a room adds it to or takes it out of the boards of the rooms
+        # (the room board only lists active rooms, by location): they refetch.
+        await publisher.publish(
+            [RealtimeEvent.room_status_changed(user.hotel_id, room.id, room.status)]
+        )
+    return RoomResponse.from_room(room)

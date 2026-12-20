@@ -41,6 +41,7 @@ from backend.domain.reservations import (
     ReservationSummary,
     StatusChange,
 )
+from backend.domain.room_board import BoardRoom, RoomBoardFilters
 from backend.domain.room_types import RoomType, RoomTypeValues
 from backend.domain.rooms import BlockingReservation, Room, RoomFilters, RoomValues
 from backend.domain.seasons import Season, SeasonValues
@@ -343,9 +344,10 @@ class ReservationRepository(ABC):
         changed_by: int,
         changed_at: datetime,
         hold_expires_at: datetime | None,
-    ) -> None:
+    ) -> tuple[int, ...]:
         """Move the reservation back to the previous status of the stay and add the history entry
-        (`is_rollback`, with the reason).
+        (`is_rollback`, with the reason). Returns the ids of the rooms that went back to `available`
+        (the screens of the rooms are told about them).
 
         It undoes what the status being left had saved: back to `pending_deposit` clears `confirmed_at`
         and sets `hold_expires_at`; back to `confirmed` clears `actual_check_in_at` and frees its `occupied` rooms (`available`); back to `in_house`
@@ -662,3 +664,16 @@ class DailyPanelReader(ABC):
     @abstractmethod
     async def count_rooms_by_status(self, location_id: int | None) -> dict[RoomStatus, int]:
         """How many active rooms have each status; statuses without rooms are absent."""
+
+
+class RoomBoardReader(ABC):
+    """Reads the room status board of the hotel in the tenant context (HU-24)."""
+
+    @abstractmethod
+    async def list_board(self, filters: RoomBoardFilters, today: date) -> Sequence[BoardRoom]:
+        """The active rooms that match the filters, by location name and code.
+
+        Each one carries the guest in it («En estancia») or, if it is not «Ocupada», the next
+        «Confirmada» reservation that arrives (its last night not over on `today`), its open cleaning
+        task and its open maintenance reports. A fixed number of queries, never one per room.
+        """
