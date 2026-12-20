@@ -4,10 +4,12 @@ import { availabilityQueryKeys } from '../../features/availability/availability-
 import { dailyPanelQueryKeys } from '../../features/home/daily-panel-api'
 import { checkOutQueryKeys } from '../../features/reservations/check-out-api'
 import { reservationQueryKeys } from '../../features/reservations/reservations-api'
+import { cleaningQueryKeys } from '../../features/cleaning/cleaning-api'
 import { roomBoardQueryKeys } from '../../features/room-board/room-board-api'
 import { roomsQueryKeys } from '../../features/rooms/rooms-api'
 import {
   AVAILABILITY_KEY,
+  CLEANING_KEY,
   DAILY_PANEL_KEY,
   QUERY_KEYS_BY_EVENT,
   RESERVATIONS_KEY,
@@ -28,6 +30,9 @@ describe('query keys of the realtime events', () => {
     expect(roomBoardQueryKeys.list({ locationId: 1, status: 'dirty' }).slice(0, 1)).toEqual(
       ROOM_BOARD_KEY,
     )
+    expect(cleaningQueryKeys.all).toEqual(CLEANING_KEY)
+    expect(cleaningQueryKeys.tasks({ locationId: null }).slice(0, 1)).toEqual(CLEANING_KEY)
+    expect(cleaningQueryKeys.staff(1).slice(0, 1)).toEqual(CLEANING_KEY)
     const filters = {
       checkIn: '2026-01-01',
       checkOut: '2026-01-02',
