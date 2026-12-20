@@ -153,14 +153,15 @@ class SqlAlchemyReservationRepository(ReservationRepository):
         changed_by: int,
         changed_at: datetime,
         hold_expires_at: datetime | None,
-    ) -> None:
+    ) -> tuple[int, ...]:
         values: dict[str, Any] = {"status": to_status}
+        freed_room_ids: tuple[int, ...] = ()
         match to_status:
             case ReservationStatus.PENDING_DEPOSIT:
                 values |= {"confirmed_at": None, "hold_expires_at": hold_expires_at}
             case ReservationStatus.CONFIRMED:
                 values |= {"actual_check_in_at": None}
-                await self._free_occupied_rooms(reservation_id)
+                freed_room_ids = await self._free_occupied_rooms(reservation_id)
             case ReservationStatus.IN_HOUSE:
                 values |= {"actual_check_out_at": None}
         await self._session.execute(
@@ -178,18 +179,21 @@ class SqlAlchemyReservationRepository(ReservationRepository):
             )
         )
         await self._session.flush()
+        return freed_room_ids
 
-    async def _free_occupied_rooms(self, reservation_id: int) -> None:
+    async def _free_occupied_rooms(self, reservation_id: int) -> tuple[int, ...]:
         """Back from «En estancia»: the rooms the check-in occupied are available again (never touches other statuses)."""
         room_ids = select(ReservationRoomModel.room_id).where(
             ReservationRoomModel.reservation_id == reservation_id,
             ReservationRoomModel.released_at.is_(None),
         )
-        await self._session.execute(
+        freed = await self._session.execute(
             update(RoomModel)
             .where(RoomModel.id.in_(room_ids), RoomModel.status == RoomStatus.OCCUPIED)
             .values(status=RoomStatus.AVAILABLE)
+            .returning(RoomModel.id)
         )
+        return tuple(sorted(freed.scalars()))
 
     async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:
         rows = await self._session.execute(

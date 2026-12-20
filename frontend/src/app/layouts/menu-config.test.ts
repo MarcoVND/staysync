@@ -34,14 +34,15 @@ describe('menu config', () => {
     expect(labels).not.toContain('Usuarios')
   })
 
-  it('gives housekeeping its own four entries and none of the staff ones', () => {
+  it('gives housekeeping its own four entries and no staff ones except the room board', () => {
     expect(labelsFor('housekeeping', HOUSEKEEPING_MENU)).toEqual([
       'Mis tareas',
       'Pendientes',
       'Reportar falla',
       'Notificaciones',
     ])
-    expect(labelsFor('housekeeping')).toEqual([])
+    // The only staff screen they can open is the read-only room board (their layout does not list it).
+    expect(labelsFor('housekeeping')).toEqual(['Habitaciones'])
   })
 
   it('only shows paths the role can open, and every item path declares its modules', () => {

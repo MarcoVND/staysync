@@ -4,12 +4,14 @@ import { availabilityQueryKeys } from '../../features/availability/availability-
 import { dailyPanelQueryKeys } from '../../features/home/daily-panel-api'
 import { checkOutQueryKeys } from '../../features/reservations/check-out-api'
 import { reservationQueryKeys } from '../../features/reservations/reservations-api'
+import { roomBoardQueryKeys } from '../../features/room-board/room-board-api'
 import { roomsQueryKeys } from '../../features/rooms/rooms-api'
 import {
   AVAILABILITY_KEY,
   DAILY_PANEL_KEY,
   QUERY_KEYS_BY_EVENT,
   RESERVATIONS_KEY,
+  ROOM_BOARD_KEY,
   ROOMS_KEY,
 } from './query-invalidation'
 import { REALTIME_EVENT_TYPES } from './events'
@@ -22,6 +24,10 @@ describe('query keys of the realtime events', () => {
     expect(dailyPanelQueryKeys.all).toEqual(DAILY_PANEL_KEY)
     expect(availabilityQueryKeys.all).toEqual(AVAILABILITY_KEY)
     expect(roomsQueryKeys.all).toEqual(ROOMS_KEY)
+    expect(roomBoardQueryKeys.all).toEqual(ROOM_BOARD_KEY)
+    expect(roomBoardQueryKeys.list({ locationId: 1, status: 'dirty' }).slice(0, 1)).toEqual(
+      ROOM_BOARD_KEY,
+    )
     const filters = {
       checkIn: '2026-01-01',
       checkOut: '2026-01-02',

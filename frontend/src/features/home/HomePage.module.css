@@ -103,6 +103,9 @@
 
 .roomCount {
   display: flex;
+  min-height: var(--touch-target);
+  color: inherit;
+  text-decoration: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -110,6 +113,10 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   font-size: var(--text-lg);
+}
+
+.roomCount:hover {
+  background: var(--surface-hover);
 }
 
 .amounts {

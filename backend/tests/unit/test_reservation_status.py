@@ -177,6 +177,7 @@ async def test_a_missing_reservation_is_not_found():
 class RollbackRepository(ReservationRepository):
     def __init__(self) -> None:
         self.rollbacks: list[tuple[object, ...]] = []
+        self.freed_room_ids: tuple[int, ...] = ()
 
     async def add(self, new_reservation: NewReservation) -> int:
         raise NotImplementedError
@@ -187,8 +188,9 @@ class RollbackRepository(ReservationRepository):
     async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
         raise NotImplementedError
 
-    async def rollback_status(self, *args: object) -> None:
+    async def rollback_status(self, *args: object) -> tuple[int, ...]:
         self.rollbacks.append(args)
+        return self.freed_room_ids
 
     async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:
         raise NotImplementedError
@@ -243,7 +245,7 @@ class Rollback:
             FakeClock(NOW),
         )
 
-    async def run(self, to_status: ReservationStatus, **changes: object) -> None:
+    async def run(self, to_status: ReservationStatus, **changes: object) -> tuple[int, ...]:
         values: dict[str, object] = {
             "user_id": 7,
             "reservation_id": 1,
@@ -251,7 +253,14 @@ class Rollback:
             "reason": "Se marcó por error",
             "confirmed": True,
         }
-        await self.use_case.execute(RollbackStatusCommand(**(values | changes)))  # type: ignore[arg-type]
+        return await self.use_case.execute(RollbackStatusCommand(**(values | changes)))  # type: ignore[arg-type]
+
+
+async def test_the_rollback_returns_the_rooms_that_became_available_again():
+    rollback = Rollback(IN_HOUSE)
+    rollback.repository.freed_room_ids = (4, 9)
+
+    assert await rollback.run(CONFIRMED) == (4, 9)
 
 
 async def test_in_house_goes_back_to_confirmed_and_it_is_recorded_and_audited():

@@ -5,20 +5,22 @@ import type { RealtimeEvent, RealtimeEventType } from './events'
 /**
  * The query-key prefixes each event makes stale. They are the roots of the key factories of each
  * feature (`reservationQueryKeys.all`, `dailyPanelQueryKeys.all`, `availabilityQueryKeys.all`,
- * `roomsQueryKeys.all`); `query-invalidation.test.ts` fails if a factory moves away from them.
+ * `roomsQueryKeys.all`, `roomBoardQueryKeys.all`); `query-invalidation.test.ts` fails if a factory moves away from them.
  */
 export const RESERVATIONS_KEY: QueryKey = ['reservations']
 export const DAILY_PANEL_KEY: QueryKey = ['daily-panel']
 // The availability search AND the calendar of rooms live under this prefix.
 export const AVAILABILITY_KEY: QueryKey = ['availability']
 export const ROOMS_KEY: QueryKey = ['rooms']
+/** The room status board (HU-24): it shows rooms, their guests and their cleaning, so three events refresh it. */
+export const ROOM_BOARD_KEY: QueryKey = ['room-board']
 /** Housekeeping (HU-26) must build its query keys under this prefix to refresh with its events. */
 export const CLEANING_KEY: QueryKey = ['cleaning']
 
 export const QUERY_KEYS_BY_EVENT: Record<RealtimeEventType, readonly QueryKey[]> = {
-  'reservation.changed': [RESERVATIONS_KEY, DAILY_PANEL_KEY, AVAILABILITY_KEY],
-  'room.status_changed': [ROOMS_KEY, DAILY_PANEL_KEY],
-  'cleaning_task.changed': [CLEANING_KEY, DAILY_PANEL_KEY],
+  'reservation.changed': [RESERVATIONS_KEY, DAILY_PANEL_KEY, AVAILABILITY_KEY, ROOM_BOARD_KEY],
+  'room.status_changed': [ROOMS_KEY, DAILY_PANEL_KEY, ROOM_BOARD_KEY],
+  'cleaning_task.changed': [CLEANING_KEY, DAILY_PANEL_KEY, ROOM_BOARD_KEY],
   // EXTENSION POINT (HU-46): the notification bell and its list invalidate their key here.
   'notification.created': [],
 }

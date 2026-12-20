@@ -91,7 +91,7 @@ from backend.application.reservations import (
 )
 from backend.domain.access import Module
 from backend.domain.availability import StayRange
-from backend.domain.enums import ReservationStatus
+from backend.domain.enums import ReservationStatus, RoomStatus
 from backend.domain.errors import FieldValidationError
 from backend.domain.guests.search import search_terms
 from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
@@ -227,7 +227,7 @@ async def rollback_reservation_status(
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> ReservationDetailResponse:
     """Back to the immediate previous status with `confirmed: true` and a reason; 409 `invalid_status_rollback` otherwise."""
-    await rollback_use_case.execute(
+    freed_room_ids = await rollback_use_case.execute(
         RollbackStatusCommand(
             user_id=user.id,
             reservation_id=reservation_id,
@@ -239,7 +239,14 @@ async def rollback_reservation_status(
     )
     view = await get_reservation_use_case.execute(reservation_id)
     await publisher.publish(
-        [RealtimeEvent.reservation_changed(user.hotel_id, reservation_id, view.detail.status)]
+        [
+            RealtimeEvent.reservation_changed(user.hotel_id, reservation_id, view.detail.status),
+            # Back from «En estancia» the occupied rooms are «Disponible» again.
+            *(
+                RealtimeEvent.room_status_changed(user.hotel_id, room_id, RoomStatus.AVAILABLE)
+                for room_id in freed_room_ids
+            ),
+        ]
     )
     return ReservationDetailResponse.from_view(view)
 

@@ -93,7 +93,7 @@ export const routes: RouteObject[] = [
           ),
           privatePage('/huespedes', () => import('../features/guests/GuestsPage')),
           privatePage('/huespedes/:id', () => import('../features/guests/GuestDetailPage')),
-          privatePage('/habitaciones', lazyPlaceholder('RoomsPage')),
+          privatePage('/habitaciones', () => import('../features/room-board/RoomBoardPage')),
           privatePage('/limpieza', lazyPlaceholder('CleaningPage')),
           // «Mi turno»: the payments of the open shift and the cut (HU-23).
           privatePage('/caja', () => import('../features/cash/MyShiftPage')),

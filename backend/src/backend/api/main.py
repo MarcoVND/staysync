@@ -20,6 +20,7 @@ from backend.api.routers import (
     policies,
     rates,
     reservations,
+    room_board,
     room_types,
     rooms,
     seasons,
@@ -42,6 +43,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(locations.router)
     api_router.include_router(room_types.router)
     api_router.include_router(rooms.router)
+    api_router.include_router(room_board.router)
     api_router.include_router(seasons.router)
     api_router.include_router(rates.router)
     api_router.include_router(policies.router)
