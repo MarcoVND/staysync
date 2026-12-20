@@ -15,7 +15,7 @@ from fastapi import Depends
 from backend.api.dependencies import get_current_user
 from backend.domain.access import ROLE_ACCESS, Module
 from backend.domain.errors import ModuleAccessDeniedError
-from backend.domain.users import User
+from backend.domain.users import User, UserRole
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,3 +39,15 @@ def require_module(module: Module) -> AccessGuard:
 
 def require_authenticated_role() -> AccessGuard:
     return AccessGuard(None)
+
+
+async def require_housekeeping_staff(user: Annotated[User, Depends(get_current_user)]) -> User:
+    """403 unless the user is cleaning staff: the screens of the employee's own tasks (HU-26).
+
+    The `housekeeping` module is also in the manager's and the receptionist's matrix, but these routes work
+    with the employee's own location and tasks, so they only open to the role itself; the front desk
+    shares the work out from `/limpieza`.
+    """
+    if user.role is not UserRole.HOUSEKEEPING:
+        raise ModuleAccessDeniedError
+    return user

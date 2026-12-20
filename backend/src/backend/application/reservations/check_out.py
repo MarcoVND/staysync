@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 
+from backend.application.cleaning.notify_dirty_rooms import DirtyRoomNotifier
 from backend.application.reservations.get_reservation import DEFAULT_TIMEZONE
 from backend.application.shared.require_found import require_found
 from backend.domain.audit import AuditActor, AuditEntry
@@ -107,7 +108,8 @@ class CheckOutReservation:
     2. only «En estancia» (409 `check_out_not_allowed`) and with a balance of $0 (409 `balance_due`);
     3. the reservation becomes «Finalizada» with `actual_check_out_at` now, its active rooms «Sucia», every
        room gets an open cleaning task (the open one is reused) and the history entry is added;
-    4. the audit log records `reservation_checked_out`.
+    4. the housekeeping staff of the location gets «Habitación sucia» for each NEW task (HU-26);
+    5. the audit log records `reservation_checked_out`.
     The events are returned and the API publishes them in the same transaction (delivered on commit):
     `reservation.changed`, `room.status_changed` per room and `cleaning_task.changed` per new task.
     """
@@ -116,11 +118,13 @@ class CheckOutReservation:
         self,
         payments: PaymentRepository,
         check_outs: CheckOutRepository,
+        dirty_room_notifier: DirtyRoomNotifier,
         audit_log: AuditLog,
         clock: Clock,
     ) -> None:
         self._payments = payments
         self._check_outs = check_outs
+        self._dirty_room_notifier = dirty_room_notifier
         self._audit_log = audit_log
         self._clock = clock
 
@@ -138,6 +142,7 @@ class CheckOutReservation:
                 changed_at=now,
             )
         )
+        await self._dirty_room_notifier.notify(result.new_tasks)
         await self._audit_log.record(
             AuditEntry.of_change(
                 actor=AuditActor.hotel_user(command.user_id),
@@ -166,7 +171,11 @@ class CheckOutReservation:
             ),
             *(
                 RealtimeEvent.cleaning_task_changed(
-                    command.hotel_id, task.task_id, task.room_id, CleaningTaskStatus.PENDING
+                    command.hotel_id,
+                    task.task_id,
+                    task.room_id,
+                    CleaningTaskStatus.PENDING,
+                    (task.location_id,),
                 )
                 for task in result.new_tasks
             ),

@@ -43,6 +43,9 @@ export const cleaningQueryKeys = {
   all: ['cleaning'] as const,
   tasks: (filters: CleaningTaskFilters) => ['cleaning', 'tasks', filters.locationId] as const,
   staff: (locationId: number) => ['cleaning', 'staff', locationId] as const,
+  // The screens of the cleaning staff (HU-26).
+  pending: ['cleaning', 'pending'] as const,
+  mine: ['cleaning', 'mine'] as const,
 }
 
 export function fetchCleaningTasks(filters: CleaningTaskFilters): Promise<CleaningTask[]> {
@@ -60,5 +63,24 @@ export function assignCleaningTask(taskId: number, userId: number): Promise<Clea
   return hotelClient.request<CleaningTask>(`/limpieza/tareas/${String(taskId)}/asignar`, {
     method: 'POST',
     body: { user_id: userId },
+  })
+}
+
+/** The `pending` tasks of the employee's own location, the oldest first (HU-26). */
+export function fetchPendingTasks(): Promise<CleaningTask[]> {
+  return hotelClient.request<CleaningTask[]>('/limpieza/pendientes')
+}
+
+/** The employee's `assigned` and `in_progress` tasks and the ones they finished today (HU-26). */
+export function fetchMyTasks(): Promise<CleaningTask[]> {
+  return hotelClient.request<CleaningTask[]>('/limpieza/mis-tareas')
+}
+
+/** The API answers 409 `task_taken` when somebody took or was given the task first. */
+export const TASK_TAKEN_CODE = 'task_taken'
+
+export function takeCleaningTask(taskId: number): Promise<CleaningTask> {
+  return hotelClient.request<CleaningTask>(`/limpieza/tareas/${String(taskId)}/tomar`, {
+    method: 'POST',
   })
 }

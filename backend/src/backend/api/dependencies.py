@@ -34,8 +34,12 @@ from backend.application.cash import (
 )
 from backend.application.cleaning import (
     AssignCleaningTask,
+    DirtyRoomNotifier,
     ListCleaningStaff,
     ListCleaningTasks,
+    ListMyCleaningTasks,
+    ListPendingCleaningTasks,
+    TakeCleaningTask,
 )
 from backend.application.emails import GuestNotifier, ListReservationEmails
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
@@ -1166,6 +1170,37 @@ def get_assign_cleaning_task(
     return AssignCleaningTask(tasks, reader, users, notifications, push, audit_log, clock)
 
 
+def get_dirty_room_notifier(
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    notifications: Annotated[
+        StaffNotificationRepository, Depends(get_staff_notification_repository)
+    ],
+    push: Annotated[PushNotifier, Depends(get_push_notifier)],
+) -> DirtyRoomNotifier:
+    return DirtyRoomNotifier(reader, notifications, push)
+
+
+def get_take_cleaning_task(
+    tasks: Annotated[CleaningTaskRepository, Depends(get_cleaning_task_repository)],
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> TakeCleaningTask:
+    return TakeCleaningTask(tasks, reader, audit_log, clock)
+
+
+def get_list_pending_cleaning_tasks(
+    list_tasks: Annotated[ListCleaningTasks, Depends(get_list_cleaning_tasks)],
+) -> ListPendingCleaningTasks:
+    return ListPendingCleaningTasks(list_tasks)
+
+
+def get_list_my_cleaning_tasks(
+    list_tasks: Annotated[ListCleaningTasks, Depends(get_list_cleaning_tasks)],
+) -> ListMyCleaningTasks:
+    return ListMyCleaningTasks(list_tasks)
+
+
 # --- Check-in (HU-18) ---
 
 
@@ -1258,10 +1293,11 @@ def get_get_account_statement(
 def get_check_out_reservation(
     payments: Annotated[PaymentRepository, Depends(get_payment_repository)],
     check_outs: Annotated[CheckOutRepository, Depends(get_check_out_repository)],
+    dirty_room_notifier: Annotated[DirtyRoomNotifier, Depends(get_dirty_room_notifier)],
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> CheckOutReservation:
-    return CheckOutReservation(payments, check_outs, audit_log, clock)
+    return CheckOutReservation(payments, check_outs, dirty_room_notifier, audit_log, clock)
 
 
 # --- Payments and receipts (HU-21) ---

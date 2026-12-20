@@ -66,3 +66,18 @@ export function groupByStatus(
 export function canAssign(status: CleaningTaskStatus): boolean {
   return status === 'pending' || status === 'assigned'
 }
+
+/** Every task is born in a check-out (HU-20), so the kind of cleaning is always the same for now. */
+export const TASK_KIND_LABEL = 'Limpieza de salida'
+
+export const TASK_STATUS_LABELS: Record<CleaningTaskStatus, string> = {
+  pending: 'Pendiente',
+  assigned: 'Asignada',
+  in_progress: 'En limpieza',
+  done: 'Terminada',
+}
+
+/** Who gave the employee the task, in words: «La tomaste tú» when they took it themselves. */
+export function assignedByMeText(task: CleaningTask): string {
+  return task.assigned_by?.full_name ?? 'La tomaste tú'
+}

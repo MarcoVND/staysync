@@ -168,7 +168,20 @@ describe('private routes', () => {
     })
   })
 
+  it('opens the pending and my tasks screens for housekeeping, with a menu entry each', async () => {
+    mockApi(() => [])
+    renderAt('housekeeping', '/pendientes')
+
+    expect(await screen.findByRole('heading', { name: 'Pendientes' })).toBeInTheDocument()
+    expect(
+      await screen.findByText('No hay habitaciones pendientes en tu locación'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('403')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /Mis tareas/ }).length).toBeGreaterThan(0)
+  })
+
   it('sends housekeeping from / to /mis-tareas', async () => {
+    mockApi(() => [])
     const router = renderAt('housekeeping', '/')
 
     expect(await screen.findByRole('heading', { name: 'Mis tareas' })).toBeInTheDocument()

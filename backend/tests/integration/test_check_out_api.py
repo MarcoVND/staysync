@@ -11,7 +11,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.api import dependencies
-from backend.domain.ports import RealtimeEventPublisher
+from backend.domain.cleaning import StaffNotification
+from backend.domain.ports import PushNotifier, RealtimeEventPublisher
 from backend.domain.realtime import RealtimeEvent
 from backend.domain.users import UserRole
 from tests.integration.conftest import CreateLocation, CreateUser, Rooms, bearer, login
@@ -38,6 +39,21 @@ class RecordingPublisher(RealtimeEventPublisher):
 def publisher(app: FastAPI) -> RecordingPublisher:
     recording = RecordingPublisher()
     app.dependency_overrides[dependencies.get_realtime_event_publisher] = lambda: recording
+    return recording
+
+
+class RecordingPush(PushNotifier):
+    def __init__(self) -> None:
+        self.sent: list[StaffNotification] = []
+
+    async def send(self, notification: StaffNotification) -> None:
+        self.sent.append(notification)
+
+
+@pytest.fixture
+def push(app: FastAPI) -> RecordingPush:
+    recording = RecordingPush()
+    app.dependency_overrides[dependencies.get_push_notifier] = lambda: recording
     return recording
 
 
@@ -470,6 +486,113 @@ async def test_an_open_cleaning_task_is_reused_and_a_closed_one_does_not_block(
     assert [
         event.room_id for event in publisher.events if event.name.value == "cleaning_task.changed"
     ] == [rooms.second]
+
+
+async def test_check_out_tells_each_active_employee_of_the_location_about_each_new_task(
+    client: httpx.AsyncClient,
+    manager_headers: dict[str, str],
+    rooms: Rooms,
+    shift: int,
+    session_factory: Factory,
+    create_user: CreateUser,
+    create_location: CreateLocation,
+    push: RecordingPush,
+):
+    location = await scalar(
+        session_factory, f"SELECT location_id FROM rooms WHERE id = {rooms.first}"
+    )
+    other_location = await create_location("Torre Norte")
+    staff = {}
+    for name, place, active in (
+        ("mari", location, True),
+        ("lupe", location, True),
+        ("ines", location, False),
+        ("nora", other_location, True),
+    ):
+        staff[name] = await create_user(
+            email=f"{name}@hotel.mx",
+            role=UserRole.HOUSEKEEPING,
+            full_name=name,
+            location_id=place,
+            is_active=active,
+        )
+    reservation_id = await in_house(
+        client, manager_headers, session_factory, rooms.first, rooms.second
+    )
+    await settle(client, manager_headers, reservation_id, "4800.00")
+
+    response = await client.post(check_out_url(reservation_id), headers=manager_headers)
+
+    assert response.status_code == 200, response.text
+    notices = await rows(
+        session_factory,
+        "SELECT n.user_id, n.type::text, n.title, n.body, n.room_id, t.room_id, n.read_at "
+        "FROM staff_notifications n JOIN cleaning_tasks t ON t.id = n.cleaning_task_id "
+        "ORDER BY n.room_id, n.user_id",
+    )
+    assert sorted((user, room) for user, _, _, _, room, _, _ in notices) == sorted(
+        (staff[name], room) for name in ("mari", "lupe") for room in (rooms.first, rooms.second)
+    )
+    assert {(kind, title, read) for _, kind, title, _, _, _, read in notices} == {
+        ("room_dirty", "Habitación sucia", None)
+    }
+    assert all(room == task_room for _, _, _, _, room, task_room, _ in notices)
+    assert "101" in next(body for _, _, _, body, room, _, _ in notices if room == rooms.first)
+    assert sorted((n.user_id, n.room_id) for n in push.sent) == sorted(
+        (user, room) for user, _, _, _, room, _, _ in notices
+    )
+
+
+async def test_a_reused_task_does_not_notify_again(
+    client: httpx.AsyncClient,
+    manager_headers: dict[str, str],
+    rooms: Rooms,
+    shift: int,
+    session_factory: Factory,
+    create_user: CreateUser,
+    push: RecordingPush,
+):
+    location = await scalar(
+        session_factory, f"SELECT location_id FROM rooms WHERE id = {rooms.first}"
+    )
+    maid = await create_user(
+        email="mari@hotel.mx", role=UserRole.HOUSEKEEPING, full_name="Mari", location_id=location
+    )
+    reservation_id = await in_house(
+        client, manager_headers, session_factory, rooms.first, rooms.second
+    )
+    await settle(client, manager_headers, reservation_id, "4800.00")
+    await execute(
+        session_factory,
+        "INSERT INTO cleaning_tasks (hotel_id, room_id, status) "
+        f"SELECT hotel_id, id, 'pending' FROM rooms WHERE id = {rooms.first}",
+    )
+
+    response = await client.post(check_out_url(reservation_id), headers=manager_headers)
+
+    assert response.status_code == 200, response.text
+    assert await rows(session_factory, "SELECT user_id, room_id FROM staff_notifications") == [
+        (maid, rooms.second)
+    ]
+    assert [(n.user_id, n.room_id) for n in push.sent] == [(maid, rooms.second)]
+
+
+async def test_check_out_without_cleaning_staff_in_the_location_notifies_nobody(
+    client: httpx.AsyncClient,
+    manager_headers: dict[str, str],
+    rooms: Rooms,
+    shift: int,
+    session_factory: Factory,
+    push: RecordingPush,
+):
+    reservation_id = await in_house(client, manager_headers, session_factory, rooms.first)
+    await settle(client, manager_headers, reservation_id, "2400.00")
+
+    response = await client.post(check_out_url(reservation_id), headers=manager_headers)
+
+    assert response.status_code == 200, response.text
+    assert await rows(session_factory, "SELECT 1 FROM staff_notifications") == []
+    assert push.sent == []
 
 
 async def test_a_room_out_of_service_is_not_made_dirty(
