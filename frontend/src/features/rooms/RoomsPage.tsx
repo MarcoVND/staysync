@@ -19,6 +19,7 @@ import {
 } from '../../shared/design-system'
 import { fetchLocationCatalog, locationsQueryKeys } from '../locations/locations-api'
 import { RoomKindLabel } from '../../shared/room-kind'
+import { useFallbackPolling } from '../../shared/realtime'
 import { fetchRoomTypeCatalog, roomTypesQueryKeys } from '../room-types/room-types-api'
 import { ConfigBreadcrumb } from '../settings/ConfigBreadcrumb'
 import { DeactivateRoomDialog } from './DeactivateRoomDialog'
@@ -68,7 +69,12 @@ export function Component() {
   const [roomToDeactivate, setRoomToDeactivate] = useState<RoomSummary | null>(null)
   const reactivation = useReactivateRoom()
 
-  const rooms = useQuery({ queryKey: roomsQueryKeys.catalog, queryFn: fetchRoomCatalog })
+  const refetchInterval = useFallbackPolling()
+  const rooms = useQuery({
+    queryKey: roomsQueryKeys.catalog,
+    queryFn: fetchRoomCatalog,
+    refetchInterval,
+  })
   // The same catalogs (and cache entries) as the locations and room types screens.
   const locations = useQuery({
     queryKey: locationsQueryKeys.catalog,
@@ -157,6 +163,7 @@ export function Component() {
             />
           ) : (
             <IconButton
+              requiresConnection
               icon={Power}
               label={`Reactivar ${room.code} de ${room.location.name}`}
               title="Reactivar"

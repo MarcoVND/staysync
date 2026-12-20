@@ -64,8 +64,8 @@ class DatabaseHealthCheck(ABC):
 
 
 class RealtimeEventPublisher(ABC):
-    """Tells the open screens of a hotel that something changed (TEC-13 implements the transport)."""
+    """Tells the open screens of a hotel that something changed (TEC-13)."""
 
     @abstractmethod
     async def publish(self, events: Sequence[RealtimeEvent]) -> None:
-        """Send the events. It runs after the transaction is committed and must never raise."""
+        """Queue the events. It runs INSIDE the transaction of the change: they are delivered only if it commits."""

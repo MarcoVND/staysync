@@ -114,6 +114,18 @@ describe('private routes', () => {
     expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument()
   })
 
+  it.each(['manager', 'receptionist', 'housekeeping'] as const)(
+    'opens the room board for %s (the cleaning staff through the room catalog)',
+    async (role) => {
+      mockApi((path) => (path.startsWith('/habitaciones/estado') ? [] : null))
+
+      renderAt(role, '/habitaciones')
+
+      expect(await screen.findByRole('heading', { name: 'Habitaciones' })).toBeInTheDocument()
+      expect(screen.queryByText('403')).not.toBeInTheDocument()
+    },
+  )
+
   it('opens a permitted page', async () => {
     renderAt('manager', '/reportes')
 

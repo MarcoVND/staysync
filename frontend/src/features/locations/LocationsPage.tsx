@@ -113,6 +113,7 @@ export function Component() {
             />
           ) : (
             <IconButton
+              requiresConnection
               icon={Power}
               label={`Reactivar ${location.name}`}
               title="Reactivar"

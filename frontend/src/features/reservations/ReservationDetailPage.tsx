@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError } from '../../shared/api'
+import { useFallbackPolling } from '../../shared/realtime'
 import {
   Button,
   EmptyState,
@@ -119,8 +120,10 @@ export function Component() {
   const checkedOut = checkedOutNotice(locationState)
   const navigate = useNavigate()
 
+  const refetchInterval = useFallbackPolling()
   const reservation = useQuery({
     queryKey: reservationQueryKeys.detail(reservationId),
+    refetchInterval,
     queryFn: () => fetchReservation(reservationId),
     enabled: isValidId,
     retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2,

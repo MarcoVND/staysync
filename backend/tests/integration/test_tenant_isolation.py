@@ -15,7 +15,9 @@ from tests.integration.conftest import APP_DATABASE_URL
 from tests.integration.tenancy import TwoHotels, bearer_header, leaked_identifiers
 from tests.route_helpers import api_routes
 
-EXCLUDED_ROUTE_PREFIXES = ("/api/health", "/api/docs", "/api/openapi")
+# The event stream stays open until the token expires: its isolation has its own tests
+# (test_realtime_channel.py).
+EXCLUDED_ROUTE_PREFIXES = ("/api/health", "/api/docs", "/api/openapi", "/api/eventos")
 NOT_FOUND_ENVELOPE = {
     "code": "not_found",
     "message": "No se encontró el recurso solicitado",

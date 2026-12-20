@@ -134,7 +134,7 @@ export function Component() {
           <Link to={RECOVER_PASSWORD_PATH} className={styles.forgot}>
             ¿Olvidaste tu contraseña?
           </Link>
-          <Button type="submit" loading={isSubmitting} fullWidth>
+          <Button type="submit" requiresConnection={false} loading={isSubmitting} fullWidth>
             {isSubmitting ? 'Entrando…' : 'Iniciar sesión'}
           </Button>
         </form>

@@ -376,6 +376,7 @@ async def test_check_out_closes_the_stay_and_leaves_the_rooms_dirty_with_a_clean
         client, manager_headers, session_factory, rooms.first, rooms.second
     )
     await settle(client, manager_headers, reservation_id, "4800.00")
+    publisher.events.clear()  # the payment announced the reservation already
 
     response = await client.post(check_out_url(reservation_id), headers=manager_headers)
 
@@ -413,12 +414,22 @@ async def test_check_out_closes_the_stay_and_leaves_the_rooms_dirty_with_a_clean
         "FROM audit_logs WHERE action = 'reservation_checked_out'",
     )
     assert audit == [("reservation", reservation_id, True, "completed")]
+    first_task, second_task = (
+        row[0]
+        for row in await rows(session_factory, "SELECT id FROM cleaning_tasks ORDER BY room_id")
+    )
     assert [(event.name.value, event.entity_id, event.status) for event in publisher.events] == [
         ("reservation.changed", reservation_id, "completed"),
         ("room.status_changed", rooms.first, "dirty"),
         ("room.status_changed", rooms.second, "dirty"),
-        ("cleaning.tasks_created", rooms.first, "pending"),
-        ("cleaning.tasks_created", rooms.second, "pending"),
+        ("cleaning_task.changed", first_task, "pending"),
+        ("cleaning_task.changed", second_task, "pending"),
+    ]
+    assert [event.room_id for event in publisher.events if event.room_id] == [
+        rooms.first,
+        rooms.second,
+        rooms.first,
+        rooms.second,
     ]
     detail = await client.get(f"{RESERVATIONS_URL}/{reservation_id}", headers=manager_headers)
     assert detail.json()["status"] == "completed"
@@ -457,9 +468,7 @@ async def test_an_open_cleaning_task_is_reused_and_a_closed_one_does_not_block(
         (rooms.second, "pending", False),
     ]
     assert [
-        event.entity_id
-        for event in publisher.events
-        if event.name.value == "cleaning.tasks_created"
+        event.room_id for event in publisher.events if event.name.value == "cleaning_task.changed"
     ] == [rooms.second]
 
 
@@ -499,6 +508,7 @@ async def test_check_out_with_a_balance_is_a_409_and_changes_nothing(
 ):
     reservation_id = await in_house(client, manager_headers, session_factory, rooms.first)
     await settle(client, manager_headers, reservation_id, "2000.00")
+    publisher.events.clear()
 
     response = await client.post(check_out_url(reservation_id), headers=manager_headers)
 

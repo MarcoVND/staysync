@@ -13,7 +13,8 @@ export const PATH_MODULES = {
   '/reservaciones/:id/check-out': ['reservations'],
   '/huespedes': ['reservations'],
   '/huespedes/:id': ['reservations'],
-  '/habitaciones': ['front_desk'],
+  // The room board: the front desk, and the cleaning staff through the read-only room catalog (`rooms`).
+  '/habitaciones': ['front_desk', 'rooms'],
   '/limpieza': ['front_desk'],
   '/caja': ['cash_register'],
   '/caja/cortes': ['cash_register'],

@@ -117,7 +117,7 @@ function CancelReservationDialogContent({
               Mejor reprogramar
             </Button>
           )}
-          <Button variant="danger" loading={cancel.isPending} onClick={submit}>
+          <Button requiresConnection variant="danger" loading={cancel.isPending} onClick={submit}>
             Confirmar cancelación
           </Button>
         </div>

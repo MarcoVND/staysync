@@ -262,7 +262,7 @@ class InMemoryReservationRepository(ReservationRepository):
     async def confirm(self, reservation_id: int, confirmed_at: datetime, changed_by: int) -> None:
         raise NotImplementedError
 
-    async def rollback_status(self, *args: object) -> None:
+    async def rollback_status(self, *args: object) -> tuple[int, ...]:
         raise NotImplementedError
 
     async def claim_expired_holds(self, now: datetime) -> list[ExpiredHold]:

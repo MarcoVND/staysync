@@ -12,10 +12,11 @@ import {
 import { hotelSessionStore } from '../../shared/auth'
 import { ToastProvider } from '../../shared/design-system'
 import { apiFailure, mockApi, signInAs } from '../../shared/testing/api-test-helpers'
+import { UrlProbe } from '../../shared/testing/UrlProbe'
 import { mockMatchMedia } from '../../test/match-media'
 import { dailyPanelQueryKeys, type DailyPanel, type PanelReservation } from './daily-panel-api'
 import { Component as HomePage } from './HomePage'
-import { DAILY_PANEL_REFETCH_INTERVAL_MS } from './use-daily-panel'
+import { FALLBACK_POLLING_INTERVAL_MS as DAILY_PANEL_REFETCH_INTERVAL_MS } from '../../shared/realtime'
 
 function panelReservation(overrides: Partial<PanelReservation> = {}): PanelReservation {
   return {
@@ -74,6 +75,15 @@ function renderHome(shellData: Partial<ShellData> = {}) {
               <Route path="/" element={<HomePage />} />
               <Route path="/reservaciones/:id" element={<h1>Detalle</h1>} />
               <Route path="/caja" element={<h1>Caja</h1>} />
+              <Route
+                path="/habitaciones"
+                element={
+                  <>
+                    <h1>Tablero</h1>
+                    <UrlProbe />
+                  </>
+                }
+              />
             </Routes>
           </MemoryRouter>
         </ToastProvider>
@@ -186,7 +196,28 @@ describe('HomePage (daily panel)', () => {
       'En limpieza1',
       'Fuera de servicio0',
     ])
-    expect(screen.queryByRole('link', { name: /Disponible|Sucia/ })).not.toBeInTheDocument()
+  })
+
+  it('links each count to the room board filtered by that state', async () => {
+    panelApi()
+    renderHome()
+
+    const rooms = within(await screen.findByRole('list', { name: 'Habitaciones por estado' }))
+
+    expect(rooms.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/habitaciones?estado=available',
+      '/habitaciones?estado=occupied',
+      '/habitaciones?estado=dirty',
+      '/habitaciones?estado=cleaning',
+      '/habitaciones?estado=out_of_service',
+    ])
+    expect(rooms.getByRole('link', { name: /Sucia: 2 habitaciones/ })).toBeInTheDocument()
+    expect(rooms.getByRole('link', { name: /En limpieza: 1 habitación\./ })).toBeInTheDocument()
+
+    await userEvent.setup().click(rooms.getByRole('link', { name: /Sucia/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Tablero' })).toBeInTheDocument()
+    expect(screen.getByTestId('url')).toHaveTextContent('/habitaciones?estado=dirty')
   })
 
   it('shows the open shift of the user with the cash expected and the total collected', async () => {

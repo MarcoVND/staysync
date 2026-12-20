@@ -8,6 +8,7 @@ from backend.api.dependencies import (
     get_current_user,
     get_get_receipt,
     get_mark_receipt_printed,
+    get_realtime_event_publisher,
     get_register_payment,
     get_request_context,
     get_send_receipt_by_email,
@@ -27,6 +28,9 @@ from backend.application.payments import (
     SendReceiptByEmailCommand,
 )
 from backend.domain.access import Module
+from backend.domain.enums import ReservationStatus
+from backend.domain.ports import RealtimeEventPublisher
+from backend.domain.realtime import RealtimeEvent
 from backend.domain.users import User
 
 # Payments and receipts are the cash register's work: manager and receptionist (`Module.CASH_REGISTER`).
@@ -42,12 +46,23 @@ async def register_payment(
     reservation_id: int,
     body: RegisterPaymentRequest,
     register_payment_use_case: Annotated[RegisterPayment, Depends(get_register_payment)],
+    publisher: Annotated[RealtimeEventPublisher, Depends(get_realtime_event_publisher)],
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> RegisteredPaymentResponse:
     """Charges the reservation and returns the receipt. 409 `no_open_shift` without an open shift; 422 on the lines or over the balance."""
     registered = await register_payment_use_case.execute(
         body.to_command(user.hotel_id, user.id, reservation_id, context.ip_address)
+    )
+    # A payment moves the balance (and confirms a pending reservation): the open screens refetch.
+    await publisher.publish(
+        [
+            RealtimeEvent.reservation_changed(
+                user.hotel_id,
+                reservation_id,
+                ReservationStatus.CONFIRMED if registered.reservation_confirmed else None,
+            )
+        ]
     )
     return RegisteredPaymentResponse.from_registered(registered)
 

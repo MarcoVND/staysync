@@ -58,7 +58,7 @@ export function ResendInvitationDialog({ user, onClose }: ResendInvitationDialog
           <Button variant="secondary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button
+          <Button requiresConnection
             loading={resend.isPending}
             onClick={() => {
               if (user) resend.mutate(user.id)

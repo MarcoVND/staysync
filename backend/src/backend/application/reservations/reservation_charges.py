@@ -35,7 +35,7 @@ class AddReservationChargeCommand:
 @dataclass(frozen=True, slots=True)
 class AddedReservationCharge:
     charge: ReservationCharge
-    events: tuple[RealtimeEvent, ...]  # to publish once the transaction is committed
+    events: tuple[RealtimeEvent, ...]  # queued in the transaction: delivered on commit
 
 
 class AddReservationCharge:

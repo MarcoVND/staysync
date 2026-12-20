@@ -107,7 +107,7 @@ function RollbackStatusDialogContent({
           >
             Cancelar
           </Button>
-          <Button variant="danger" loading={rollback.isPending} onClick={submit}>
+          <Button requiresConnection variant="danger" loading={rollback.isPending} onClick={submit}>
             Regresar estado
           </Button>
         </>

@@ -1,3 +1,3 @@
 export { ApiError } from './api-error'
-export { apiGet, apiRequest, type ApiRequestInit } from './client'
+export { apiGet, apiOpenStream, apiRequest, type ApiRequestInit } from './client'
 export { isConnectionError } from './connection-error'

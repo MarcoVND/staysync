@@ -59,6 +59,7 @@ from backend.application.payments import (
 )
 from backend.application.policies import GetPolicies, UpdatePolicies
 from backend.application.rates import QuoteStay
+from backend.application.realtime import EventHub
 from backend.application.reservations import (
     AddReservationCharge,
     CancelReservation,
@@ -85,6 +86,7 @@ from backend.application.reservations import (
     RollbackReservationStatus,
     StayChanger,
 )
+from backend.application.room_board import GetRoomBoard
 from backend.application.room_types import CreateRoomType, ListRoomTypes, UpdateRoomType
 from backend.application.rooms import CreateRoom, ListRooms, RoomFieldRules, UpdateRoom
 from backend.application.seasons import (
@@ -137,6 +139,7 @@ from backend.domain.ports import (
     ReservationEmailContextReader,
     ReservationReader,
     ReservationRepository,
+    RoomBoardReader,
     RoomBookingRepository,
     RoomRepository,
     RoomTypeRepository,
@@ -194,6 +197,7 @@ from backend.infrastructure.database.reservation_reader import SqlAlchemyReserva
 from backend.infrastructure.database.reservation_repository import (
     SqlAlchemyReservationRepository,
 )
+from backend.infrastructure.database.room_board_reader import SqlAlchemyRoomBoardReader
 from backend.infrastructure.database.room_booking_repository import (
     SqlAlchemyRoomBookingRepository,
 )
@@ -202,7 +206,7 @@ from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomT
 from backend.infrastructure.database.season_repository import SqlAlchemySeasonRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
-from backend.infrastructure.realtime import LoggingRealtimeEventPublisher
+from backend.infrastructure.realtime import PostgresRealtimeEventPublisher
 from backend.infrastructure.security import (
     JwtTokenService,
     PwdlibPasswordHasher,
@@ -1081,6 +1085,21 @@ def get_get_daily_panel(
     return GetDailyPanel(reader, policies, shifts, shift_reader, clock)
 
 
+# --- Room status board (HU-24) ---
+
+
+def get_room_board_reader(session: HotelScopedSession) -> RoomBoardReader:
+    return SqlAlchemyRoomBoardReader(session)
+
+
+def get_get_room_board(
+    reader: Annotated[RoomBoardReader, Depends(get_room_board_reader)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> GetRoomBoard:
+    return GetRoomBoard(reader, hotels, clock)
+
+
 # --- Check-in (HU-18) ---
 
 
@@ -1088,10 +1107,15 @@ def get_check_in_repository(session: HotelScopedSession) -> CheckInRepository:
     return SqlAlchemyCheckInRepository(session)
 
 
+def get_realtime_event_publisher(session: HotelScopedSession) -> RealtimeEventPublisher:
+    """`pg_notify` in the request's transaction: delivered on commit, dropped on rollback."""
+    return PostgresRealtimeEventPublisher(session)
+
+
 @lru_cache
-def get_realtime_event_publisher() -> RealtimeEventPublisher:
-    """Logs the events until TEC-13 brings the real transport."""
-    return LoggingRealtimeEventPublisher()
+def get_event_hub() -> EventHub:
+    """The subscribers of this process; the lifespan connects the listener that feeds it."""
+    return EventHub()
 
 
 def get_check_in_planner(

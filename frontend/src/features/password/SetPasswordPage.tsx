@@ -115,7 +115,7 @@ function SetPasswordForm({ token, summary, onLinkLost }: SetPasswordFormProps) {
       <FormField label="Confirma tu contraseña" error={errors.confirmation?.message} required>
         <TextField type={fieldType} autoComplete="new-password" {...register('confirmation')} />
       </FormField>
-      <Button type="submit" loading={isSubmitting} fullWidth>
+      <Button type="submit" requiresConnection={false} loading={isSubmitting} fullWidth>
         {isSubmitting ? 'Guardando…' : 'Guardar contraseña'}
       </Button>
     </form>
