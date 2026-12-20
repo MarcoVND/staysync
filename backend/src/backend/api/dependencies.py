@@ -32,6 +32,11 @@ from backend.application.cash import (
     ListCashCuts,
     OpenCashShift,
 )
+from backend.application.cleaning import (
+    AssignCleaningTask,
+    ListCleaningStaff,
+    ListCleaningTasks,
+)
 from backend.application.emails import GuestNotifier, ListReservationEmails
 from backend.application.extra_charges import CreateExtraCharge, ListExtraCharges, UpdateExtraCharge
 from backend.application.guests import (
@@ -120,6 +125,8 @@ from backend.domain.ports import (
     CashShiftRepository,
     CheckInRepository,
     CheckOutRepository,
+    CleaningTaskReader,
+    CleaningTaskRepository,
     Clock,
     DailyPanelReader,
     DatabaseHealthCheck,
@@ -134,6 +141,7 @@ from backend.domain.ports import (
     LoginAttemptRepository,
     PasswordHasher,
     PaymentRepository,
+    PushNotifier,
     RealtimeEventPublisher,
     ReservationChargeRepository,
     ReservationEmailContextReader,
@@ -144,6 +152,7 @@ from backend.domain.ports import (
     RoomRepository,
     RoomTypeRepository,
     SeasonRepository,
+    StaffNotificationRepository,
     TenantContext,
     TokenGenerator,
     TokenHasher,
@@ -162,6 +171,10 @@ from backend.infrastructure.database.cash_shift_reader import SqlAlchemyCashShif
 from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.check_in_repository import SqlAlchemyCheckInRepository
 from backend.infrastructure.database.check_out_repository import SqlAlchemyCheckOutRepository
+from backend.infrastructure.database.cleaning_task_reader import SqlAlchemyCleaningTaskReader
+from backend.infrastructure.database.cleaning_task_repository import (
+    SqlAlchemyCleaningTaskRepository,
+)
 from backend.infrastructure.database.daily_panel_reader import SqlAlchemyDailyPanelReader
 from backend.infrastructure.database.document_number_generator import (
     SqlAlchemyDocumentNumberGenerator,
@@ -205,7 +218,11 @@ from backend.infrastructure.database.room_repository import SqlAlchemyRoomReposi
 from backend.infrastructure.database.room_type_repository import SqlAlchemyRoomTypeRepository
 from backend.infrastructure.database.season_repository import SqlAlchemySeasonRepository
 from backend.infrastructure.database.session_repositories import SqlAlchemyUserSessionRepository
+from backend.infrastructure.database.staff_notification_repository import (
+    SqlAlchemyStaffNotificationRepository,
+)
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
+from backend.infrastructure.push import LoggingPushNotifier
 from backend.infrastructure.realtime import PostgresRealtimeEventPublisher
 from backend.infrastructure.security import (
     JwtTokenService,
@@ -1098,6 +1115,55 @@ def get_get_room_board(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> GetRoomBoard:
     return GetRoomBoard(reader, hotels, clock)
+
+
+# --- Cleaning tasks (HU-25) ---
+
+
+def get_cleaning_task_repository(session: HotelScopedSession) -> CleaningTaskRepository:
+    return SqlAlchemyCleaningTaskRepository(session)
+
+
+def get_cleaning_task_reader(session: HotelScopedSession) -> CleaningTaskReader:
+    return SqlAlchemyCleaningTaskReader(session)
+
+
+def get_staff_notification_repository(session: HotelScopedSession) -> StaffNotificationRepository:
+    return SqlAlchemyStaffNotificationRepository(session)
+
+
+def get_push_notifier() -> PushNotifier:
+    """EXTENSION POINT (TEC-09): the real push channel replaces the logging stand-in here."""
+    return LoggingPushNotifier()
+
+
+def get_list_cleaning_tasks(
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    hotels: Annotated[HotelProfileReader, Depends(get_hotel_profile_reader)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ListCleaningTasks:
+    return ListCleaningTasks(reader, hotels, clock)
+
+
+def get_list_cleaning_staff(
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    locations: Annotated[LocationRepository, Depends(get_location_repository)],
+) -> ListCleaningStaff:
+    return ListCleaningStaff(reader, locations)
+
+
+def get_assign_cleaning_task(
+    tasks: Annotated[CleaningTaskRepository, Depends(get_cleaning_task_repository)],
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    notifications: Annotated[
+        StaffNotificationRepository, Depends(get_staff_notification_repository)
+    ],
+    push: Annotated[PushNotifier, Depends(get_push_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> AssignCleaningTask:
+    return AssignCleaningTask(tasks, reader, users, notifications, push, audit_log, clock)
 
 
 # --- Check-in (HU-18) ---

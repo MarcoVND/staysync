@@ -12,6 +12,15 @@ from backend.domain.cash import (
     CashShiftSummary,
     ShiftPayment,
 )
+from backend.domain.cleaning import (
+    Assignment,
+    CleaningStaffMember,
+    CleaningTaskCard,
+    CleaningTaskFilters,
+    NewStaffNotification,
+    StaffNotification,
+    TaskToAssign,
+)
 from backend.domain.enums import (
     AuthTokenPurpose,
     CancellationType,
@@ -677,3 +686,48 @@ class RoomBoardReader(ABC):
         «Confirmada» reservation that arrives (its last night not over on `today`), its open cleaning
         task and its open maintenance reports. A fixed number of queries, never one per room.
         """
+
+
+class CleaningTaskRepository(ABC):
+    """Assigns the cleaning tasks of the hotel in the tenant context (HU-25)."""
+
+    @abstractmethod
+    async def lock_for_assignment(self, task_id: int) -> TaskToAssign | None:
+        """Lock the task (`SELECT ... FOR UPDATE`) until the end of the transaction and read it with its room.
+
+        Two people assigning the same task, or one assigning while the employee takes it, go one after the
+        other and the second one sees the status the first one left. None if it does not exist (or is another hotel's).
+        """
+
+    @abstractmethod
+    async def assign(self, assignment: Assignment) -> None:
+        """Give the task to the employee: `assigned_to`, `assigned_by`, `assigned_at` and the status `assigned`."""
+
+
+class CleaningTaskReader(ABC):
+    """Reads what the cleaning screen of the front desk shows, in the tenant context (HU-25)."""
+
+    @abstractmethod
+    async def list_tasks(
+        self, filters: CleaningTaskFilters, finished_from: datetime, finished_until: datetime
+    ) -> Sequence[CleaningTaskCard]:
+        """The open tasks plus the `done` ones finished in `[finished_from, finished_until)`, oldest first.
+
+        A fixed number of queries, never one per task.
+        """
+
+    @abstractmethod
+    async def get_task(self, task_id: int) -> CleaningTaskCard | None:
+        """One card, whatever its status."""
+
+    @abstractmethod
+    async def list_staff(self, location_id: int) -> Sequence[CleaningStaffMember]:
+        """The active housekeeping employees of the location with their open tasks, by name."""
+
+
+class StaffNotificationRepository(ABC):
+    """The in-app notices of the staff of the hotel in the tenant context (RF-47)."""
+
+    @abstractmethod
+    async def add(self, notification: NewStaffNotification) -> StaffNotification:
+        """Persist the notice in the transaction of the operation (unread, no push sent yet)."""

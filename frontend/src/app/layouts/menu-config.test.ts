@@ -27,6 +27,7 @@ describe('menu config', () => {
   it('hides Reportes, Configuración and Usuarios from the receptionist', () => {
     const labels = labelsFor('receptionist')
 
+    expect(labels).toContain('Limpieza')
     expect(labels).toContain('Caja')
     expect(labels).toContain('Huéspedes')
     expect(labels).not.toContain('Reportes')
@@ -43,6 +44,7 @@ describe('menu config', () => {
     ])
     // The only staff screen they can open is the read-only room board (their layout does not list it).
     expect(labelsFor('housekeeping')).toEqual(['Habitaciones'])
+    expect(labelsFor('housekeeping')).not.toContain('Limpieza')
   })
 
   it('only shows paths the role can open, and every item path declares its modules', () => {

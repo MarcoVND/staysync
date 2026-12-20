@@ -2,10 +2,6 @@ import { PlaceholderPage } from './PlaceholderPage'
 
 /** One lightweight page per module that has no screen yet. Each is lazy-loaded by the router. */
 
-export function CleaningPage() {
-  return <PlaceholderPage title="Limpieza" description="Tareas de limpieza y estado de las habitaciones." />
-}
-
 export function MaintenancePage() {
   return <PlaceholderPage title="Mantenimiento" description="Fallas reportadas y su seguimiento." />
 }
