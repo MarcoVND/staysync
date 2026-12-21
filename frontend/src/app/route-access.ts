@@ -31,6 +31,7 @@ export const PATH_MODULES = {
   '/config/usuarios': ['users'],
   '/config/usuarios/:id': ['users'],
   '/mis-tareas': ['housekeeping'],
+  '/mis-tareas/:id': ['housekeeping'],
   '/pendientes': ['housekeeping'],
   '/reportar-falla': ['housekeeping'],
   '/notificaciones': ['housekeeping'],
@@ -39,12 +40,13 @@ export const PATH_MODULES = {
 export type PrivatePath = keyof typeof PATH_MODULES
 
 /**
- * Paths that, besides the modules, belong only to some roles (HU-26). `housekeeping` is also a module of the
+ * Paths that, besides the modules, belong only to some roles (HU-26; HU-27 adds the detail of a task). `housekeeping` is also a module of the
  * manager and the receptionist, but «Mis tareas» and «Pendientes» work with the employee's own tasks and
  * location (their API answers 403 to the front desk, which has `/limpieza`), so the other roles get the 403 screen.
  */
 export const ROLE_ONLY_PATHS: Partial<Record<PrivatePath, readonly HotelRole[]>> = {
   '/mis-tareas': ['housekeeping'],
+  '/mis-tareas/:id': ['housekeeping'],
   '/pendientes': ['housekeeping'],
 }
 

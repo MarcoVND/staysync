@@ -247,13 +247,112 @@ describe('housekeeping screens', () => {
       expect(finished.getByText('09:15')).toBeInTheDocument()
     })
 
-    it('leaves the space for the actions of HU-27 empty for now', async () => {
-      mockApi(() => [TOOK_IT])
+    it('links each card to the detail of its task', async () => {
+      mockApi(() => [TOOK_IT, GIVEN])
       renderPage('mine')
       await advance()
 
-      expect(TASK_ACTIONS).toEqual([])
-      expect(within(screen.getByRole('article')).queryByRole('button')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Ver detalle de la habitación 103' })).toHaveAttribute(
+        'href',
+        '/mis-tareas/3',
+      )
+      expect(screen.getByRole('link', { name: 'Ver detalle de la habitación 104' })).toHaveAttribute(
+        'href',
+        '/mis-tareas/4',
+      )
+    })
+
+    it('shows «Iniciar limpieza» on an assigned card, «Terminar» on one in progress and nothing on a finished one', async () => {
+      mockApi(() => [TOOK_IT, GIVEN, FINISHED])
+      renderPage('mine')
+      await advance()
+
+      expect(TASK_ACTIONS.map((action) => action.id)).toEqual(['start-cleaning', 'finish-cleaning'])
+      const [took, given, finished] = screen.getAllByRole('article')
+      expect(
+        within(took!).getByRole('button', { name: 'Iniciar limpieza de la habitación 103' }),
+      ).toHaveTextContent('Iniciar limpieza')
+      expect(within(took!).queryByRole('button', { name: /Terminar/ })).not.toBeInTheDocument()
+      expect(
+        within(given!).getByRole('button', { name: 'Terminar limpieza de la habitación 104' }),
+      ).toHaveTextContent('Terminar')
+      expect(within(finished!).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('starts the cleaning from the card and asks the lists again', async () => {
+      let mine: CleaningTask[] = [TOOK_IT]
+      const api = mockApi((_path, init) => {
+        if (init?.method === 'POST') {
+          mine = [{ ...TOOK_IT, status: 'in_progress', started_at: '2026-03-10T18:00:00Z' }]
+          return { ...mine[0], room_status: 'cleaning' }
+        }
+        return mine
+      })
+      renderPage('mine')
+      await advance()
+
+      await act(async () => {
+        screen.getByRole('button', { name: 'Iniciar limpieza de la habitación 103' }).click()
+      })
+      await advance()
+
+      expect(api).toHaveBeenCalledWith('/limpieza/tareas/3/iniciar', { method: 'POST' })
+      expect(
+        screen.getByRole('button', { name: 'Terminar limpieza de la habitación 103' }),
+      ).toBeInTheDocument()
+      expect(screen.getByText('En limpieza', { selector: 'span' })).toBeInTheDocument()
+    })
+
+    it('finishes from the card and confirms that the room is ready', async () => {
+      let mine: CleaningTask[] = [GIVEN]
+      const api = mockApi((_path, init) => {
+        if (init?.method === 'POST') {
+          mine = [{ ...GIVEN, status: 'done', finished_at: '2026-03-10T18:00:00Z' }]
+          return { ...mine[0], room_status: 'available' }
+        }
+        return mine
+      })
+      renderPage('mine')
+      await advance()
+
+      await act(async () => {
+        screen.getByRole('button', { name: 'Terminar limpieza de la habitación 104' }).click()
+      })
+      await advance()
+
+      expect(api).toHaveBeenCalledWith('/limpieza/tareas/4/terminar', { method: 'POST' })
+      expect(screen.getByText('Habitación 104 lista')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Terminar/ })).not.toBeInTheDocument()
+    })
+
+    it('says the API message on a 409 and refreshes the list', async () => {
+      let mine: CleaningTask[] = [TOOK_IT]
+      mockApi((_path, init) => {
+        if (init?.method === 'POST') {
+          mine = [{ ...TOOK_IT, status: 'in_progress' }]
+          throw apiFailure(
+            409,
+            'cleaning_task_invalid_transition',
+            'La limpieza de esta habitación ya está iniciada.',
+          )
+        }
+        return mine
+      })
+      renderPage('mine')
+      await advance()
+
+      await act(async () => {
+        screen.getByRole('button', { name: 'Iniciar limpieza de la habitación 103' }).click()
+      })
+      await advance()
+
+      expect(screen.getByText('No se pudo iniciar la limpieza')).toBeInTheDocument()
+      expect(
+        screen.getByText('La limpieza de esta habitación ya está iniciada.'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /Iniciar limpieza/ }),
+      ).not.toBeInTheDocument()
     })
 
     it('says there are no tasks with a kind message', async () => {

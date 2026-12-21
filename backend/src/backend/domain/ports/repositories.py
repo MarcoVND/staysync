@@ -14,11 +14,14 @@ from backend.domain.cash import (
 )
 from backend.domain.cleaning import (
     Assignment,
+    CleaningFinish,
     CleaningStaffMember,
+    CleaningStart,
     CleaningTaskCard,
     CleaningTaskFilters,
     NewStaffNotification,
     StaffNotification,
+    TaskInProgress,
     TaskTaking,
     TaskToAssign,
 )
@@ -732,6 +735,42 @@ class CleaningTaskReader(ABC):
     @abstractmethod
     async def list_staff(self, location_id: int) -> Sequence[CleaningStaffMember]:
         """The active housekeeping employees of the location with their open tasks, by name."""
+
+
+class CleaningProgressRepository(ABC):
+    """Starts and finishes the cleaning tasks of the employees, with their room, in the tenant context (HU-27)."""
+
+    @abstractmethod
+    async def lock_for_progress(self, task_id: int) -> TaskInProgress | None:
+        """Lock the task (`SELECT ... FOR UPDATE`, the lock of the assignment) and read it with its room.
+
+        Two taps on the same button, or reception reassigning meanwhile, go one after the other. None if it
+        does not exist (or is another hotel's).
+        """
+
+    @abstractmethod
+    async def start(self, start: CleaningStart) -> bool:
+        """`assigned` to `in_progress` with `started_at`, and the room to `cleaning`, together.
+
+        A conditional update (`WHERE status = 'assigned' AND assigned_to = user`): False, with nothing changed,
+        if the task is no longer so.
+        """
+
+    @abstractmethod
+    async def finish(self, finish: CleaningFinish) -> bool:
+        """`in_progress` to `done` with `finished_at`, and the room to the status of the finish, together.
+
+        A conditional update (`WHERE status = 'in_progress' AND assigned_to = user`): False, with nothing
+        changed, if the task is no longer so.
+        """
+
+
+class MaintenanceReportReader(ABC):
+    """Reads the maintenance reports of the hotel in the tenant context (read only until HU-28)."""
+
+    @abstractmethod
+    async def has_open_blocking_report(self, room_id: int) -> bool:
+        """Whether the room has a report that is not closed (see `OPEN_MAINTENANCE_STATUSES`) with `blocks_room`."""
 
 
 class StaffNotificationRepository(ABC):

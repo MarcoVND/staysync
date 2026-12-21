@@ -10,7 +10,8 @@ const DEFAULT_TIME_ZONE = 'America/Mexico_City'
 
 /**
  * `/mis-tareas`: what the employee has to clean (assigned and in progress) and what they finished today (HU-26).
- * It refreshes on `cleaning_task.changed`. The buttons to start and finish a cleaning are HU-27's (`TASK_ACTIONS`).
+ * It refreshes on `cleaning_task.changed`. Each card links to its detail and has the big
+ * «Iniciar limpieza» / «Terminar» buttons (HU-27, `TASK_ACTIONS`).
  */
 export function Component() {
   const session = useSession(hotelSessionStore)
@@ -30,7 +31,8 @@ export function Component() {
         empty={{
           icon: ClipboardCheck,
           title: 'No tienes tareas por ahora',
-          description: 'Toma una habitación desde «Pendientes» o espera a que recepción te asigne una.',
+          description:
+            'Toma una habitación desde «Pendientes» o espera a que recepción te asigne una.',
         }}
       >
         <ul className={styles.cards} aria-label="Mis tareas">
