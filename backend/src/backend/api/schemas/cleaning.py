@@ -2,12 +2,13 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from backend.application.cleaning import ProgressedCleaningTask
 from backend.domain.cleaning import (
     CleaningPerson,
     CleaningStaffMember,
     CleaningTaskCard,
 )
-from backend.domain.enums import CleaningTaskStatus
+from backend.domain.enums import CleaningTaskStatus, RoomStatus
 
 
 class CleaningPersonResponse(BaseModel):
@@ -62,6 +63,17 @@ class CleaningTaskResponse(BaseModel):
             started_at=card.started_at,
             finished_at=card.finished_at,
         )
+
+
+class CleaningProgressResponse(CleaningTaskResponse):
+    """The task after starting or finishing it, with the status the room was left in (HU-27)."""
+
+    room_status: RoomStatus
+
+    @classmethod
+    def from_progress(cls, progressed: ProgressedCleaningTask) -> CleaningProgressResponse:
+        card = CleaningTaskResponse.from_card(progressed.task)
+        return cls(**card.model_dump(), room_status=progressed.room_status)
 
 
 class CleaningStaffResponse(BaseModel):

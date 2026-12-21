@@ -35,10 +35,13 @@ from backend.application.cash import (
 from backend.application.cleaning import (
     AssignCleaningTask,
     DirtyRoomNotifier,
+    FinishCleaningTask,
+    GetMyCleaningTask,
     ListCleaningStaff,
     ListCleaningTasks,
     ListMyCleaningTasks,
     ListPendingCleaningTasks,
+    StartCleaningTask,
     TakeCleaningTask,
 )
 from backend.application.emails import GuestNotifier, ListReservationEmails
@@ -129,6 +132,7 @@ from backend.domain.ports import (
     CashShiftRepository,
     CheckInRepository,
     CheckOutRepository,
+    CleaningProgressRepository,
     CleaningTaskReader,
     CleaningTaskRepository,
     Clock,
@@ -143,6 +147,7 @@ from backend.domain.ports import (
     HotelProfileReader,
     LocationRepository,
     LoginAttemptRepository,
+    MaintenanceReportReader,
     PasswordHasher,
     PaymentRepository,
     PushNotifier,
@@ -175,6 +180,9 @@ from backend.infrastructure.database.cash_shift_reader import SqlAlchemyCashShif
 from backend.infrastructure.database.cash_shift_repository import SqlAlchemyCashShiftRepository
 from backend.infrastructure.database.check_in_repository import SqlAlchemyCheckInRepository
 from backend.infrastructure.database.check_out_repository import SqlAlchemyCheckOutRepository
+from backend.infrastructure.database.cleaning_progress_repository import (
+    SqlAlchemyCleaningProgressRepository,
+)
 from backend.infrastructure.database.cleaning_task_reader import SqlAlchemyCleaningTaskReader
 from backend.infrastructure.database.cleaning_task_repository import (
     SqlAlchemyCleaningTaskRepository,
@@ -197,6 +205,9 @@ from backend.infrastructure.database.hotel_profile import SqlAlchemyHotelProfile
 from backend.infrastructure.database.location_repository import SqlAlchemyLocationRepository
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
+)
+from backend.infrastructure.database.maintenance_report_reader import (
+    SqlAlchemyMaintenanceReportReader,
 )
 from backend.infrastructure.database.payment_repository import SqlAlchemyPaymentRepository
 from backend.infrastructure.database.policies_repository import (
@@ -1187,6 +1198,39 @@ def get_take_cleaning_task(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> TakeCleaningTask:
     return TakeCleaningTask(tasks, reader, audit_log, clock)
+
+
+def get_cleaning_progress_repository(session: HotelScopedSession) -> CleaningProgressRepository:
+    return SqlAlchemyCleaningProgressRepository(session)
+
+
+def get_maintenance_report_reader(session: HotelScopedSession) -> MaintenanceReportReader:
+    return SqlAlchemyMaintenanceReportReader(session)
+
+
+def get_start_cleaning_task(
+    progress: Annotated[CleaningProgressRepository, Depends(get_cleaning_progress_repository)],
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> StartCleaningTask:
+    return StartCleaningTask(progress, reader, audit_log, clock)
+
+
+def get_finish_cleaning_task(
+    progress: Annotated[CleaningProgressRepository, Depends(get_cleaning_progress_repository)],
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    reports: Annotated[MaintenanceReportReader, Depends(get_maintenance_report_reader)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> FinishCleaningTask:
+    return FinishCleaningTask(progress, reader, reports, audit_log, clock)
+
+
+def get_my_cleaning_task(
+    reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+) -> GetMyCleaningTask:
+    return GetMyCleaningTask(reader)
 
 
 def get_list_pending_cleaning_tasks(

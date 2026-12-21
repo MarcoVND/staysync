@@ -1,6 +1,8 @@
+import { Link } from 'react-router'
+
 import { Button, classNames } from '../../shared/design-system'
 import { formatTime } from '../../shared/format'
-import type { CleaningTask } from './cleaning-api'
+import { myTaskPath, type CleaningTask } from './cleaning-api'
 import {
   assignedByMeText,
   formatElapsed,
@@ -61,7 +63,7 @@ export interface MyTaskCardProps {
   timeZone: string
 }
 
-/** One of my tasks: the room, the kind, who gave it and when, plus the actions of `TASK_ACTIONS` (HU-27). */
+/** One of my tasks: the room (a link to its detail), the kind, who gave it and when, plus the actions of `TASK_ACTIONS` (HU-27). */
 export function MyTaskCard({ task, timeZone }: MyTaskCardProps) {
   const actions = TASK_ACTIONS.map((action) => ({
     id: action.id,
@@ -73,7 +75,13 @@ export function MyTaskCard({ task, timeZone }: MyTaskCardProps) {
       aria-label={`Habitación ${task.room.code}`}
     >
       <header className={styles.cardHeader}>
-        <span className={styles.code}>{task.room.code}</span>
+        <Link
+          to={myTaskPath(task.id)}
+          className={classNames(styles.code, styles.detailLink)}
+          aria-label={`Ver detalle de la habitación ${task.room.code}`}
+        >
+          {task.room.code}
+        </Link>
         <span className={styles.kind}>{TASK_KIND_LABEL}</span>
         <span className={styles.status} data-status={task.status}>
           {TASK_STATUS_LABELS[task.status]}
@@ -83,6 +91,9 @@ export function MyTaskCard({ task, timeZone }: MyTaskCardProps) {
         <Fact label="Asignada por">{assignedByMeText(task)}</Fact>
         {task.assigned_at !== null && (
           <Fact label="Hora de asignación">{formatTime(task.assigned_at, timeZone)}</Fact>
+        )}
+        {task.started_at !== null && (
+          <Fact label="Inicio">{formatTime(task.started_at, timeZone)}</Fact>
         )}
         {task.finished_at !== null && (
           <Fact label="Terminada a las">{formatTime(task.finished_at, timeZone)}</Fact>

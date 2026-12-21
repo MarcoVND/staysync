@@ -3,6 +3,7 @@ from backend.application.cleaning.assign_cleaning_task import (
     AssignCleaningTaskCommand,
     AssignedCleaningTask,
 )
+from backend.application.cleaning.get_my_cleaning_task import GetMyCleaningTask
 from backend.application.cleaning.list_cleaning_staff import ListCleaningStaff
 from backend.application.cleaning.list_cleaning_tasks import ListCleaningTasks
 from backend.application.cleaning.list_housekeeper_tasks import (
@@ -10,6 +11,12 @@ from backend.application.cleaning.list_housekeeper_tasks import (
     ListPendingCleaningTasks,
 )
 from backend.application.cleaning.notify_dirty_rooms import DirtyRoomNotifier
+from backend.application.cleaning.progress_cleaning_task import (
+    CleaningProgressCommand,
+    FinishCleaningTask,
+    ProgressedCleaningTask,
+    StartCleaningTask,
+)
 from backend.application.cleaning.take_cleaning_task import (
     TakeCleaningTask,
     TakeCleaningTaskCommand,
@@ -17,6 +24,11 @@ from backend.application.cleaning.take_cleaning_task import (
 )
 
 __all__ = [
+    "CleaningProgressCommand",
+    "FinishCleaningTask",
+    "GetMyCleaningTask",
+    "ProgressedCleaningTask",
+    "StartCleaningTask",
     "DirtyRoomNotifier",
     "ListMyCleaningTasks",
     "ListPendingCleaningTasks",

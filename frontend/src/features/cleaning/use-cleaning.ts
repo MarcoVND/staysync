@@ -6,12 +6,16 @@ import { useToast } from '../../shared/design-system'
 import { useFallbackPolling } from '../../shared/realtime'
 import {
   cleaningQueryKeys,
+  finishCleaningTask,
+  startCleaningTask,
+  fetchMyTask,
   fetchCleaningStaff,
   fetchCleaningTasks,
   fetchMyTasks,
   fetchPendingTasks,
   takeCleaningTask,
   TASK_TAKEN_CODE,
+  type CleaningProgress,
   type CleaningTaskFilters,
 } from './cleaning-api'
 
@@ -92,7 +96,11 @@ export function useTakeCleaningTask() {
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === TASK_TAKEN_CODE) {
-        notify({ title: 'Ya no está disponible', description: error.message, tone: 'warning' })
+        notify({
+          title: 'Ya no está disponible',
+          description: error.message,
+          tone: 'warning',
+        })
         return
       }
       notify({
@@ -104,4 +112,56 @@ export function useTakeCleaningTask() {
     // Whatever the result, the lists are asked again: a taken card leaves «Pendientes».
     onSettled: () => queryClient.invalidateQueries({ queryKey: cleaningQueryKeys.all }),
   })
+}
+
+/** One of my tasks, refreshed like the lists. A 404 (not mine, or gone) is not retried. */
+export function useMyTask(taskId: number) {
+  const refetchInterval = useFallbackPolling()
+  return useQuery({
+    queryKey: cleaningQueryKeys.myTask(taskId),
+    queryFn: () => fetchMyTask(taskId),
+    retry: (failures, error) =>
+      !(error instanceof ApiError && error.status === 404) && failures < 2,
+    refetchInterval,
+    refetchOnWindowFocus: true,
+  })
+}
+
+function useProgressMutation(
+  action: (taskId: number) => Promise<CleaningProgress>,
+  failureTitle: string,
+) {
+  const queryClient = useQueryClient()
+  const { notify } = useToast()
+  return useMutation({
+    mutationFn: (taskId: number) => action(taskId),
+    onError: (error) => {
+      // The API says what is wrong (409: the task is not in the status the action needs); the lists refresh below.
+      if (error instanceof ApiError && error.status === 409) {
+        notify({
+          title: failureTitle,
+          description: error.message,
+          tone: 'warning',
+        })
+        return
+      }
+      notify({
+        title: failureTitle,
+        description: 'Inténtalo de nuevo en unos momentos.',
+        tone: 'danger',
+      })
+    },
+    // Whatever the result, the lists and the detail are asked again.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: cleaningQueryKeys.all }),
+  })
+}
+
+/** «Iniciar limpieza»: the task is `in_progress` and the room «En limpieza». */
+export function useStartCleaningTask() {
+  return useProgressMutation(startCleaningTask, 'No se pudo iniciar la limpieza')
+}
+
+/** «Terminar»: the task is `done` and the room «Disponible» (or «Fuera de servicio» if a report blocks it). */
+export function useFinishCleaningTask() {
+  return useProgressMutation(finishCleaningTask, 'No se pudo terminar la limpieza')
 }

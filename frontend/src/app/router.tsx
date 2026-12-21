@@ -115,6 +115,7 @@ export const routes: RouteObject[] = [
           privatePage('/config/usuarios', () => import('../features/users/UsersPage')),
           privatePage('/config/usuarios/:id', () => import('../features/users/UserDetailPage')),
           privatePage('/mis-tareas', () => import('../features/cleaning/MyTasksPage')),
+          privatePage('/mis-tareas/:id', () => import('../features/cleaning/MyTaskDetailPage')),
           privatePage('/pendientes', () => import('../features/cleaning/PendingTasksPage')),
           privatePage('/reportar-falla', lazyPlaceholder('ReportIssuePage')),
           privatePage('/notificaciones', lazyPlaceholder('NotificationsPage')),
