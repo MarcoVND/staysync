@@ -64,7 +64,7 @@ npm run build
 
 ## Contribuir
 
-El trabajo se integra a `develop` (`main` es producción), una historia por rama y por PR. Si usas un agente de IA, que lea primero [AGENTS.md](AGENTS.md).
+El trabajo se integra a `develop` por PR, una historia por rama. Cuando el CI de `develop` pasa, el workflow `Promoción` adelanta `testing` sola; `main` (producción) se adelanta a `testing` a mano, con aprobación (ver «Ramas principales y promoción» en [AGENTS.md](AGENTS.md)). Si usas un agente de IA, que lea primero [AGENTS.md](AGENTS.md).
 
 - [AGENTS.md](AGENTS.md): flujo por historia, checklist de terminado, convenciones de ramas, commits y PRs, y reglas del entorno local.
 - [docs/guia-implementacion.md](docs/guia-implementacion.md): cómo implementar una historia, capa por capa y con pruebas.

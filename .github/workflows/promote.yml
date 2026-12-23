@@ -1,0 +1,91 @@
+# Promotes the tested code: develop -> testing (automatic) and testing -> main (manual, approved).
+# Both steps are fast-forwards: testing and main only ever point at commits that already passed CI on develop.
+# The GitHub App `staysync-promoter` is the only actor allowed to update testing and main (repository ruleset).
+#
+# Note: `workflow_run` and `workflow_dispatch` use the copy of this file on the default branch (main),
+# so a change here takes effect after it is promoted to main.
+name: Promoción
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promotion
+  cancel-in-progress: false
+
+jobs:
+  promote-testing:
+    name: develop → testing
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Token de la GitHub App
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PROMOTER_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTER_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Adelantar testing al commit que pasó el CI
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin testing
+          if git merge-base --is-ancestor "$TESTED_SHA" origin/testing; then
+            echo "::notice::testing ya incluye $TESTED_SHA; no hay nada que promover."
+          elif git merge-base --is-ancestor origin/testing "$TESTED_SHA"; then
+            git push origin "$TESTED_SHA:refs/heads/testing"
+            echo "::notice::testing adelantada a $TESTED_SHA."
+          else
+            echo "::error::testing tiene commits que no están en develop; no se puede adelantar sin perderlos."
+            exit 1
+          fi
+
+  promote-main:
+    name: testing → main
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Token de la GitHub App
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PROMOTER_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTER_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Adelantar main a testing
+        run: |
+          set -euo pipefail
+          git fetch origin main testing
+          testing_sha="$(git rev-parse origin/testing)"
+          if git merge-base --is-ancestor origin/testing origin/main; then
+            echo "::notice::main ya incluye testing ($testing_sha); no hay nada que promover."
+          elif git merge-base --is-ancestor origin/main origin/testing; then
+            git push origin "$testing_sha:refs/heads/main"
+            echo "::notice::main adelantada a $testing_sha."
+          else
+            echo "::error::main tiene commits que no están en testing; no se puede adelantar sin perderlos."
+            exit 1
+          fi
