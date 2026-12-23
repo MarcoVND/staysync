@@ -75,9 +75,15 @@ class Settings(BaseSettings):
     vapid_subject: str | None = None
     # File storage.
     storage_backend: Literal["local", "s3"] = "local"
+    # `local`: a folder (in Docker, a named volume). `s3`: a private bucket, AWS or S3 compatible.
     storage_local_path: str | None = None
     s3_bucket: str | None = None
+    s3_region: str | None = None
+    # Only for S3 compatible servers (MinIO, R2...); empty on AWS.
     s3_endpoint_url: str | None = None
+    # Without them boto3 uses its usual chain (environment, shared config, IAM role).
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: SecretStr | None = None
     # Public URL of the web app (links in emails).
     public_app_url: str | None = None
 
@@ -133,6 +139,16 @@ class Settings(BaseSettings):
         if self.resend_api_key_value is None:
             return DEVELOPMENT_EMAIL_FROM
         raise MissingSettingError("Falta configurar STAYSYNC_EMAIL_FROM.")
+
+    def require_storage_local_path(self) -> str:
+        if self.storage_local_path and self.storage_local_path.strip():
+            return self.storage_local_path.strip()
+        raise MissingSettingError("Falta configurar STAYSYNC_STORAGE_LOCAL_PATH.")
+
+    def require_s3_bucket(self) -> str:
+        if self.s3_bucket and self.s3_bucket.strip():
+            return self.s3_bucket.strip()
+        raise MissingSettingError("Falta configurar STAYSYNC_S3_BUCKET.")
 
     def require_token_secrets(self) -> TokenSecrets:
         """The three signing keys: all set, long enough and different from each other."""

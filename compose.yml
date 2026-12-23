@@ -50,6 +50,11 @@ services:
       STAYSYNC_COOKIE_SECURE: ${STAYSYNC_COOKIE_SECURE:-false}
       # Base of the links in the emails (invitations): the address of the `web` service.
       STAYSYNC_PUBLIC_APP_URL: ${STAYSYNC_PUBLIC_APP_URL:-http://localhost:3000}
+      # Private photos of the maintenance reports (TEC-12): a named volume at this folder. For S3 set
+      # STAYSYNC_STORAGE_BACKEND=s3 and the STAYSYNC_S3_* variables in backend/.env.
+      STAYSYNC_STORAGE_LOCAL_PATH: /var/lib/staysync/storage
+    volumes:
+      - staysync_storage:/var/lib/staysync/storage
     depends_on:
       db:
         condition: service_healthy
@@ -136,3 +141,4 @@ services:
 
 volumes:
   postgres_data:
+  staysync_storage:

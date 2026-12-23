@@ -24,3 +24,8 @@ class SqlAlchemyMaintenanceReportReader(MaintenanceReportReader):
                 )
             )
         )
+
+    async def find_photo_path(self, report_id: int) -> str | None:
+        return await self._session.scalar(
+            select(MaintenanceReportModel.photo_path).where(MaintenanceReportModel.id == report_id)
+        )

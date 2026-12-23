@@ -54,6 +54,7 @@ from backend.application.guests import (
 )
 from backend.application.health import CheckHealth
 from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
+from backend.application.maintenance import GetMaintenancePhoto, StoreMaintenancePhoto
 from backend.application.panel import GetDailyPanel
 from backend.application.passwords import (
     AuthTokenResolver,
@@ -142,6 +143,7 @@ from backend.domain.ports import (
     EmailLogReader,
     EmailQueue,
     ExtraChargeRepository,
+    FileStorage,
     GuestRepository,
     HotelPoliciesRepository,
     HotelProfileReader,
@@ -150,6 +152,7 @@ from backend.domain.ports import (
     MaintenanceReportReader,
     PasswordHasher,
     PaymentRepository,
+    PhotoProcessor,
     PushNotifier,
     RealtimeEventPublisher,
     ReservationChargeRepository,
@@ -237,6 +240,7 @@ from backend.infrastructure.database.staff_notification_repository import (
     SqlAlchemyStaffNotificationRepository,
 )
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
+from backend.infrastructure.images import PillowPhotoProcessor
 from backend.infrastructure.push import LoggingPushNotifier
 from backend.infrastructure.realtime import PostgresRealtimeEventPublisher
 from backend.infrastructure.security import (
@@ -245,6 +249,7 @@ from backend.infrastructure.security import (
     SecretsTokenGenerator,
     Sha256TokenHasher,
 )
+from backend.infrastructure.storage import build_file_storage
 from backend.infrastructure.version import get_application_version
 
 MAX_USER_AGENT_LENGTH = 255
@@ -1206,6 +1211,31 @@ def get_cleaning_progress_repository(session: HotelScopedSession) -> CleaningPro
 
 def get_maintenance_report_reader(session: HotelScopedSession) -> MaintenanceReportReader:
     return SqlAlchemyMaintenanceReportReader(session)
+
+
+@lru_cache
+def get_file_storage() -> FileStorage:
+    """The private file store chosen by `STAYSYNC_STORAGE_BACKEND`, built once per process."""
+    return build_file_storage(get_settings())
+
+
+def get_photo_processor() -> PhotoProcessor:
+    return PillowPhotoProcessor()
+
+
+def get_maintenance_photo(
+    reports: Annotated[MaintenanceReportReader, Depends(get_maintenance_report_reader)],
+    storage: Annotated[FileStorage, Depends(get_file_storage)],
+) -> GetMaintenancePhoto:
+    return GetMaintenancePhoto(reports, storage)
+
+
+def get_store_maintenance_photo(
+    processor: Annotated[PhotoProcessor, Depends(get_photo_processor)],
+    storage: Annotated[FileStorage, Depends(get_file_storage)],
+) -> StoreMaintenancePhoto:
+    """For HU-28 (report a failure); see the steps in `StoreMaintenancePhoto`."""
+    return StoreMaintenancePhoto(processor, storage)
 
 
 def get_start_cleaning_task(

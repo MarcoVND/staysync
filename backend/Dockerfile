@@ -43,7 +43,12 @@ RUN groupadd --system --gid 999 app \
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    STAYSYNC_STORAGE_LOCAL_PATH=/var/lib/staysync/storage
+
+# Folder of the private photos (local storage). Created owned by `app` so a volume mounted here starts
+# writable. pillow-heif needs nothing else: its wheel bundles libheif.
+RUN mkdir -p /var/lib/staysync/storage && chown app:app /var/lib/staysync/storage
 
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv

@@ -9,6 +9,7 @@ from backend.domain.ports.emails import (
     HotelEmailScopeFactory,
     ReservationEmailContextReader,
 )
+from backend.domain.ports.files import FileStorage, PhotoProcessor
 from backend.domain.ports.jobs import (
     ActiveHotelDirectory,
     HotelReservationScope,
@@ -83,6 +84,7 @@ __all__ = [
     "EmailRenderer",
     "EmailSender",
     "ExtraChargeRepository",
+    "FileStorage",
     "HotelEmailScope",
     "HotelEmailScopeFactory",
     "GuestRepository",
@@ -97,6 +99,7 @@ __all__ = [
     "LoginAttemptRepository",
     "MaintenanceReportReader",
     "PasswordHasher",
+    "PhotoProcessor",
     "PushNotifier",
     "PaymentRepository",
     "PlatformAuditLog",
