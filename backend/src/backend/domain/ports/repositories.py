@@ -769,6 +769,10 @@ class MaintenanceReportReader(ABC):
     """Reads the maintenance reports of the hotel in the tenant context (read only until HU-28)."""
 
     @abstractmethod
+    async def find_photo_path(self, report_id: int) -> str | None:
+        """The `photo_path` of the report, or None if it has no photo or does not exist for this hotel."""
+
+    @abstractmethod
     async def has_open_blocking_report(self, room_id: int) -> bool:
         """Whether the room has a report that is not closed (see `OPEN_MAINTENANCE_STATUSES`) with `blocks_room`."""
 

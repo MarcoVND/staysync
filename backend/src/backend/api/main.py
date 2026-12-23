@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from backend.api.dependencies import get_event_hub
+from backend.api.dependencies import get_event_hub, get_file_storage
 from backend.api.error_handlers import register_error_handlers
 from backend.api.routers import (
     auth,
@@ -16,6 +16,7 @@ from backend.api.routers import (
     health,
     housekeeping_tasks,
     locations,
+    maintenance,
     panel,
     passwords,
     payments,
@@ -48,6 +49,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(room_board.router)
     api_router.include_router(cleaning.router)
     api_router.include_router(housekeeping_tasks.router)
+    api_router.include_router(maintenance.router)
     api_router.include_router(seasons.router)
     api_router.include_router(rates.router)
     api_router.include_router(policies.router)
@@ -67,6 +69,8 @@ async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
     # Fail at startup, not on the first login, if a token secret is missing or weak.
     settings = get_settings()
     settings.require_token_secrets()
+    # Same for the photo storage (a missing folder or bucket setting).
+    get_file_storage()
     # One listener per process: it feeds the hub the open event streams read from (TEC-13).
     listener = PostgresEventListener(settings.database_url, get_event_hub())
     await listener.start()

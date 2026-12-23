@@ -181,3 +181,11 @@ class TransientEmailError(EmailDeliveryError):
 
 class PermanentEmailError(EmailDeliveryError):
     """Retrying cannot succeed: the provider rejected the message itself."""
+
+
+class InvalidStorageKeyError(DomainError):
+    """A storage key is empty, absolute or tries to leave its root (`..`): it is never read or written."""
+
+
+class StoredFileNotFoundError(DomainError):
+    """There is no file under that storage key."""

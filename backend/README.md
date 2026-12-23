@@ -42,12 +42,33 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_EMAIL_REQUEST_TIMEOUT_SECONDS` | `10` | Tiempo máximo de cada petición a Resend |
 | `STAYSYNC_EMAIL_RETRY_BASE_DELAY_SECONDS` | `60` | Espera antes del primer reintento; los siguientes esperan 5 y 25 veces más |
 | `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
-| `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento de archivos: `local` o `s3` |
-| `STAYSYNC_STORAGE_LOCAL_PATH` | — | (opcional) Carpeta del almacenamiento local |
-| `STAYSYNC_S3_BUCKET` / `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Bucket y endpoint del almacenamiento S3 |
+| `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento privado de archivos (fotos de fallas): `local` o `s3` |
+| `STAYSYNC_STORAGE_LOCAL_PATH` | — | Carpeta raíz del almacenamiento `local` (obligatoria con `local`). En Docker la imagen y `compose.yml` la fijan en `/var/lib/staysync/storage`, el volumen `staysync_storage` |
+| `STAYSYNC_S3_BUCKET` | — | Bucket privado del almacenamiento `s3` (obligatoria con `s3`) |
+| `STAYSYNC_S3_REGION` | — | (opcional) Región del bucket |
+| `STAYSYNC_S3_ENDPOINT_URL` | — | (opcional) Solo para servidores compatibles con S3 (MinIO, R2...); vacía en AWS |
+| `STAYSYNC_S3_ACCESS_KEY_ID` / `STAYSYNC_S3_SECRET_ACCESS_KEY` | — | (opcionales) Credenciales de S3; sin ellas boto3 usa su cadena habitual (entorno, rol IAM) |
 | `STAYSYNC_PUBLIC_APP_URL` | — | URL pública de la aplicación web (enlaces en correos). Obligatoria para dar de alta usuarios: sin ella la invitación fallaría. `compose.yml` usa `http://localhost:3000` |
 | `STAYSYNC_ACCOUNT_SETUP_TOKEN_LIFETIME_HOURS` | `72` | Vigencia del enlace con el que un usuario nuevo define su contraseña |
 | `STAYSYNC_PASSWORD_RESET_TOKEN_LIFETIME_MINUTES` | `60` | Vigencia del enlace de recuperación de contraseña |
+
+## Fotos de fallas (TEC-12)
+
+Las fotos de los reportes de mantenimiento se guardan **privadas** en `hotels/{hotel_id}/maintenance/{uuid}.jpg`
+(esa ruta va en `maintenance_reports.photo_path`), en una carpeta/volumen o en S3 según `STAYSYNC_STORAGE_BACKEND`.
+Nunca hay URL pública: solo se descargan con `GET /api/mantenimiento/reportes/{id}/foto`.
+
+- **Procesamiento** (`PillowPhotoProcessor`): detecta el tipo por el contenido (no por extensión ni `Content-Type`) y solo acepta
+  JPEG, PNG y HEIC de hasta 10 MB y 50 megapíxeles; si no, 422 con el campo `photo` («La foto pesa más de 10 MB», «Solo se aceptan fotos JPEG, PNG o HEIC»).
+  Aplica la orientación EXIF, **elimina los metadatos** (GPS, cámara, fecha), aplana la transparencia sobre blanco, pasa a sRGB, reduce a 1600 px
+  como máximo (sin agrandar) y guarda JPEG de calidad 82.
+- **Almacenamiento local**: valida que la clave sea una ruta relativa (rechaza `..`, rutas absolutas y enlaces que salgan de la raíz) y escribe de forma atómica.
+  Monta la carpeta en un volumen persistente (`compose.yml` ya lo hace para el backend; el worker y el scheduler no la usan). Si hay varias réplicas del backend, usa S3 o un volumen compartido.
+- **S3**: boto3 con `anyio.to_thread` (cliente bloqueante y seguro entre hilos; no se agrega aioboto3). No se envía ACL: deja activo «Block all public access» en el bucket.
+- **Descarga**: responde `image/jpeg` con `Cache-Control: private, no-store` y `X-Content-Type-Options: nosniff`. 404 si el reporte no existe, es de otro hotel (RLS) o no tiene foto.
+  Pueden verla los tres roles (módulo `housekeeping`): limpieza reporta y el gerente y la recepción dan seguimiento.
+- **Para HU-28**: `StoreMaintenancePhoto.execute(hotel_id, bytes)` devuelve el `photo_path`; hay que llamarlo **antes** de insertar el reporte y, si el insert o el commit fallan,
+  llamar a `discard(path)` (no lanza) para no dejar archivos huérfanos. Inyéctalo con `get_store_maintenance_photo`.
 
 ## API
 

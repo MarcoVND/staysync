@@ -168,6 +168,9 @@ class FakeReports(MaintenanceReportReader):
     async def has_open_blocking_report(self, room_id: int) -> bool:
         return self.blocking
 
+    async def find_photo_path(self, report_id: int) -> str | None:
+        return None
+
 
 def command(user_id: int = ME) -> CleaningProgressCommand:
     return CleaningProgressCommand(hotel_id=1, task_id=7, user_id=user_id)
