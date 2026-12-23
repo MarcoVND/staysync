@@ -4,7 +4,7 @@ Decisiones que ya se tomaron y que el código da por hechas. Léelo antes de cam
 
 Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las reglas también están junto al código) y, si se descartó algo, la alternativa. Cuando tomes una decisión nueva en tu historia, escríbela en la sección «Decisiones» del PR y agrégala aquí.
 
-Índice: [Limpieza](#limpieza-y-mantenimiento) · [Reservaciones y estancia](#reservaciones-y-estancia) · [Tiempo real y plataforma](#tiempo-real-y-plataforma) · [Pruebas](#pruebas) · [Dependencias y puntos de extensión pendientes](#dependencias-y-puntos-de-extensión-pendientes)
+Índice: [Limpieza](#limpieza-y-mantenimiento) · [Reservaciones y estancia](#reservaciones-y-estancia) · [Tiempo real y plataforma](#tiempo-real-y-plataforma) · [Pruebas](#pruebas) · [Ramas y despliegue](#ramas-y-despliegue) · [Dependencias y puntos de extensión pendientes](#dependencias-y-puntos-de-extensión-pendientes)
 
 ## Limpieza y mantenimiento
 
@@ -113,6 +113,15 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** la suite corre en paralelo con `pytest -n auto -m "not perf"` (una base por worker) y las pruebas con presupuesto de tiempo, marcadas `perf`, corren después en serie. En el CI son dos pasos.
 - **Razón:** con la CPU saturada por los workers, esos tiempos dejan de ser confiables. Con ello, la suite pasó de unos 40 min a unos 17 a 23 min.
 - **Origen:** PR #135. Si una prueba `perf` falla solo por tiempo con la máquina cargada, se repite; no se sube el límite sin acordarlo (PR #145: pasó al tercer intento).
+
+## Ramas y despliegue
+
+### Promoción por fast-forward: develop → testing automática, testing → main manual
+- **Decisión:** solo `develop` recibe PRs. Cuando su CI pasa, el workflow `Promoción` adelanta `testing` al commit probado; `main` (producción) se adelanta a `testing` a mano (Actions → `Promoción` → *Run workflow*) con la aprobación del responsable en el environment `production`. Las dos promociones son fast-forward, nunca merge commits.
+- **Razón:** `testing` y `main` apuntan siempre a commits que ya pasaron el CI en `develop`, y nada llega a producción sin revisarlo antes en `testing`.
+- **Protección (rulesets):** `develop` acepta solo PRs con `backend` y `frontend` en verde y una aprobación (el admin puede integrar sus PRs sin aprobación, nunca con push directo); `testing` y `main` solo las actualiza la GitHub App `staysync-promoter`. Ninguna se puede borrar ni recibir force push.
+- **Origen:** PR #152. El workflow se lee desde `main`: un cambio a `promote.yml` funciona hasta que llega a `main`.
+- **Alternativa descartada:** promover `main` automáticamente (cada historia llegaría directo a producción y `testing` no serviría para revisar) y usar `GITHUB_TOKEN` (no puede saltarse un ruleset).
 
 ## Dependencias y puntos de extensión pendientes
 
