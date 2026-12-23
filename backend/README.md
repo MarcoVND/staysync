@@ -554,8 +554,8 @@ Las pantallas abiertas se actualizan solas con un canal de eventos del servidor 
 | `type` | `entity_id` | `data` | `location_ids` | Lo emiten |
 |---|---|---|---|---|
 | `reservation.changed` | reservación | `status` (si se conoce) | vacío | crear, modificar, reprogramar, cancelar, no-show, regresar estado, pagos, cargos, check-in y check-out |
-| `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada) y check-out (sucia) |
-| `cleaning_task.changed` | tarea de limpieza | `status`, `room_id` | locación de la habitación | check-out (tarea `pending` nueva) |
+| `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada), check-out (sucia), regresar una reservación de «En estancia», desactivar, reactivar o mover de locación una habitación (HU-24) e iniciar o terminar la limpieza (HU-27) |
+| `cleaning_task.changed` | tarea de limpieza | `status`, `room_id` | locación de la habitación | check-out (tarea `pending` nueva), asignar o reasignar (HU-25), tomar (HU-26) e iniciar o terminar (HU-27) |
 | `notification.created` | notificación | vacío | locaciones afectadas | nadie todavía: punto de extensión de HU-46 |
 
 `truncated: true` indica que el payload se redujo (sin `data` ni `location_ids`) para respetar el límite de
@@ -638,7 +638,7 @@ arrancar. En desarrollo: `uv run staysync-migrate`, o con Alembic directamente
 
 > La migración inicial (`0001_initial_schema`) reemplazó a la anterior (solo `users`, `user_sessions` y
 > `locations`). Si tu volumen de desarrollo tiene el esquema viejo, recréalo (se pierden solo datos de
-> desarrollo): `docker compose down -v && docker compose up --build`.
+> desarrollo; pregúntale antes al responsable del proyecto): `docker compose down -v && docker compose up --build`.
 
 ## Bitácora de auditoría
 

@@ -1,0 +1,148 @@
+# Registro de decisiones de diseño
+
+Decisiones que ya se tomaron y que el código da por hechas. Léelo antes de cambiar una regla: si una historia nueva la contradice, acuérdalo con el responsable y actualiza esta entrada.
+
+Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las reglas también están junto al código) y, si se descartó algo, la alternativa. Cuando tomes una decisión nueva en tu historia, escríbela en la sección «Decisiones» del PR y agrégala aquí.
+
+Índice: [Limpieza](#limpieza-y-mantenimiento) · [Reservaciones y estancia](#reservaciones-y-estancia) · [Tiempo real y plataforma](#tiempo-real-y-plataforma) · [Pruebas](#pruebas) · [Dependencias y puntos de extensión pendientes](#dependencias-y-puntos-de-extensión-pendientes)
+
+## Limpieza y mantenimiento
+
+### No se reasigna una tarea `in_progress`
+- **Decisión:** solo se asignan las tareas `pending` y se reasignan las `assigned`. Una tarea en limpieza, terminada o cancelada responde 409 `cleaning_task_not_assignable`.
+- **Razón:** el empleado ya empezó a limpiar (`started_at`); cambiar de persona dejaría el trabajo y las horas a nombre de otra.
+- **Origen:** HU-25, PR #145. Regla en `domain/cleaning/assignment.py` (`ASSIGNABLE_STATUSES`).
+- **Alternativa descartada:** permitir reasignar en cualquier momento. Recepción espera a que la tarea termine.
+
+### Asignar al mismo empleado no hace nada
+- **Decisión:** volver a asignar la tarea a quien ya la tiene responde 200 sin cambios: no crea notificación, ni auditoría, ni evento.
+- **Razón:** evita avisos y registros duplicados por un doble clic o dos pantallas.
+- **Origen:** HU-25, PR #145. `is_already_assigned_to` en `domain/cleaning/assignment.py`.
+
+### 404 para tareas ajenas o de otra locación
+- **Decisión:** la tarea de otra locación (al tomar), la de otro empleado (al iniciar, terminar o consultar el detalle), la de otro hotel y la que no existe responden igual: 404.
+- **Razón:** nadie puede deducir qué tareas existen ni quién las tiene. Un empleado sin locación no puede tomar nada.
+- **Origen:** HU-26 (PR #147) y HU-27 (PR #148). `ensure_task_can_be_taken` y `ensure_task_belongs_to`.
+- **Alternativa descartada:** 403, porque revelaría que el recurso existe.
+
+### Tomar una tarea deja `assigned_by` vacío
+- **Decisión:** cuando el empleado toma una habitación pendiente, la tarea queda `assigned` con `assigned_by` en `NULL`; la pantalla de recepción lo muestra como «La tomó el empleado». Si alguien la tomó o se la asignaron antes, 409 `task_taken`.
+- **Origen:** HU-26, PR #147.
+
+### «Mis tareas» y «Pendientes» son solo del rol de limpieza
+- **Decisión:** `/limpieza/pendientes`, `/limpieza/mis-tareas` y las acciones de tomar, iniciar y terminar solo las usa el rol de limpieza (`require_housekeeping_staff`); el gerente y la recepcionista reciben 403 aunque tengan el módulo `housekeeping`. En el frontend, `ROLE_ONLY_PATHS`.
+- **Razón:** trabajan con las tareas y la locación propias del empleado; el front desk reparte el trabajo desde `/limpieza`.
+- **Origen:** HU-26, PR #147 (corrección `3f99f04`).
+
+### Limpieza ve el tablero de habitaciones solo de su locación
+- **Decisión:** `GET /api/habitaciones/estado` está abierto a los tres roles (módulo `rooms`), pero el personal de limpieza solo ve su locación. Pedir otra devuelve vacío y un empleado sin locación no ve nada.
+- **Razón:** la misma regla que sus eventos en tiempo real (falla cerrado).
+- **Origen:** HU-24, PR #143. `scoped_filters` en `domain/room_board/board.py`.
+
+### Las fotos se sirven con `Cache-Control: private, no-store` y las ven los tres roles
+- **Decisión:** no existe URL pública. `GET /api/mantenimiento/reportes/{id}/foto` responde `image/jpeg` con `Cache-Control: private, no-store` y `X-Content-Type-Options: nosniff`; 404 si el reporte no existe, es de otro hotel o no tiene foto. Gerente, recepcionista y limpieza pueden verla (módulo `housekeeping`).
+- **Razón:** la foto se pide con el token de la sesión; `no-store` evita que quede en la caché del navegador de un celular compartido. Limpieza reporta y el gerente y la recepción dan seguimiento.
+- **Origen:** TEC-12, PR #150. `api/routers/maintenance.py`.
+
+### La foto se procesa antes de guardarse
+- **Decisión:** se detecta el tipo por el contenido (solo JPEG, PNG y HEIC, hasta 10 MB y 50 MP), se aplica la orientación EXIF, se **eliminan todos los metadatos** (incluido el GPS) y se guarda un JPEG de máximo 1600 px en `hotels/{hotel_id}/maintenance/{uuid}.jpg`.
+- **Origen:** TEC-12, PR #150.
+
+### Al terminar una limpieza, la habitación queda «Fuera de servicio» si hay un reporte bloqueante
+- **Decisión:** al terminar, la habitación pasa a `available`, salvo que tenga un reporte de mantenimiento abierto con `blocks_room`: entonces queda `out_of_service` y la respuesta lo dice en `room_status`.
+- **Razón:** no se puede volver a rentar una habitación con una falla que impide usarla.
+- **Origen:** HU-27, PR #148.
+
+## Reservaciones y estancia
+
+### Las habitaciones fuera de servicio no se ensucian en el check-out
+- **Decisión:** al hacer check-out, solo las habitaciones que no están `out_of_service` pasan a `dirty` y reciben una tarea de limpieza.
+- **Razón:** una habitación fuera de servicio no debe volver al flujo de limpieza ni reaparecer como sucia.
+- **Origen:** HU-20, PR #137. `infrastructure/database/check_out_repository.py`.
+
+### Un saldo a favor también bloquea el check-out
+- **Decisión:** el check-out exige saldo exactamente $0. Un saldo negativo (a favor del huésped) responde igual que uno pendiente: 409 `balance_due`.
+- **Razón:** hay que devolver o aplicar ese dinero antes de cerrar la cuenta.
+- **Origen:** HU-20, PR #137. `ensure_can_check_out` (`balance_due != 0`).
+
+### Se puede agregar un cargo de monto 0 (cortesía)
+- **Decisión:** el monto unitario de un cargo extra debe ser obligatorio y no negativo, pero **0 es válido**. La cantidad sí debe ser mayor que 0.
+- **Razón:** permite registrar una cortesía en la cuenta sin que sume al saldo.
+- **Origen:** HU-19, PR #136. El cuerpo del PR no lo menciona; está en `validated_new_charge` (`domain/reservations/charges.py`) y en `test_a_free_charge_requires_an_amount_and_zero_is_allowed`.
+
+### La persona extra se registra como el cargo `additional_person`
+- **Decisión:** al hacer check-in, las personas por encima de la capacidad incluida se cobran como el cargo del catálogo con `system_code = "additional_person"`, por habitación y noches. Superar la capacidad máxima es 422; bajar el número de personas no reembolsa.
+- **Razón:** el cobro queda en la cuenta como cualquier otro cargo y `v_reservation_account` ya lo suma, sin migración.
+- **Origen:** HU-18, PR #134. `ADDITIONAL_PERSON_SYSTEM_CODE` en `domain/extra_charges/extra_charge.py`. Un cargo del sistema se puede renombrar pero no desactivar (HU-11).
+
+### El check-in exige el saldo cubierto y habitaciones en servicio
+- **Decisión:** 409 `balance_due` si lo pagado no cubre lo requerido y 409 `room_out_of_service` si alguna habitación está fuera de servicio. La cotización (`/checkin/cotizar`) lo indica sin guardar nada.
+- **Origen:** HU-18, PR #134.
+
+### Una habitación queda bloqueada por cualquier `reservation_rooms` sin `released_at`
+- **Decisión:** la disponibilidad trata como ocupada una habitación con cualquier fila activa de `reservation_rooms` (`released_at IS NULL`) en esas noches, igual que la restricción de exclusión de la base. Rango de consulta: de 1 a 92 noches.
+- **Origen:** HU-12, PR #119.
+
+### Los correos al huésped guardan una copia de los datos al encolarse
+- **Decisión:** `GuestNotifier` encola solo si el huésped tiene correo y guarda un snapshot de los datos, para que la confirmación refleje lo que se confirmó aunque la reservación cambie después. Se encola en la misma transacción: si se revierte, no queda correo.
+- **Origen:** HU-29, PR #124.
+
+### «Hoy» es el día en la zona horaria del hotel
+- **Decisión:** el panel del día, «terminadas hoy» de limpieza y los vencimientos usan `hotel_settings.timezone`, no UTC ni la zona del servidor. Cada lista del panel tiene un tope de 200 elementos.
+- **Origen:** HU-45 (PR #141) y HU-25 (PR #145).
+
+## Tiempo real y plataforma
+
+### Los eventos se publican dentro de la transacción y se entregan al hacer commit
+- **Decisión:** el caso de uso devuelve los eventos y el router los publica con `pg_notify` en la transacción de la petición. Cada evento lleva `location_ids`; sin ellos no llega al personal de limpieza (falla cerrado). `cleaning.tasks_created` se renombró `cleaning_task.changed`.
+- **Razón:** una pantalla nunca se entera de un cambio que no ocurrió ni se pierde uno que sí.
+- **Origen:** TEC-13, PR #142; `location_ids` en el check-out, PR #147.
+
+### El canal SSE usa `fetch` con streaming, no `EventSource`
+- **Decisión:** el cliente lee `GET /api/eventos` con `fetch` y un parser SSE propio. El stream termina cuando vence el token (15 min) y el cliente reconecta con el nuevo.
+- **Razón:** `EventSource` no envía encabezados y el token no debe ir en la URL (quedaría en los registros del proxy).
+- **Origen:** TEC-13, PR #142.
+
+### Sin canal, las pantallas consultan cada 30 s
+- **Decisión:** `useFallbackPolling` consulta cada 30 s solo mientras el canal está caído; al volver, se vuelve a consultar todo. Sin internet, los botones que guardan se deshabilitan de forma central desde `Button`.
+- **Origen:** TEC-13, PR #142.
+
+## Pruebas
+
+### Las pruebas de rendimiento van aparte y en serie
+- **Decisión:** la suite corre en paralelo con `pytest -n auto -m "not perf"` (una base por worker) y las pruebas con presupuesto de tiempo, marcadas `perf`, corren después en serie. En el CI son dos pasos.
+- **Razón:** con la CPU saturada por los workers, esos tiempos dejan de ser confiables. Con ello, la suite pasó de unos 40 min a unos 17 a 23 min.
+- **Origen:** PR #135. Si una prueba `perf` falla solo por tiempo con la máquina cargada, se repite; no se sube el límite sin acordarlo (PR #145: pasó al tercer intento).
+
+## Dependencias y puntos de extensión pendientes
+
+Lo que ya dejó preparado el código para las historias que faltan. Los demás detalles de cada historia están en su issue (`gh issue view N`).
+
+### Fase 6 · Limpieza y mantenimiento
+
+**HU-28 · Reportar una falla** (issue #74)
+- **Usa `StoreMaintenancePhoto`** (`application/maintenance/store_maintenance_photo.py`, inyectado con `get_store_maintenance_photo`), de TEC-12. Orden: `execute(hotel_id, bytes)` **antes** de insertar el reporte (devuelve el `photo_path` y falla con 422 en el campo `photo`) y, si el insert o el commit fallan, `discard(path)` (no lanza) para no dejar archivos huérfanos.
+- **Agrega «Reportar falla»** en `TASK_SECONDARY_ACTIONS` (`frontend/src/features/cleaning/housekeeping-actions.tsx`), hoy vacío, como enlace a `/reportar-falla?habitacion=<room.id>` (por ejemplo `ButtonLink` con `variant="secondary"` y `size="lg"`). La ruta ya existe pero es un placeholder (`ReportIssuePage` en `app/router.tsx`); `/mantenimiento` también lo es y `/mantenimiento/:id` aún no está en `PATH_MODULES`. El detalle de la tarea y sus pruebas no cambian.
+- **Pide la foto con la sesión, no con un `<img>` directo.** La API autentica con `Authorization: Bearer` y responde `no-store`; un `<img src>` no manda el token. Hoy `hotelClient.request` solo devuelve JSON o texto, así que hace falta un helper del cliente autenticado que traiga el binario y lo convierta en una URL de objeto (`URL.createObjectURL`) que se libere al desmontar.
+- El router de fotos ya existe (`api/routers/maintenance.py`, prefijo `/mantenimiento`, módulo `housekeeping`). La ruta real de la foto es `GET /api/mantenimiento/reportes/{id}/foto`; el issue la lista como `/api/mantenimiento/{id}/foto`, así que sigue la del código.
+- Al enviar se notifica a los gerentes con una fila de `staff_notifications` de tipo `maintenance_reported` (el enum ya existe) y el puerto `PushNotifier`. Al cerrar un reporte, la habitación vuelve a `available` solo si ningún otro reporte abierto la bloquea; a la inversa, [terminar una limpieza](#al-terminar-una-limpieza-la-habitación-queda-fuera-de-servicio-si-hay-un-reporte-bloqueante) ya revisa `blocks_room`.
+- Siguiendo el patrón del resto de las historias, debe emitir `room.status_changed` (con `location_ids`) cuando la habitación pasa a fuera de servicio o vuelve a estar disponible, para que el tablero se actualice.
+
+**TEC-09 · Notificaciones push** (issue #41)
+- **Reemplaza `LoggingPushNotifier`** en `get_push_notifier` (`api/dependencies.py`, marcado `EXTENSION POINT (TEC-09)`). Un solo cambio sirve a HU-25 (tarea asignada), HU-26 (habitación sucia) y HU-28, porque todas inyectan el puerto `PushNotifier`.
+- La implementación real **encola el envío y lo manda después del commit** (`PushNotifier.send` corre dentro de la transacción, así que no debe hablar con la red ahí) y **nunca hace fallar la operación**: el aviso interno ya está guardado.
+- **Llena `staff_notifications.push_sent_at`** cuando el push sale. Hoy queda siempre vacío.
+- Usa `push_subscriptions` (ya existe en la base), las variables opcionales `STAYSYNC_VAPID_*` (ya están en `Settings`) y el issue pide borrar la suscripción si el servicio responde 404 o 410. Hay que agregar la librería de Web Push al backend (hoy no está en `pyproject.toml`) y el service worker en el frontend.
+- Los endpoints previstos son `GET /api/push/clave-publica` y `POST` y `DELETE /api/push/suscripciones`.
+
+**HU-46 · Notificaciones del usuario** (issue #93)
+- **Depende de TEC-09** (la tarjeta «Activar notificaciones»).
+- **Lee `staff_notifications`** solo del usuario de la sesión, de la más reciente a la más antigua y con paginación (`GET /api/notificaciones`, marcar una o todas como leídas). Las filas ya se escriben desde HU-25 y HU-26.
+- **Emite `notification.created`**: el evento ya existe en el backend (`RealtimeEvent.notification_created`) y en el frontend (`REALTIME_EVENT_TYPES`), pero nadie lo emite y `QUERY_KEYS_BY_EVENT['notification.created']` está vacío (`shared/realtime/query-invalidation.ts`). Hay que emitirlo al crear la notificación (con el `location_ids` de los destinatarios) y llenar esa entrada con la clave de la campana y de la lista.
+- La campana de la barra superior hoy usa `unreadNotificationCount` de `ShellDataContext` (`app/layouts/shell-data.ts`) con valor por defecto 0, y `/notificaciones` es un placeholder.
+
+### Fases siguientes
+
+- **Fase 7 · Correos, reportes y bitácora** (HU-30 a HU-33). HU-30: recordatorio por correo un día antes, con una tarea por hotel del planificador (TEC-10) y la cola de correos (TEC-08), en la zona horaria del hotel. HU-31 y HU-32: reportes de ocupación e ingresos para el gerente (módulo `reports`, hoy `/reportes` es un placeholder). HU-33: consulta de la bitácora de auditoría (`/config/bitacora`, solo lectura), incluidos los accesos del soporte.
+- **Fase 8 · Panel de StaySync** (HU-34 a HU-43). Aplicación para el equipo de StaySync, con API bajo `/api/plataforma/...`: inicio de sesión, recuperación de contraseña y segundo factor, equipo, alta y estado de hoteles y modo de solo lectura de soporte. Ya existen la base (tablas `platform_*`, rol `staysync_platform`, `PLATFORM_ROLE_ACCESS`, `get_platform_session_factory` sin rutas, `platform_audit_logs`). El soporte entra por `get_hotel_scope`, marcado como punto de extensión para `TokenType.SUPPORT_ACCESS`. Hasta entonces, `admin@staysync.dev` del seed no puede entrar.
+- **Fase 9 · Producción** (TEC-14): despliegue y respaldos sin pasos manuales.
