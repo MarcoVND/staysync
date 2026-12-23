@@ -14,4 +14,10 @@ describe('roleCanOpen', () => {
     expect(roleCanOpen('manager', accessFor('/reportes').access)).toBe(true)
     expect(roleCanOpen('receptionist', accessFor('/reportes').access)).toBe(false)
   })
+
+  it.each(['/mis-tareas', '/pendientes'] as const)('opens %s only to housekeeping', (path) => {
+    expect(roleCanOpen('housekeeping', accessFor(path).access)).toBe(true)
+    expect(roleCanOpen('manager', accessFor(path).access)).toBe(false)
+    expect(roleCanOpen('receptionist', accessFor(path).access)).toBe(false)
+  })
 })

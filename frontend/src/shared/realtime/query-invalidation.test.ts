@@ -33,6 +33,8 @@ describe('query keys of the realtime events', () => {
     expect(cleaningQueryKeys.all).toEqual(CLEANING_KEY)
     expect(cleaningQueryKeys.tasks({ locationId: null }).slice(0, 1)).toEqual(CLEANING_KEY)
     expect(cleaningQueryKeys.staff(1).slice(0, 1)).toEqual(CLEANING_KEY)
+    expect(cleaningQueryKeys.pending.slice(0, 1)).toEqual(CLEANING_KEY)
+    expect(cleaningQueryKeys.mine.slice(0, 1)).toEqual(CLEANING_KEY)
     const filters = {
       checkIn: '2026-01-01',
       checkOut: '2026-01-02',

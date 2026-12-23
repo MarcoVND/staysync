@@ -43,6 +43,11 @@ export const cleaningQueryKeys = {
   all: ['cleaning'] as const,
   tasks: (filters: CleaningTaskFilters) => ['cleaning', 'tasks', filters.locationId] as const,
   staff: (locationId: number) => ['cleaning', 'staff', locationId] as const,
+  // The screens of the cleaning staff (HU-26).
+  pending: ['cleaning', 'pending'] as const,
+  mine: ['cleaning', 'mine'] as const,
+  // The detail of one of my tasks (HU-27).
+  myTask: (taskId: number) => ['cleaning', 'task', taskId] as const,
 }
 
 export function fetchCleaningTasks(filters: CleaningTaskFilters): Promise<CleaningTask[]> {
@@ -60,5 +65,57 @@ export function assignCleaningTask(taskId: number, userId: number): Promise<Clea
   return hotelClient.request<CleaningTask>(`/limpieza/tareas/${String(taskId)}/asignar`, {
     method: 'POST',
     body: { user_id: userId },
+  })
+}
+
+/** The `pending` tasks of the employee's own location, the oldest first (HU-26). */
+export function fetchPendingTasks(): Promise<CleaningTask[]> {
+  return hotelClient.request<CleaningTask[]>('/limpieza/pendientes')
+}
+
+/** The employee's `assigned` and `in_progress` tasks and the ones they finished today (HU-26). */
+export function fetchMyTasks(): Promise<CleaningTask[]> {
+  return hotelClient.request<CleaningTask[]>('/limpieza/mis-tareas')
+}
+
+/** The API answers 409 `task_taken` when somebody took or was given the task first. */
+export const TASK_TAKEN_CODE = 'task_taken'
+
+export function takeCleaningTask(taskId: number): Promise<CleaningTask> {
+  return hotelClient.request<CleaningTask>(`/limpieza/tareas/${String(taskId)}/tomar`, {
+    method: 'POST',
+  })
+}
+
+/** The route of the detail of one of my tasks (HU-27), where the employee starts and finishes the cleaning. */
+export function myTaskPath(taskId: number): string {
+  return `/mis-tareas/${String(taskId)}`
+}
+
+/** The status the room is left in after a cleaning moves on (HU-27). */
+export type CleaningRoomStatus = 'available' | 'occupied' | 'dirty' | 'cleaning' | 'out_of_service'
+
+/** What «iniciar» and «terminar» answer: the task and the status the room was left in. */
+export interface CleaningProgress extends CleaningTask {
+  room_status: CleaningRoomStatus
+}
+
+/** The API answers 409 with this code when the task is not in the status the action needs (HU-27). */
+export const INVALID_TRANSITION_CODE = 'cleaning_task_invalid_transition'
+
+/** One of my tasks; 404 if it does not exist or somebody else has it. */
+export function fetchMyTask(taskId: number): Promise<CleaningTask> {
+  return hotelClient.request<CleaningTask>(`/limpieza/mis-tareas/${String(taskId)}`)
+}
+
+export function startCleaningTask(taskId: number): Promise<CleaningProgress> {
+  return hotelClient.request<CleaningProgress>(`/limpieza/tareas/${String(taskId)}/iniciar`, {
+    method: 'POST',
+  })
+}
+
+export function finishCleaningTask(taskId: number): Promise<CleaningProgress> {
+  return hotelClient.request<CleaningProgress>(`/limpieza/tareas/${String(taskId)}/terminar`, {
+    method: 'POST',
   })
 }

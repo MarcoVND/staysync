@@ -37,6 +37,7 @@ class CleaningTaskCard:
 class CleaningTaskFilters:
     location_id: int | None = None
     status: CleaningTaskStatus | None = None
+    assignee_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

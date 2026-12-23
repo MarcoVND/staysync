@@ -1,7 +1,7 @@
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.domain.cleaning import ASSIGNABLE_STATUSES, Assignment, TaskToAssign
+from backend.domain.cleaning import ASSIGNABLE_STATUSES, Assignment, TaskTaking, TaskToAssign
 from backend.domain.enums import CleaningTaskStatus
 from backend.domain.ports import CleaningTaskRepository
 from backend.infrastructure.database.models import CleaningTaskModel, LocationModel, RoomModel
@@ -59,3 +59,20 @@ class SqlAlchemyCleaningTaskRepository(CleaningTaskRepository):
                 assigned_at=assignment.assigned_at,
             )
         )
+
+    async def take(self, taking: TaskTaking) -> bool:
+        result = await self._session.execute(
+            update(CleaningTaskModel)
+            .where(
+                CleaningTaskModel.id == taking.task_id,
+                CleaningTaskModel.status == CleaningTaskStatus.PENDING,
+                CleaningTaskModel.assigned_to.is_(None),
+            )
+            .values(
+                status=CleaningTaskStatus.ASSIGNED,
+                assigned_to=taking.taken_by,
+                assigned_by=None,
+                assigned_at=taking.taken_at,
+            )
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]

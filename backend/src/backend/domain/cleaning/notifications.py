@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from backend.domain.enums import StaffNotificationType
 
 TASK_ASSIGNED_TITLE = "Tarea asignada"
+ROOM_DIRTY_TITLE = "Habitación sucia"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,20 @@ def task_assigned_notification(
         type=StaffNotificationType.TASK_ASSIGNED,
         title=TASK_ASSIGNED_TITLE,
         body=f"Limpiar la habitación {room_code} · {location_name}",
+        room_id=room_id,
+        cleaning_task_id=task_id,
+    )
+
+
+def room_dirty_notification(
+    user_id: int, task_id: int, room_id: int, room_code: str, location_name: str
+) -> NewStaffNotification:
+    """The notice «Habitación sucia» the housekeeping staff of the room's location gets (HU-26)."""
+    return NewStaffNotification(
+        user_id=user_id,
+        type=StaffNotificationType.ROOM_DIRTY,
+        title=ROOM_DIRTY_TITLE,
+        body=f"La habitación {room_code} · {location_name} espera limpieza",
         room_id=room_id,
         cleaning_task_id=task_id,
     )

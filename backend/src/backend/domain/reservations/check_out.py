@@ -63,8 +63,13 @@ class CheckOutRecord:
 
 @dataclass(frozen=True, slots=True)
 class OpenedCleaningTask:
+    """A new `pending` task with where it is: the location decides who is told (HU-26)."""
+
     task_id: int
     room_id: int
+    room_code: str
+    location_id: int
+    location_name: str
 
 
 @dataclass(frozen=True, slots=True)

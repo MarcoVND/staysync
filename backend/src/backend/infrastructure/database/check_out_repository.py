@@ -10,6 +10,7 @@ from backend.domain.ports import CheckOutRepository
 from backend.domain.reservations import CheckOutRecord, CheckOutResult, OpenedCleaningTask
 from backend.infrastructure.database.models import (
     CleaningTaskModel,
+    LocationModel,
     ReservationModel,
     ReservationRoomModel,
     ReservationStatusHistoryModel,
@@ -82,9 +83,29 @@ class SqlAlchemyCheckOutRepository(CheckOutRepository):
             .on_conflict_do_nothing(index_elements=["room_id"], index_where=OPEN_CLEANING_TASK)
             .returning(CleaningTaskModel.id, CleaningTaskModel.room_id)
         )
+        task_ids = {task_id: room_id for task_id, room_id in created.all()}
+        if not task_ids:
+            return ()
+        rooms = (
+            await self._session.execute(
+                select(RoomModel.id, RoomModel.code, RoomModel.location_id, LocationModel.name)
+                .join(LocationModel, LocationModel.id == RoomModel.location_id)
+                .where(RoomModel.id.in_(task_ids.values()))
+            )
+        ).all()
+        room_by_id = {room.id: room for room in rooms}
         return tuple(
             sorted(
-                (OpenedCleaningTask(task_id, room_id) for task_id, room_id in created.all()),
+                (
+                    OpenedCleaningTask(
+                        task_id,
+                        room_id,
+                        room_by_id[room_id].code,
+                        room_by_id[room_id].location_id,
+                        room_by_id[room_id].name,
+                    )
+                    for task_id, room_id in task_ids.items()
+                ),
                 key=lambda task: task.room_id,
             )
         )

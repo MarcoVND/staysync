@@ -1,4 +1,4 @@
-import type { CleaningTask, CleaningTaskStatus } from './cleaning-api'
+import type { CleaningProgress, CleaningTask, CleaningTaskStatus } from './cleaning-api'
 
 /** The columns of the screen, in the order of the work: what waits, what is given, what is being done, what is over. */
 export const CLEANING_COLUMNS: readonly {
@@ -65,4 +65,40 @@ export function groupByStatus(
 /** Only a pending task is given and an assigned one is reassigned; the rest are the employee's or over. */
 export function canAssign(status: CleaningTaskStatus): boolean {
   return status === 'pending' || status === 'assigned'
+}
+
+/** Every task is born in a check-out (HU-20), so the kind of cleaning is always the same for now. */
+export const TASK_KIND_LABEL = 'Limpieza de salida'
+
+export const TASK_STATUS_LABELS: Record<CleaningTaskStatus, string> = {
+  pending: 'Pendiente',
+  assigned: 'Asignada',
+  in_progress: 'En limpieza',
+  done: 'Terminada',
+}
+
+/** Who gave the employee the task, in words: «La tomaste tú» when they took it themselves. */
+export function assignedByMeText(task: CleaningTask): string {
+  return task.assigned_by?.full_name ?? 'La tomaste tú'
+}
+
+export interface FinishedMessage {
+  title: string
+  description: string
+}
+
+/** The confirmation after finishing: the room is ready, or it stayed «Fuera de servicio» because of an open report. */
+export function finishedMessage(progress: CleaningProgress): FinishedMessage {
+  const code = progress.room.code
+  if (progress.room_status === 'out_of_service') {
+    return {
+      title: `Habitación ${code} quedó Fuera de servicio por un reporte abierto`,
+      description:
+        'Recepción ya lo sabe: no se podrá usar hasta que mantenimiento cierre el reporte.',
+    }
+  }
+  return {
+    title: `Habitación ${code} lista`,
+    description: 'Recepción ya la ve como Disponible.',
+  }
 }

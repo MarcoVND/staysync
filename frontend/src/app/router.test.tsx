@@ -9,7 +9,7 @@ import { ToastProvider } from '../shared/design-system'
 import { mockApi } from '../shared/testing/api-test-helpers'
 import { mockMatchMedia } from '../test/match-media'
 import { DEFAULT_SHELL_DATA, ShellDataContext } from './layouts/shell-data'
-import { ACCOUNT_PATH, PATH_MODULES, type RouteAccess } from './route-access'
+import { ACCOUNT_PATH, PATH_MODULES, ROLE_ONLY_PATHS, type RouteAccess } from './route-access'
 import { routes } from './router'
 
 vi.mock('../shared/auth/hotel-session', async (importOriginal) => {
@@ -78,7 +78,8 @@ describe('private routes', () => {
       if (page.path === ACCOUNT_PATH) {
         expect(access).toEqual({ anyRole: true })
       } else {
-        expect(access, page.path).toEqual({ modules: PATH_MODULES[page.path as keyof typeof PATH_MODULES] })
+        const path = page.path as keyof typeof PATH_MODULES
+        expect(access, page.path).toEqual({ modules: PATH_MODULES[path], roles: ROLE_ONLY_PATHS[path] })
       }
     }
   })
@@ -168,7 +169,59 @@ describe('private routes', () => {
     })
   })
 
+  it.each([
+    ['manager', '/mis-tareas'],
+    ['manager', '/pendientes'],
+    ['manager', '/mis-tareas/7'],
+    ['receptionist', '/mis-tareas'],
+    ['receptionist', '/pendientes'],
+    ['receptionist', '/mis-tareas/7'],
+  ] as const)('shows %s the 403 screen on %s, without calling the API', async (role, path) => {
+    const api = mockApi(() => [])
+
+    renderAt(role, path)
+
+    expect(await screen.findByText('403')).toBeInTheDocument()
+    expect(api.mock.calls.filter(([url]) => url.startsWith('/limpieza'))).toHaveLength(0)
+  })
+
+  it('opens the pending and my tasks screens for housekeeping, with a menu entry each', async () => {
+    mockApi(() => [])
+    renderAt('housekeeping', '/pendientes')
+
+    expect(await screen.findByRole('heading', { name: 'Pendientes' })).toBeInTheDocument()
+    expect(
+      await screen.findByText('No hay habitaciones pendientes en tu locación'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('403')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /Mis tareas/ }).length).toBeGreaterThan(0)
+  })
+
+  it('opens the detail of a task for housekeeping and asks the API for it', async () => {
+    const api = mockApi((path) =>
+      path === '/limpieza/mis-tareas/7'
+        ? {
+            id: 7,
+            status: 'assigned',
+            room: { id: 1, code: '101', location_id: 10, location_name: 'Centro' },
+            created_at: '2026-03-10T16:50:00Z',
+            assignee: { id: 1, full_name: 'Ana López' },
+            assigned_by: null,
+            assigned_at: '2026-03-10T17:00:00Z',
+            started_at: null,
+            finished_at: null,
+          }
+        : [],
+    )
+    renderAt('housekeeping', '/mis-tareas/7')
+
+    expect(await screen.findByRole('heading', { name: 'Habitación 101' })).toBeInTheDocument()
+    expect(screen.queryByText('403')).not.toBeInTheDocument()
+    expect(api).toHaveBeenCalledWith('/limpieza/mis-tareas/7')
+  })
+
   it('sends housekeeping from / to /mis-tareas', async () => {
+    mockApi(() => [])
     const router = renderAt('housekeeping', '/')
 
     expect(await screen.findByRole('heading', { name: 'Mis tareas' })).toBeInTheDocument()
