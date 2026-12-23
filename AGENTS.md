@@ -82,7 +82,15 @@ Una historia es un issue de GitHub (`HU-XX` o `TEC-XX`) dentro de un milestone d
 8. **Espera el CI**: `gh pr checks --watch`. Hay dos jobs, backend y frontend; el de backend tarda unos 10 a 15 minutos.
 9. **Integra con merge commit**: `gh pr merge N --merge`. Si el `Closes` no cerró el issue: `gh issue close N --comment "Integrada a develop en el PR #M."`. Luego `git checkout develop && git pull`.
 
-`main` es la rama de producción: todo el trabajo se integra a `develop`.
+### Ramas principales y promoción
+
+| Rama | Para qué | Cómo se actualiza |
+| --- | --- | --- |
+| `develop` | Integración | Solo por PR, con los checks `backend` y `frontend` en verde y una aprobación (el admin puede integrar sus propios PRs sin aprobación). Sin push directo, force push ni borrado. |
+| `testing` | Pruebas | **Automática**: cuando el CI de `develop` pasa, el workflow `Promoción` la adelanta (fast-forward) a ese commit. Nadie hace push ni PR a `testing`. |
+| `main` | Producción | **Manual**: Actions → `Promoción` → *Run workflow*. Adelanta `main` a `testing` después de la aprobación del responsable (environment `production`). Nadie hace push ni PR a `main`. |
+
+Todo el trabajo se integra a `develop`; nunca abras un PR hacia `testing` ni `main`. Solo la GitHub App `staysync-promoter` puede escribir en ellas (ruleset del repositorio).
 
 ## Ramas, commits y PRs
 
