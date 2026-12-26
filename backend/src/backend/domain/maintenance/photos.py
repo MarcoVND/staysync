@@ -4,6 +4,7 @@ from uuid import UUID
 
 # Every stored photo is a JPEG: the processor converts whatever the employee uploaded.
 MAINTENANCE_PHOTO_CONTENT_TYPE = "image/jpeg"
+MAX_MAINTENANCE_PHOTO_BYTES = 10 * 1024 * 1024
 
 
 def maintenance_photo_prefix(hotel_id: int) -> str:

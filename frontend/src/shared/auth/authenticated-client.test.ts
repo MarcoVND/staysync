@@ -90,6 +90,19 @@ describe('authenticated client', () => {
     expect(store.getSession()?.accessToken).toBe('new-token')
   })
 
+  it('downloads a private file with the token, refreshing once on a 401', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(401, SESSION_EXPIRED))
+      .mockResolvedValueOnce(new Response('foto', { status: 200 }))
+    const { client, refresh } = setup({ initialToken: 'old-token' })
+
+    const blob = await client.download('/foto')
+
+    expect(await blob.text()).toBe('foto')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(authorizationOf(fetchMock.mock.calls[1] ?? [])).toBe('Bearer new-token')
+  })
+
   it('triggers a single refresh when several requests get a 401 at the same time', async () => {
     fetchMock.mockImplementation((_url: string, init: RequestInit) => {
       const token = new Headers(init.headers).get('Authorization')

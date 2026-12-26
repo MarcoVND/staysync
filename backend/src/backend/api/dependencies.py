@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.api.cookies import RefreshCookie, hotel_refresh_cookie
@@ -54,7 +55,17 @@ from backend.application.guests import (
 )
 from backend.application.health import CheckHealth
 from backend.application.locations import CreateLocation, ListLocations, UpdateLocation
-from backend.application.maintenance import GetMaintenancePhoto, StoreMaintenancePhoto
+from backend.application.maintenance import (
+    CloseReport,
+    GetMaintenancePhoto,
+    GetMaintenanceReport,
+    ListMaintenanceReports,
+    ManagerNotifier,
+    ReportFailure,
+    StagedMaintenancePhotos,
+    StartRepair,
+    StoreMaintenancePhoto,
+)
 from backend.application.panel import GetDailyPanel
 from backend.application.passwords import (
     AuthTokenResolver,
@@ -149,7 +160,9 @@ from backend.domain.ports import (
     HotelProfileReader,
     LocationRepository,
     LoginAttemptRepository,
+    MaintenanceReportCatalog,
     MaintenanceReportReader,
+    MaintenanceReportRepository,
     PasswordHasher,
     PaymentRepository,
     PhotoProcessor,
@@ -211,6 +224,10 @@ from backend.infrastructure.database.login_attempt_repository import (
 )
 from backend.infrastructure.database.maintenance_report_reader import (
     SqlAlchemyMaintenanceReportReader,
+)
+from backend.infrastructure.database.maintenance_report_repository import (
+    SqlAlchemyMaintenanceReportCatalog,
+    SqlAlchemyMaintenanceReportRepository,
 )
 from backend.infrastructure.database.payment_repository import SqlAlchemyPaymentRepository
 from backend.infrastructure.database.policies_repository import (
@@ -1234,17 +1251,94 @@ def get_store_maintenance_photo(
     processor: Annotated[PhotoProcessor, Depends(get_photo_processor)],
     storage: Annotated[FileStorage, Depends(get_file_storage)],
 ) -> StoreMaintenancePhoto:
-    """For HU-28 (report a failure); see the steps in `StoreMaintenancePhoto`."""
     return StoreMaintenancePhoto(processor, storage)
+
+
+async def get_staged_maintenance_photos(
+    store: Annotated[StoreMaintenancePhoto, Depends(get_store_maintenance_photo)],
+) -> AsyncIterator[StagedMaintenancePhotos]:
+    """The photos of the request that no commit has confirmed yet are deleted when the request ends.
+
+    The default ("request") scope is on purpose: it ends AFTER the transaction (`DbSession`, "function"
+    scope), so a commit that fails is covered too.
+    """
+    staged = StagedMaintenancePhotos(store)
+    try:
+        yield staged
+    finally:
+        await staged.discard_unconfirmed()
+
+
+def get_maintenance_report_catalog(session: HotelScopedSession) -> MaintenanceReportCatalog:
+    return SqlAlchemyMaintenanceReportCatalog(session)
+
+
+def get_maintenance_report_repository(session: HotelScopedSession) -> MaintenanceReportRepository:
+    return SqlAlchemyMaintenanceReportRepository(session)
+
+
+def get_manager_notifier(
+    users: Annotated[UserRepository, Depends(get_scoped_user_repository)],
+    notifications: Annotated[
+        StaffNotificationRepository, Depends(get_staff_notification_repository)
+    ],
+    push: Annotated[PushNotifier, Depends(get_push_notifier)],
+) -> ManagerNotifier:
+    return ManagerNotifier(users, notifications, push)
+
+
+def get_report_failure(
+    session: HotelScopedSession,
+    reports: Annotated[MaintenanceReportRepository, Depends(get_maintenance_report_repository)],
+    catalog: Annotated[MaintenanceReportCatalog, Depends(get_maintenance_report_catalog)],
+    photos: Annotated[StagedMaintenancePhotos, Depends(get_staged_maintenance_photos)],
+    managers: Annotated[ManagerNotifier, Depends(get_manager_notifier)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ReportFailure:
+    # The session only lives for this request, so the listener goes away with it.
+    event.listen(session.sync_session, "after_commit", lambda _session: photos.confirm())
+    return ReportFailure(reports, catalog, photos, managers, audit_log, clock)
+
+
+def get_list_maintenance_reports(
+    catalog: Annotated[MaintenanceReportCatalog, Depends(get_maintenance_report_catalog)],
+) -> ListMaintenanceReports:
+    return ListMaintenanceReports(catalog)
+
+
+def get_get_maintenance_report(
+    catalog: Annotated[MaintenanceReportCatalog, Depends(get_maintenance_report_catalog)],
+) -> GetMaintenanceReport:
+    return GetMaintenanceReport(catalog)
+
+
+def get_start_repair(
+    reports: Annotated[MaintenanceReportRepository, Depends(get_maintenance_report_repository)],
+    catalog: Annotated[MaintenanceReportCatalog, Depends(get_maintenance_report_catalog)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+) -> StartRepair:
+    return StartRepair(reports, catalog, audit_log)
+
+
+def get_close_report(
+    reports: Annotated[MaintenanceReportRepository, Depends(get_maintenance_report_repository)],
+    reader: Annotated[MaintenanceReportReader, Depends(get_maintenance_report_reader)],
+    catalog: Annotated[MaintenanceReportCatalog, Depends(get_maintenance_report_catalog)],
+    audit_log: Annotated[AuditLog, Depends(get_audit_log)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> CloseReport:
+    return CloseReport(reports, reader, catalog, audit_log, clock)
 
 
 def get_start_cleaning_task(
     progress: Annotated[CleaningProgressRepository, Depends(get_cleaning_progress_repository)],
     reader: Annotated[CleaningTaskReader, Depends(get_cleaning_task_reader)],
+    reports: Annotated[MaintenanceReportReader, Depends(get_maintenance_report_reader)],
     audit_log: Annotated[AuditLog, Depends(get_audit_log)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> StartCleaningTask:
-    return StartCleaningTask(progress, reader, audit_log, clock)
+    return StartCleaningTask(progress, reader, reports, audit_log, clock)
 
 
 def get_finish_cleaning_task(

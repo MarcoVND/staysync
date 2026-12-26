@@ -541,7 +541,7 @@ Dos tablas coordinan al personal de limpieza desde el celular y dan seguimiento 
 
 ### maintenance_reports
 
-**Función:** reportes de fallas con descripción y foto opcional. Si la falla impide usar la habitación (`blocks_room`), esta pasa a Fuera de servicio y sale de la disponibilidad. El gerente da seguimiento y, al cerrar el reporte, la habitación vuelve a Disponible. **Satisface:** RF-41, RF-42, RF-43; HU-28.
+**Función:** reportes de fallas con descripción y foto opcional. Si la falla impide usar la habitación (`blocks_room`), esta pasa a Fuera de servicio y sale de la disponibilidad. El gerente da seguimiento y, al cerrar el reporte, la habitación recupera su estado real (Ocupada, Sucia, En limpieza o Disponible) si ningún otro reporte abierto la bloquea. **Satisface:** RF-41, RF-42, RF-43; HU-28.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |

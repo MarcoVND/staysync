@@ -8,6 +8,10 @@
   animation: modal-in var(--duration-slow) var(--ease-out);
 }
 
+.lg {
+  width: min(64rem, calc(100vw - var(--space-4)));
+}
+
 @keyframes modal-in {
   from {
     opacity: 0;

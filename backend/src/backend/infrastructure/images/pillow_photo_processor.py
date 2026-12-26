@@ -5,12 +5,13 @@ from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from backend.domain.errors import FieldValidationError
+from backend.domain.maintenance import MAX_MAINTENANCE_PHOTO_BYTES
 from backend.domain.ports import PhotoProcessor
 
 register_heif_opener()  # lets Pillow open HEIC/HEIF (iPhone photos)
 
 PHOTO_FIELD = "photo"
-MAX_PHOTO_BYTES = 10 * 1024 * 1024
+MAX_PHOTO_BYTES = MAX_MAINTENANCE_PHOTO_BYTES
 # A 48 MP phone camera fits; more than this would need over 150 MB of memory to decode.
 MAX_PHOTO_PIXELS = 50_000_000
 MAX_PHOTO_SIDE = 1600

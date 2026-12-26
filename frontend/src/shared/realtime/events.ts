@@ -3,6 +3,7 @@ export const REALTIME_EVENT_TYPES = [
   'reservation.changed',
   'room.status_changed',
   'cleaning_task.changed',
+  'maintenance_report.changed',
   'notification.created',
 ] as const
 
@@ -14,7 +15,7 @@ export interface RealtimeEvent {
   hotel_id: number
   /** The locations the event concerns; empty when it names none. */
   location_ids: number[]
-  /** The reservation, room, cleaning task or notification it is about. */
+  /** The reservation, room, cleaning task, maintenance report or notification it is about. */
   entity_id: number
   data: { status?: string; room_id?: number }
   /** The server had to cut the payload to fit its limit: only `type` and `entity_id` are reliable. */

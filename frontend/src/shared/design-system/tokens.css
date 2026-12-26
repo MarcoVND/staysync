@@ -154,6 +154,12 @@
   --status-user-pending-activation-fg: var(--color-secondary-900);
 
   /* Emails to the guest */
+  --status-maintenance-open-bg: var(--color-danger-100);
+  --status-maintenance-open-fg: var(--color-danger-800);
+  --status-maintenance-in-progress-bg: var(--color-info-100);
+  --status-maintenance-in-progress-fg: var(--color-info-800);
+  --status-maintenance-closed-bg: var(--color-base-100);
+  --status-maintenance-closed-fg: var(--color-base-800);
   --status-email-queued-bg: var(--color-secondary-200);
   --status-email-queued-fg: var(--color-secondary-900);
   --status-email-sent-bg: var(--color-success-100);

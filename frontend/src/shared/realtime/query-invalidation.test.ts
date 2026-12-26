@@ -5,12 +5,14 @@ import { dailyPanelQueryKeys } from '../../features/home/daily-panel-api'
 import { checkOutQueryKeys } from '../../features/reservations/check-out-api'
 import { reservationQueryKeys } from '../../features/reservations/reservations-api'
 import { cleaningQueryKeys } from '../../features/cleaning/cleaning-api'
+import { maintenanceQueryKeys } from '../../features/maintenance/maintenance-api'
 import { roomBoardQueryKeys } from '../../features/room-board/room-board-api'
 import { roomsQueryKeys } from '../../features/rooms/rooms-api'
 import {
   AVAILABILITY_KEY,
   CLEANING_KEY,
   DAILY_PANEL_KEY,
+  MAINTENANCE_KEY,
   QUERY_KEYS_BY_EVENT,
   RESERVATIONS_KEY,
   ROOM_BOARD_KEY,
@@ -35,6 +37,8 @@ describe('query keys of the realtime events', () => {
     expect(cleaningQueryKeys.staff(1).slice(0, 1)).toEqual(CLEANING_KEY)
     expect(cleaningQueryKeys.pending.slice(0, 1)).toEqual(CLEANING_KEY)
     expect(cleaningQueryKeys.mine.slice(0, 1)).toEqual(CLEANING_KEY)
+    expect(maintenanceQueryKeys.all).toEqual(MAINTENANCE_KEY)
+    expect(maintenanceQueryKeys.detail(1).slice(0, 1)).toEqual(MAINTENANCE_KEY)
     const filters = {
       checkIn: '2026-01-01',
       checkOut: '2026-01-02',
@@ -44,6 +48,10 @@ describe('query keys of the realtime events', () => {
     }
     expect(availabilityQueryKeys.calendar(filters).slice(0, 1)).toEqual(AVAILABILITY_KEY)
     expect(availabilityQueryKeys.search(filters).slice(0, 1)).toEqual(AVAILABILITY_KEY)
+  })
+
+  it('refresh the availability when a room leaves or comes back to the service', () => {
+    expect(QUERY_KEYS_BY_EVENT['room.status_changed']).toContainEqual(AVAILABILITY_KEY)
   })
 
   it('cover every event of the channel', () => {

@@ -20,6 +20,7 @@ export const PATH_MODULES = {
   '/caja/cortes': ['cash_register'],
   '/comprobantes/:id': ['cash_register'],
   '/mantenimiento': ['front_desk'],
+  '/mantenimiento/:id': ['front_desk'],
   '/reportes': ['reports'],
   '/configuracion': ['configuration'],
   '/config/locaciones': ['configuration'],

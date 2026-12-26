@@ -50,6 +50,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(cleaning.router)
     api_router.include_router(housekeeping_tasks.router)
     api_router.include_router(maintenance.router)
+    api_router.include_router(maintenance.follow_up_router)
     api_router.include_router(seasons.router)
     api_router.include_router(rates.router)
     api_router.include_router(policies.router)

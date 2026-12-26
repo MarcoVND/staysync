@@ -1,3 +1,4 @@
+export { BlobImage, type BlobImageProps } from './components/BlobImage/BlobImage'
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './components/Button/Button'
 export { ButtonLink, type ButtonLinkProps } from './components/ButtonLink/ButtonLink'
 export { Card, CardHeader, type CardHeaderProps, type CardProps } from './components/Card/Card'
@@ -36,6 +37,7 @@ export { DESKTOP_MEDIA_QUERY } from './breakpoints'
 export {
   EMAIL_STATUS_APPEARANCE,
   LOCATION_STATUS_APPEARANCE,
+  MAINTENANCE_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   RESERVATION_STATUSES,
   ROOM_STATUS_APPEARANCE,
@@ -47,6 +49,7 @@ export {
   USER_STATUSES,
   type CatalogStatus,
   type EmailStatus,
+  type MaintenanceStatus,
   type ReservationStatus,
   type RoomStatus,
   type UserStatus,

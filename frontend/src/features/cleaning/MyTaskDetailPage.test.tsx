@@ -11,7 +11,6 @@ import { apiFailure, mockApi, signInAs } from '../../shared/testing/api-test-hel
 import type { CleaningProgress, CleaningTask } from './cleaning-api'
 import { cleaningTask, NOW } from './cleaning-test-helpers'
 import { Component as MyTaskDetailPage } from './MyTaskDetailPage'
-import { TASK_SECONDARY_ACTIONS } from './housekeeping-actions'
 
 async function advance(milliseconds = 0) {
   await act(async () => {
@@ -204,12 +203,22 @@ describe('MyTaskDetailPage', () => {
     expect(screen.getByText('Inténtalo de nuevo en unos momentos.')).toBeInTheDocument()
   })
 
-  it('has no actions on a task that is over and leaves no link to a report that does not exist yet', async () => {
+  it('links to «Reportar falla» with the room of the task', async () => {
+    mockApi(() => ASSIGNED)
+    renderDetail()
+    await advance()
+
+    expect(screen.getByRole('link', { name: 'Reportar falla' })).toHaveAttribute(
+      'href',
+      '/reportar-falla?habitacion=30',
+    )
+  })
+
+  it('has no actions on a task that is over', async () => {
     mockApi(() => ({ ...IN_PROGRESS, status: 'done', finished_at: '2026-03-10T17:50:00Z' }))
     renderDetail()
     await advance()
 
-    expect(TASK_SECONDARY_ACTIONS).toEqual([])
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Reportar falla/ })).not.toBeInTheDocument()
   })

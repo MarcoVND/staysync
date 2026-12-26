@@ -83,6 +83,7 @@ def test_event_names_are_the_ones_of_the_contract() -> None:
         "reservation.changed",
         "room.status_changed",
         "cleaning_task.changed",
+        "maintenance_report.changed",
         "notification.created",
     }
     assert (

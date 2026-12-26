@@ -17,6 +17,9 @@ export type ReservationStatus =
 /** Where an email of the log stands: waiting for the worker, delivered to the provider, or given up. */
 export type EmailStatus = 'queued' | 'sent' | 'failed'
 
+/** The follow-up of a maintenance report. */
+export type MaintenanceStatus = 'open' | 'in_progress' | 'closed'
+
 export type UserStatus = 'active' | 'inactive' | 'pending_activation'
 
 /** Catalog records the manager can close without deleting (locations, room types). */
@@ -56,6 +59,12 @@ export const EMAIL_STATUS_APPEARANCE: Record<EmailStatus, StatusAppearance> = {
   queued: { label: 'En cola', token: '--status-email-queued' },
   sent: { label: 'Enviado', token: '--status-email-sent' },
   failed: { label: 'Falló', token: '--status-email-failed' },
+}
+
+export const MAINTENANCE_STATUS_APPEARANCE: Record<MaintenanceStatus, StatusAppearance> = {
+  open: { label: 'Abierto', token: '--status-maintenance-open' },
+  in_progress: { label: 'En proceso', token: '--status-maintenance-in-progress' },
+  closed: { label: 'Cerrado', token: '--status-maintenance-closed' },
 }
 
 /** Locations are feminine in Spanish: «Activa» / «Inactiva». */

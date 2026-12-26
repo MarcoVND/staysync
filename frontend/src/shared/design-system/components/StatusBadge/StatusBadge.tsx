@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import {
   EMAIL_STATUS_APPEARANCE,
   LOCATION_STATUS_APPEARANCE,
+  MAINTENANCE_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
   ROOM_STATUS_APPEARANCE,
   ROOM_TYPE_STATUS_APPEARANCE,
@@ -11,6 +12,7 @@ import {
   USER_STATUS_APPEARANCE,
   type CatalogStatus,
   type EmailStatus,
+  type MaintenanceStatus,
   type ReservationStatus,
   type RoomStatus,
   type UserStatus,
@@ -22,6 +24,7 @@ export type StatusBadgeProps =
   | { kind: 'reservation'; status: ReservationStatus }
   | { kind: 'user'; status: UserStatus }
   | { kind: 'email'; status: EmailStatus }
+  | { kind: 'maintenance'; status: MaintenanceStatus }
   | { kind: 'location'; status: CatalogStatus }
   | { kind: 'room_type'; status: CatalogStatus }
   | { kind: 'season'; status: CatalogStatus }
@@ -37,6 +40,8 @@ function appearanceOf(props: StatusBadgeProps) {
       return USER_STATUS_APPEARANCE[props.status]
     case 'email':
       return EMAIL_STATUS_APPEARANCE[props.status]
+    case 'maintenance':
+      return MAINTENANCE_STATUS_APPEARANCE[props.status]
     case 'location':
       return LOCATION_STATUS_APPEARANCE[props.status]
     case 'room_type':

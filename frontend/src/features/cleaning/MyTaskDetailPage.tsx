@@ -34,7 +34,7 @@ function Fact({ label, children }: { label: string; children: string }) {
  * kind, the status, who gave it and the hours (assignment, start, end), and at the bottom, at the reach of the
  * thumb, the big button of the moment: «Iniciar limpieza» when the task is assigned, «Terminar» when it is
  * being cleaned. When it ends, a confirmation says if the room is ready or stayed out of service.
- * It refreshes on `cleaning_task.changed`. The secondary actions (`TASK_SECONDARY_ACTIONS`) are HU-28's.
+ * It refreshes on `cleaning_task.changed`. The secondary actions (`TASK_SECONDARY_ACTIONS`) go under it: «Reportar falla» (HU-28).
  */
 export function Component() {
   const taskId = Number(useParams().id)
