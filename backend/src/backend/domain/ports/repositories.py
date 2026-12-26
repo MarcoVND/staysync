@@ -36,6 +36,15 @@ from backend.domain.extra_charges import ExtraCharge, ExtraChargeValues
 from backend.domain.guests import Guest, GuestReservation, GuestValues
 from backend.domain.hotels import HotelAccess, HotelProfile
 from backend.domain.locations import Location, LocationValues
+from backend.domain.maintenance import (
+    MaintenanceReport,
+    MaintenanceReportFilters,
+    MaintenanceRoom,
+    NewMaintenanceReport,
+    ReportClosing,
+    ReportToFollowUp,
+    RoomActivity,
+)
 from backend.domain.pagination import Page, PageRequest
 from backend.domain.panel import PanelReservation
 from backend.domain.payments import NewPayment, Receipt, ReservationAccount
@@ -742,7 +751,7 @@ class CleaningProgressRepository(ABC):
 
     @abstractmethod
     async def lock_for_progress(self, task_id: int) -> TaskInProgress | None:
-        """Lock the task (`SELECT ... FOR UPDATE`, the lock of the assignment) and read it with its room.
+        """Lock the task (the lock of the assignment) and its room, and read them.
 
         Two taps on the same button, or reception reassigning meanwhile, go one after the other. None if it
         does not exist (or is another hotel's).
@@ -750,7 +759,7 @@ class CleaningProgressRepository(ABC):
 
     @abstractmethod
     async def start(self, start: CleaningStart) -> bool:
-        """`assigned` to `in_progress` with `started_at`, and the room to `cleaning`, together.
+        """`assigned` to `in_progress` with `started_at`, and the room to the status of the start, together.
 
         A conditional update (`WHERE status = 'assigned' AND assigned_to = user`): False, with nothing changed,
         if the task is no longer so.
@@ -766,7 +775,7 @@ class CleaningProgressRepository(ABC):
 
 
 class MaintenanceReportReader(ABC):
-    """Reads the maintenance reports of the hotel in the tenant context (read only until HU-28)."""
+    """What the photo download and the cleaning ask about the maintenance reports, in the tenant context."""
 
     @abstractmethod
     async def find_photo_path(self, report_id: int) -> str | None:
@@ -775,6 +784,54 @@ class MaintenanceReportReader(ABC):
     @abstractmethod
     async def has_open_blocking_report(self, room_id: int) -> bool:
         """Whether the room has a report that is not closed (see `OPEN_MAINTENANCE_STATUSES`) with `blocks_room`."""
+
+
+class MaintenanceReportCatalog(ABC):
+    """The maintenance reports as the list and the detail show them, in the tenant context (HU-28)."""
+
+    @abstractmethod
+    async def list_page(
+        self, filters: MaintenanceReportFilters, page_request: PageRequest
+    ) -> Page[MaintenanceReport]:
+        """The latest first, in a fixed number of queries."""
+
+    @abstractmethod
+    async def get(self, report_id: int) -> MaintenanceReport | None: ...
+
+
+class MaintenanceReportRepository(ABC):
+    """Writes the maintenance reports and the status of their room, in the tenant context (HU-28).
+
+    The lock of the ROOM comes first, always: two reports of one room, closed at the same time, go one after
+    the other and the last one sees that nothing blocks the room any more.
+    """
+
+    @abstractmethod
+    async def lock_room(self, room_id: int) -> MaintenanceRoom | None:
+        """Lock the room and read it; None if it does not exist (or is another hotel's)."""
+
+    @abstractmethod
+    async def lock_report(self, report_id: int) -> ReportToFollowUp | None:
+        """Lock the room of the report, then the report, and read them; None if it does not exist."""
+
+    @abstractmethod
+    async def add(self, report: NewMaintenanceReport) -> int:
+        """Persist the report as `open` and return its id."""
+
+    @abstractmethod
+    async def start_repair(self, report_id: int) -> bool:
+        """`open` to `in_progress`. A conditional update: False, with nothing changed, if it is no longer so."""
+
+    @abstractmethod
+    async def close(self, closing: ReportClosing) -> bool:
+        """To `closed` with its notes. A conditional update: False, with nothing changed, if it already was."""
+
+    @abstractmethod
+    async def room_activity(self, room_id: int) -> RoomActivity:
+        """Whether a guest is in the room and the status of its open cleaning task."""
+
+    @abstractmethod
+    async def set_room_status(self, room_id: int, status: RoomStatus) -> None: ...
 
 
 class StaffNotificationRepository(ABC):

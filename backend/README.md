@@ -67,8 +67,12 @@ Nunca hay URL pública: solo se descargan con `GET /api/mantenimiento/reportes/{
 - **S3**: boto3 con `anyio.to_thread` (cliente bloqueante y seguro entre hilos; no se agrega aioboto3). No se envía ACL: deja activo «Block all public access» en el bucket.
 - **Descarga**: responde `image/jpeg` con `Cache-Control: private, no-store` y `X-Content-Type-Options: nosniff`. 404 si el reporte no existe, es de otro hotel (RLS) o no tiene foto.
   Pueden verla los tres roles (módulo `housekeeping`): limpieza reporta y el gerente y la recepción dan seguimiento.
-- **Para HU-28**: `StoreMaintenancePhoto.execute(hotel_id, bytes)` devuelve el `photo_path`; hay que llamarlo **antes** de insertar el reporte y, si el insert o el commit fallan,
-  llamar a `discard(path)` (no lanza) para no dejar archivos huérfanos. Inyéctalo con `get_store_maintenance_photo`.
+- **Reportes (HU-28)**: `POST /api/mantenimiento` recibe `multipart/form-data` (`room_id`, `description`, `blocks_room` y `photo` opcional).
+  `StagedMaintenancePhotos` guarda la foto antes del insert y la borra si la transacción no se confirma. El proxy debe aceptar cuerpos de más de 10 MB
+  (`client_max_body_size 11m` en `frontend/nginx.conf`).
+- **Seguimiento (HU-28)**: `GET /api/mantenimiento` (`status` repetible, `location_id`, paginado) y `GET /api/mantenimiento/{id}` son de `front_desk`;
+  `PATCH /api/mantenimiento/{id}` (`{"status": "in_progress"}`) y `POST /api/mantenimiento/{id}/cerrar` (`resolution_notes`) son del gerente. Un cambio
+  que ya no aplica responde 409 `maintenance_report_invalid_transition`.
 
 ## API
 
@@ -554,8 +558,9 @@ Las pantallas abiertas se actualizan solas con un canal de eventos del servidor 
 | `type` | `entity_id` | `data` | `location_ids` | Lo emiten |
 |---|---|---|---|---|
 | `reservation.changed` | reservación | `status` (si se conoce) | vacío | crear, modificar, reprogramar, cancelar, no-show, regresar estado, pagos, cargos, check-in y check-out |
-| `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada), check-out (sucia), regresar una reservación de «En estancia», desactivar, reactivar o mover de locación una habitación (HU-24) e iniciar o terminar la limpieza (HU-27) |
+| `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada), check-out (sucia), regresar una reservación de «En estancia», desactivar, reactivar o mover de locación una habitación (HU-24) iniciar o terminar la limpieza (HU-27) y reportar o cerrar una falla que bloquea la habitación (HU-28) |
 | `cleaning_task.changed` | tarea de limpieza | `status`, `room_id` | locación de la habitación | check-out (tarea `pending` nueva), asignar o reasignar (HU-25), tomar (HU-26) e iniciar o terminar (HU-27) |
+| `maintenance_report.changed` | reporte de falla | `status`, `room_id` | locación de la habitación | reportar, pasar a «En proceso» y cerrar (HU-28) |
 | `notification.created` | notificación | vacío | locaciones afectadas | nadie todavía: punto de extensión de HU-46 |
 
 `truncated: true` indica que el payload se redujo (sin `data` ni `location_ids`) para respetar el límite de

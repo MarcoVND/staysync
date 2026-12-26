@@ -53,6 +53,27 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Razón:** no se puede volver a rentar una habitación con una falla que impide usarla.
 - **Origen:** HU-27, PR #148.
 
+### Una habitación bloqueada no vuelve a la disponibilidad mientras se limpia
+- **Decisión:** al iniciar la limpieza de una habitación con un reporte abierto que la bloquea, sigue «Fuera de servicio» en lugar de pasar a «En limpieza».
+- **Razón:** «En limpieza» no bloquea la disponibilidad, así que la habitación se volvería a ofrecer hasta terminar la limpieza.
+- **Origen:** HU-28 (ajusta HU-27). `room_status_while_cleaning` en `domain/cleaning/progress.py`. Iniciar y terminar bloquean también la fila de la habitación, el mismo candado que usan los reportes.
+
+### Al cerrar un reporte, la habitación recupera su estado real
+- **Decisión:** si ningún otro reporte abierto la bloquea, la habitación queda «Ocupada» si hay un huésped en estancia, «En limpieza» o «Sucia» según su tarea abierta, y «Disponible» en los demás casos. Un reporte que no bloqueaba no cambia nada.
+- **Razón:** el issue dice «vuelve a Disponible», pero así se rentaría una habitación sucia u ocupada solo porque se arregló la falla.
+- **Origen:** HU-28. `room_status_after_repair` en `domain/maintenance/reports.py`.
+- **Caso sin cubrir:** si el huésped hace check-out mientras la habitación está fuera de servicio, [no se abre tarea de limpieza](#las-habitaciones-fuera-de-servicio-no-se-ensucian-en-el-check-out), así que al cerrar el reporte queda «Disponible» sin haberse limpiado.
+
+### Quién reporta y quién da seguimiento a una falla
+- **Decisión:** los tres roles reportan (limpieza solo en su locación; otra responde 404). La lista y el detalle son de `front_desk`; pasar a «En proceso» y cerrar pide `configuration`, que solo tiene el gerente. Un reporte abierto se puede cerrar sin pasar por «En proceso», siempre con notas.
+- **Aviso:** se notifica a los gerentes activos, menos al que reporta.
+- **Origen:** HU-28. La foto conserva su ruta de TEC-12, `GET /api/mantenimiento/reportes/{id}/foto`, no la del issue.
+
+### La foto de un reporte se borra si la transacción no se confirma
+- **Decisión:** la foto se guarda antes del insert y queda «en espera» (`StagedMaintenancePhotos`) hasta el commit; lo que no se confirmó se borra al terminar la petición.
+- **Razón:** el archivo y la base no comparten transacción. Cubre también un commit que falla, y un error posterior al commit nunca borra la foto de un reporte guardado.
+- **Origen:** HU-28. `get_staged_maintenance_photos` en `api/dependencies.py`.
+
 ## Reservaciones y estancia
 
 ### Las habitaciones fuera de servicio no se ensucian en el check-out
@@ -129,14 +150,6 @@ Lo que ya dejó preparado el código para las historias que faltan. Los demás d
 
 ### Fase 6 · Limpieza y mantenimiento
 
-**HU-28 · Reportar una falla** (issue #74)
-- **Usa `StoreMaintenancePhoto`** (`application/maintenance/store_maintenance_photo.py`, inyectado con `get_store_maintenance_photo`), de TEC-12. Orden: `execute(hotel_id, bytes)` **antes** de insertar el reporte (devuelve el `photo_path` y falla con 422 en el campo `photo`) y, si el insert o el commit fallan, `discard(path)` (no lanza) para no dejar archivos huérfanos.
-- **Agrega «Reportar falla»** en `TASK_SECONDARY_ACTIONS` (`frontend/src/features/cleaning/housekeeping-actions.tsx`), hoy vacío, como enlace a `/reportar-falla?habitacion=<room.id>` (por ejemplo `ButtonLink` con `variant="secondary"` y `size="lg"`). La ruta ya existe pero es un placeholder (`ReportIssuePage` en `app/router.tsx`); `/mantenimiento` también lo es y `/mantenimiento/:id` aún no está en `PATH_MODULES`. El detalle de la tarea y sus pruebas no cambian.
-- **Pide la foto con la sesión, no con un `<img>` directo.** La API autentica con `Authorization: Bearer` y responde `no-store`; un `<img src>` no manda el token. Hoy `hotelClient.request` solo devuelve JSON o texto, así que hace falta un helper del cliente autenticado que traiga el binario y lo convierta en una URL de objeto (`URL.createObjectURL`) que se libere al desmontar.
-- El router de fotos ya existe (`api/routers/maintenance.py`, prefijo `/mantenimiento`, módulo `housekeeping`). La ruta real de la foto es `GET /api/mantenimiento/reportes/{id}/foto`; el issue la lista como `/api/mantenimiento/{id}/foto`, así que sigue la del código.
-- Al enviar se notifica a los gerentes con una fila de `staff_notifications` de tipo `maintenance_reported` (el enum ya existe) y el puerto `PushNotifier`. Al cerrar un reporte, la habitación vuelve a `available` solo si ningún otro reporte abierto la bloquea; a la inversa, [terminar una limpieza](#al-terminar-una-limpieza-la-habitación-queda-fuera-de-servicio-si-hay-un-reporte-bloqueante) ya revisa `blocks_room`.
-- Siguiendo el patrón del resto de las historias, debe emitir `room.status_changed` (con `location_ids`) cuando la habitación pasa a fuera de servicio o vuelve a estar disponible, para que el tablero se actualice.
-
 **TEC-09 · Notificaciones push** (issue #41)
 - **Reemplaza `LoggingPushNotifier`** en `get_push_notifier` (`api/dependencies.py`, marcado `EXTENSION POINT (TEC-09)`). Un solo cambio sirve a HU-25 (tarea asignada), HU-26 (habitación sucia) y HU-28, porque todas inyectan el puerto `PushNotifier`.
 - La implementación real **encola el envío y lo manda después del commit** (`PushNotifier.send` corre dentro de la transacción, así que no debe hablar con la red ahí) y **nunca hace fallar la operación**: el aviso interno ya está guardado.
@@ -146,7 +159,7 @@ Lo que ya dejó preparado el código para las historias que faltan. Los demás d
 
 **HU-46 · Notificaciones del usuario** (issue #93)
 - **Depende de TEC-09** (la tarjeta «Activar notificaciones»).
-- **Lee `staff_notifications`** solo del usuario de la sesión, de la más reciente a la más antigua y con paginación (`GET /api/notificaciones`, marcar una o todas como leídas). Las filas ya se escriben desde HU-25 y HU-26.
+- **Lee `staff_notifications`** solo del usuario de la sesión, de la más reciente a la más antigua y con paginación (`GET /api/notificaciones`, marcar una o todas como leídas). Las filas ya se escriben desde HU-25, HU-26 y HU-28 (`maintenance_reported` lleva `room_id`, no el id del reporte).
 - **Emite `notification.created`**: el evento ya existe en el backend (`RealtimeEvent.notification_created`) y en el frontend (`REALTIME_EVENT_TYPES`), pero nadie lo emite y `QUERY_KEYS_BY_EVENT['notification.created']` está vacío (`shared/realtime/query-invalidation.ts`). Hay que emitirlo al crear la notificación (con el `location_ids` de los destinatarios) y llenar esa entrada con la clave de la campana y de la lista.
 - La campana de la barra superior hoy usa `unreadNotificationCount` de `ShellDataContext` (`app/layouts/shell-data.ts`) con valor por defecto 0, y `/notificaciones` es un placeholder.
 

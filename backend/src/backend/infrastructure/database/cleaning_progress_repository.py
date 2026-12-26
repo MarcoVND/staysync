@@ -28,8 +28,9 @@ class SqlAlchemyCleaningProgressRepository(CleaningProgressRepository):
                 )
                 .join(RoomModel, RoomModel.id == CleaningTaskModel.room_id)
                 .where(CleaningTaskModel.id == task_id)
-                # Same lock as the assignment: the task row only.
-                .with_for_update(of=CleaningTaskModel)
+                # The task (the lock of the assignment) and its room (the lock of the maintenance reports):
+                # a failure reported meanwhile is seen before deciding the status of the room (HU-28).
+                .with_for_update(of=(CleaningTaskModel, RoomModel), key_share=True)
             )
         ).one_or_none()
         if row is None:
@@ -54,7 +55,7 @@ class SqlAlchemyCleaningProgressRepository(CleaningProgressRepository):
             started_at=start.started_at,
         )
         if changed:
-            await self._set_room_status(start.room_id, RoomStatus.CLEANING)
+            await self._set_room_status(start.room_id, start.room_status)
         return changed
 
     async def finish(self, finish: CleaningFinish) -> bool:

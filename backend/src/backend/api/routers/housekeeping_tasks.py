@@ -105,7 +105,8 @@ async def start_task(
     user: Annotated[User, Depends(get_current_user)],
     context: Annotated[RequestContext, Depends(get_request_context)],
 ) -> CleaningProgressResponse:
-    """The assigned employee starts the cleaning: the task is `in_progress` and the room «En limpieza».
+    """The assigned employee starts the cleaning: the task is `in_progress` and the room «En limpieza» (or still
+    «Fuera de servicio» if an open maintenance report blocks it).
 
     404 if the task does not exist or is not theirs; 409 `cleaning_task_invalid_transition` unless it is `assigned`.
     """

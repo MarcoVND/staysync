@@ -1,4 +1,4 @@
-import { ApiError, apiOpenStream, apiRequest, type ApiRequestInit } from '../api'
+import { ApiError, apiDownload, apiOpenStream, apiRequest, type ApiRequestInit } from '../api'
 import type { Session, SessionStore } from './session-store'
 
 /** Why the user went back to the login (the `motivo` query parameter of `/login`). */
@@ -21,6 +21,11 @@ export interface AuthenticatedClientOptions<TUser> {
 export interface AuthenticatedClient {
   /** Request with `Authorization: Bearer`; on a 401, refresh ONCE and repeat the request. */
   request: <T>(path: string, init?: ApiRequestInit) => Promise<T>
+  /**
+   * GET a private file with the same `Bearer` and the same refresh-once on a 401. An `<img src>` cannot send
+   * the token: show the blob with `BlobImage`.
+   */
+  download: (path: string, init?: { signal?: AbortSignal }) => Promise<Blob>
   /**
    * GET that stays open (server-sent events), with the same `Bearer` and the same refresh-once on a 401.
    * The body is not read: the caller reads `response.body` and aborts with `init.signal`.
@@ -67,6 +72,12 @@ export function createAuthenticatedClient<TUser>(
   function request<T>(path: string, init?: ApiRequestInit): Promise<T> {
     return execute<T>((accessToken) =>
       apiRequest<T>(path, { ...init, headers: { ...init?.headers, ...authorization(accessToken) } }),
+    )
+  }
+
+  function download(path: string, init?: { signal?: AbortSignal }): Promise<Blob> {
+    return execute((accessToken) =>
+      apiDownload(path, { signal: init?.signal, headers: authorization(accessToken) }),
     )
   }
 
@@ -138,5 +149,5 @@ export function createAuthenticatedClient<TUser>(
     }
   }
 
-  return { request, openStream, restoreSession }
+  return { request, download, openStream, restoreSession }
 }

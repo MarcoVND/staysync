@@ -11,12 +11,9 @@ logger = logging.getLogger(__name__)
 class StoreMaintenancePhoto:
     """Processes and stores the photo of a maintenance report; returns the `photo_path` to save with it.
 
-    How HU-28 must use it, because the file and the database cannot share a transaction:
-    1. Call `execute` BEFORE inserting the report, so an invalid photo fails before anything is written.
-    2. Insert the report with the returned path as `photo_path`.
-    3. If the insert or the commit fails, call `discard(path)` so no orphan file stays behind (it never
-       raises). Opening the transaction first and storing inside it would also work, but the discard
-       is still needed on rollback.
+    The file and the database cannot share a transaction: the photo is stored BEFORE inserting the report (an
+    invalid one fails before anything is written) and `discard` deletes it if the transaction does not end
+    well. `StagedMaintenancePhotos` does both for a request.
     """
 
     def __init__(

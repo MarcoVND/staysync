@@ -37,12 +37,13 @@ class TaskInProgress:
 
 @dataclass(frozen=True, slots=True)
 class CleaningStart:
-    """The employee starts: the task is `in_progress` and the room «En limpieza»."""
+    """The employee starts: the task is `in_progress` and the room gets `room_status`."""
 
     task_id: int
     room_id: int
     user_id: int
     started_at: datetime
+    room_status: RoomStatus = RoomStatus.CLEANING
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +77,15 @@ def ensure_can_finish(status: CleaningTaskStatus) -> None:
     """409 `cleaning_task_invalid_transition` unless the task is `in_progress`."""
     if status is not CleaningTaskStatus.IN_PROGRESS:
         raise ConflictError(INVALID_TRANSITION_CODE, _FINISH_MESSAGES[status])
+
+
+def room_status_while_cleaning(has_blocking_report: bool) -> RoomStatus:
+    """«En limpieza», unless an open maintenance report blocks the room.
+
+    DECISION (HU-28): a blocked room stays «Fuera de servicio» while it is cleaned. «En limpieza» would
+    offer it again in the availability until the cleaning ends.
+    """
+    return RoomStatus.OUT_OF_SERVICE if has_blocking_report else RoomStatus.CLEANING
 
 
 def room_status_after_cleaning(has_blocking_report: bool) -> RoomStatus:

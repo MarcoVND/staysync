@@ -13,6 +13,7 @@ from backend.domain.cleaning import (
     ensure_task_belongs_to,
     finish_time,
     room_status_after_cleaning,
+    room_status_while_cleaning,
 )
 from backend.domain.enums import CleaningTaskStatus, RoomStatus
 from backend.domain.errors import ConflictError
@@ -48,11 +49,13 @@ class _CleaningProgress:
         self,
         progress: CleaningProgressRepository,
         reader: CleaningTaskReader,
+        reports: MaintenanceReportReader,
         audit_log: AuditLog,
         clock: Clock,
     ) -> None:
         self._progress = progress
         self._reader = reader
+        self._reports = reports
         self._audit_log = audit_log
         self._clock = clock
 
@@ -107,7 +110,8 @@ class StartCleaningTask(_CleaningProgress):
 
     In the transaction of the request: the task is locked, 404 if it is not theirs, 409
     `cleaning_task_invalid_transition` unless it is `assigned`; a conditional update makes it `in_progress`
-    with `started_at` now and the room «En limpieza» (the same 409 if it changed nothing); the audit log
+    with `started_at` now and the room «En limpieza», or still «Fuera de servicio» if an open maintenance report
+    blocks it (the same 409 if it changed nothing); the audit log
     records `cleaning_task_started`. The events (`room.status_changed`, `cleaning_task.changed`, for the
     location of the room) are returned and the API publishes them in the transaction (delivered on commit).
     """
@@ -115,10 +119,12 @@ class StartCleaningTask(_CleaningProgress):
     async def execute(self, command: CleaningProgressCommand) -> ProgressedCleaningTask:
         task = await self._lock(command)
         ensure_can_start(task.status)
+        room_status = room_status_while_cleaning(
+            await self._reports.has_open_blocking_report(task.room_id)
+        )
         now = self._clock.now()
-        if not await self._progress.start(
-            CleaningStart(task.id, task.room_id, command.user_id, now)
-        ):
+        start = CleaningStart(task.id, task.room_id, command.user_id, now, room_status)
+        if not await self._progress.start(start):
             raise ConflictError(
                 INVALID_TRANSITION_CODE, "La limpieza de esta habitación ya está iniciada."
             )
@@ -127,7 +133,7 @@ class StartCleaningTask(_CleaningProgress):
             task,
             action="cleaning_task_started",
             new_status=CleaningTaskStatus.IN_PROGRESS,
-            new_room_status=RoomStatus.CLEANING,
+            new_room_status=room_status,
             times={"started_at": now},
         )
 
@@ -139,17 +145,6 @@ class FinishCleaningTask(_CleaningProgress):
     «Disponible», or «Fuera de servicio» if it has an open maintenance report with `blocks_room`.
     The audit log records `cleaning_task_finished`.
     """
-
-    def __init__(
-        self,
-        progress: CleaningProgressRepository,
-        reader: CleaningTaskReader,
-        reports: MaintenanceReportReader,
-        audit_log: AuditLog,
-        clock: Clock,
-    ) -> None:
-        super().__init__(progress, reader, audit_log, clock)
-        self._reports = reports
 
     async def execute(self, command: CleaningProgressCommand) -> ProgressedCleaningTask:
         task = await self._lock(command)

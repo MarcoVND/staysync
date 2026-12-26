@@ -62,7 +62,8 @@ describe('RealtimeProvider', () => {
 
   it.each([
     ['reservation.changed', [['reservations'], ['daily-panel'], ['availability'], ['room-board']]],
-    ['room.status_changed', [['rooms'], ['daily-panel'], ['room-board']]],
+    ['room.status_changed', [['rooms'], ['daily-panel'], ['room-board'], ['availability'], ['maintenance']]],
+    ['maintenance_report.changed', [['maintenance'], ['room-board']]],
     ['cleaning_task.changed', [['cleaning'], ['daily-panel'], ['room-board']]],
     ['notification.created', []],
   ])('%s invalidates the queries it changes', async (type, expectedKeys) => {

@@ -22,6 +22,7 @@ from backend.domain.cleaning import (
     ensure_task_belongs_to,
     finish_time,
     room_status_after_cleaning,
+    room_status_while_cleaning,
 )
 from backend.domain.enums import CleaningTaskStatus, RoomStatus
 from backend.domain.errors import ConflictError, ResourceNotFoundError
@@ -110,6 +111,11 @@ def test_the_room_is_available_unless_an_open_report_blocks_it():
     assert room_status_after_cleaning(True) is RoomStatus.OUT_OF_SERVICE
 
 
+def test_a_blocked_room_stays_out_of_service_while_it_is_cleaned():
+    assert room_status_while_cleaning(False) is RoomStatus.CLEANING
+    assert room_status_while_cleaning(True) is RoomStatus.OUT_OF_SERVICE
+
+
 def test_the_finish_is_never_before_the_start():
     assert finish_time(NOW, STARTED) == NOW
     assert finish_time(NOW, None) == NOW
@@ -179,7 +185,9 @@ def command(user_id: int = ME) -> CleaningProgressCommand:
 async def test_starting_saves_audits_and_announces_the_room_and_the_task_for_their_location():
     progress, audit = FakeProgress(in_progress_task()), RecordingAuditLog()
 
-    result = await StartCleaningTask(progress, progress, audit, FakeClock(NOW)).execute(command())
+    result = await StartCleaningTask(
+        progress, progress, FakeReports(False), audit, FakeClock(NOW)
+    ).execute(command())
 
     assert progress.starts == [CleaningStart(7, 70, ME, NOW)]
     assert result.room_status is RoomStatus.CLEANING
@@ -198,6 +206,17 @@ async def test_starting_saves_audits_and_announces_the_room_and_the_task_for_the
         "in_progress",
         (CENTRO,),
     )
+
+
+async def test_starting_in_a_blocked_room_keeps_it_out_of_service():
+    progress, audit = FakeProgress(in_progress_task()), RecordingAuditLog()
+    use_case = StartCleaningTask(progress, progress, FakeReports(True), audit, FakeClock(NOW))
+
+    result = await use_case.execute(command())
+
+    assert progress.starts == [CleaningStart(7, 70, ME, NOW, RoomStatus.OUT_OF_SERVICE)]
+    assert result.room_status is RoomStatus.OUT_OF_SERVICE
+    assert result.events[0].status == "out_of_service"
 
 
 @pytest.mark.parametrize("blocking", [False, True])
@@ -229,9 +248,9 @@ async def test_a_task_that_is_not_mine_or_does_not_exist_changes_nothing():
     for task, user in ((None, ME), (in_progress_task(), 99)):
         progress, audit = FakeProgress(task), RecordingAuditLog()
         with pytest.raises(ResourceNotFoundError):
-            await StartCleaningTask(progress, progress, audit, FakeClock(NOW)).execute(
-                command(user)
-            )
+            await StartCleaningTask(
+                progress, progress, FakeReports(False), audit, FakeClock(NOW)
+            ).execute(command(user))
         assert progress.starts == []
         assert audit.entries == []
 
@@ -244,7 +263,9 @@ async def test_an_invalid_transition_or_a_lost_race_is_409_and_records_nothing()
     for progress in (wrong_status, lost_race):
         audit = RecordingAuditLog()
         with pytest.raises(ConflictError) as error:
-            await StartCleaningTask(progress, progress, audit, FakeClock(NOW)).execute(command())
+            await StartCleaningTask(
+                progress, progress, FakeReports(False), audit, FakeClock(NOW)
+            ).execute(command())
         assert error.value.code == INVALID_TRANSITION_CODE
         assert audit.entries == []
     assert wrong_status.starts == []

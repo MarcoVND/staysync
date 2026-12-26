@@ -207,13 +207,14 @@ En el router, `RequestContext` (`get_request_context`) trae la IP; `get_audit_lo
 
 ### Tiempo real
 
-Un cambio que otra pantalla abierta debe ver emite un evento (`domain/realtime/events.py`). Son tres los que usan las pantallas de hoy:
+Un cambio que otra pantalla abierta debe ver emite un evento (`domain/realtime/events.py`). Son cuatro los que usan las pantallas de hoy:
 
 | Evento | `entity_id` | Fábrica |
 | --- | --- | --- |
 | `reservation.changed` | reservación | `RealtimeEvent.reservation_changed(hotel_id, reservation_id, status)` |
 | `room.status_changed` | habitación | `RealtimeEvent.room_status_changed(hotel_id, room_id, status, location_ids)` |
 | `cleaning_task.changed` | tarea | `RealtimeEvent.cleaning_task_changed(hotel_id, task_id, room_id, status, location_ids)` |
+| `maintenance_report.changed` | reporte de falla | `RealtimeEvent.maintenance_report_changed(hotel_id, report_id, room_id, status, location_ids)` |
 
 (`notification.created` existe en el contrato, pero nadie lo emite todavía: es de HU-46.)
 
@@ -330,8 +331,9 @@ export const cleaningQueryKeys = {
 | Evento | Invalida |
 | --- | --- |
 | `reservation.changed` | `reservations`, `daily-panel`, `availability`, `room-board` |
-| `room.status_changed` | `rooms`, `daily-panel`, `room-board` |
+| `room.status_changed` | `rooms`, `daily-panel`, `room-board`, `availability`, `maintenance` |
 | `cleaning_task.changed` | `cleaning`, `daily-panel`, `room-board` |
+| `maintenance_report.changed` | `maintenance`, `room-board` |
 | `notification.created` | nada todavía (punto de extensión de HU-46) |
 
 Si tu feature nuevo debe refrescarse con un evento, su clave **debe colgar de una de esas raíces** o debes agregar una raíz nueva en ese archivo (una prueba, `query-invalidation.test.ts`, vigila que las fábricas no se separen de ellas). Los hooks de lectura usan `useFallbackPolling()` como `refetchInterval`: consulta cada 30 s solo mientras el canal está caído.
@@ -391,7 +393,7 @@ Si una acción pertenece a una historia que aún no existe, **no la muestres**. 
 | --- | --- | --- |
 | `ROOM_ACTIONS` | `features/room-board/room-actions.tsx` | Acciones del panel lateral de una habitación (HU-25 agregó «Asignar limpieza»). |
 | `TASK_ACTIONS` | `features/cleaning/housekeeping-actions.tsx` | Botones principales de las tarjetas y el detalle de «Mis tareas» (HU-27: «Iniciar limpieza» y «Terminar»). |
-| `TASK_SECONDARY_ACTIONS` | `features/cleaning/housekeeping-actions.tsx` | Acciones secundarias del detalle de una tarea. Hoy vacío: lo llenará HU-28. |
+| `TASK_SECONDARY_ACTIONS` | `features/cleaning/housekeeping-actions.tsx` | Acciones secundarias del detalle de una tarea. HU-28 agregó «Reportar falla». |
 
 Cada acción es un objeto `{ id, render }` cuyo `render` devuelve `null` si no aplica a esa fila, rol o estado.
 

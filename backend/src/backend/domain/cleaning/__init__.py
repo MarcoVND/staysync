@@ -38,6 +38,7 @@ from backend.domain.cleaning.progress import (
     ensure_task_belongs_to,
     finish_time,
     room_status_after_cleaning,
+    room_status_while_cleaning,
 )
 from backend.domain.cleaning.taking import (
     TASK_TAKEN_CODE,
@@ -79,6 +80,7 @@ __all__ = [
     "ensure_task_can_be_taken",
     "finish_time",
     "room_status_after_cleaning",
+    "room_status_while_cleaning",
     "ensure_assignee_can_clean",
     "ensure_task_is_assignable",
     "is_already_assigned_to",

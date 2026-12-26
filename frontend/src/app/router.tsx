@@ -100,7 +100,11 @@ export const routes: RouteObject[] = [
           privatePage('/caja/cortes', () => import('../features/cash/CashCutsPage')),
           // The receipt of a payment (HU-21): printed on letter or 80 mm paper, or sent by email.
           privatePage('/comprobantes/:id', () => import('../features/payments/ReceiptPage')),
-          privatePage('/mantenimiento', lazyPlaceholder('MaintenancePage')),
+          privatePage('/mantenimiento', () => import('../features/maintenance/MaintenancePage')),
+          privatePage(
+            '/mantenimiento/:id',
+            () => import('../features/maintenance/MaintenanceReportPage'),
+          ),
           privatePage('/reportes', lazyPlaceholder('ReportsPage')),
           privatePage('/configuracion', () => import('../features/settings/SettingsPage')),
           privatePage('/config/locaciones', () => import('../features/locations/LocationsPage')),
@@ -117,7 +121,7 @@ export const routes: RouteObject[] = [
           privatePage('/mis-tareas', () => import('../features/cleaning/MyTasksPage')),
           privatePage('/mis-tareas/:id', () => import('../features/cleaning/MyTaskDetailPage')),
           privatePage('/pendientes', () => import('../features/cleaning/PendingTasksPage')),
-          privatePage('/reportar-falla', lazyPlaceholder('ReportIssuePage')),
+          privatePage('/reportar-falla', () => import('../features/maintenance/ReportFailurePage')),
           privatePage('/notificaciones', lazyPlaceholder('NotificationsPage')),
           {
             path: ACCOUNT_PATH,

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from './api-error'
-import { apiGet } from './client'
+import { apiDownload, apiGet, apiRequest } from './client'
 
 function mockFetch(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(
@@ -67,5 +67,32 @@ describe('apiGet', () => {
     expect(error.code).toBe('unknown_error')
     expect(error.details).toBeNull()
     expect(error.message).toBe('La API respondió con el código 502.')
+  })
+})
+
+describe('forms and files', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sends a FormData as it is and lets the browser write its Content-Type', async () => {
+    const fetchMock = mockFetch(201, { id: 1 })
+    const form = new FormData()
+    form.set('description', 'Fuga')
+
+    await apiRequest('/mantenimiento', { method: 'POST', body: form })
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(init.body).toBe(form)
+    expect(new Headers(init.headers).has('Content-Type')).toBe(false)
+  })
+
+  it('downloads a file as a blob, and a failure is an ApiError', async () => {
+    mockFetch(200, 'foto')
+    expect(await (await apiDownload('/foto')).text()).toBe('"foto"')
+
+    mockFetch(404, { code: 'not_found', message: 'No se encontró', details: null })
+    const error = await apiDownload('/foto').catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ status: 404, code: 'not_found' })
   })
 })
