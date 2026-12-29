@@ -148,6 +148,55 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 
 Lo que ya dejó preparado el código para las historias que faltan. Los demás detalles de cada historia están en su issue (`gh issue view N`).
 
+### Mapa de dependencias y reparto del trabajo
+
+Actualizado el 28 de diciembre de 2026, con HU-28 ya integrada. Quién tiene cada issue está en su asignación de GitHub (`gh issue list --assignee @me`).
+
+```
+FASE 6
+  TEC-09 push ──► HU-46 notificaciones (tarjeta «Activar notificaciones» y push)
+       └────────► TEC-14 PWA (comparten el mismo service worker)
+
+FASE 7 (no depende de la 6 ni de la 8)
+  HU-30 recordatorio por correo       independiente (correos TEC-08 y tareas TEC-10 ya existen)
+  HU-31 ocupación ──► HU-32 ingresos  comparten la página /reportes y el PDF con WeasyPrint
+  HU-33 bitácora del hotel            independiente; los «Accesos de soporte» aparecen con HU-42
+
+FASE 8 (una cadena)
+  HU-34 login del panel ◄──► HU-36 segundo factor   (base de toda la fase)
+     ├─► Equipo y cuenta:  HU-35 recuperar contraseña ──► HU-37 equipo
+     │                     HU-43 bitácora de plataforma
+     └─► Hoteles:          HU-39 lista y detalle ──► HU-38 alta ──► HU-41 gerentes
+                                              ├──► HU-40 cambiar estado
+                                              └──► HU-42 modo soporte
+
+FASE 9
+  TEC-14  PWA después de TEC-09; despliegue y respaldos requieren acceso a Dokploy y S3
+```
+
+| Orden | MarcoVND (base del panel y hoteles) | FranciscoJavi3r (notificaciones, correos, bitácoras, equipo y reportes) |
+| --- | --- | --- |
+| 1 | HU-34 + HU-36 (#80, #82) | TEC-09 (#41) |
+| 2 | HU-39 (#85) | HU-46 (#93) |
+| 3 | HU-38 (#84) | HU-30 (#76) |
+| 4 | HU-40 (#86) | HU-33 (#79) |
+| 5 | HU-41 (#87) | HU-35 (#81), cuando HU-34 esté en `develop` |
+| 6 | HU-42 (#88) | HU-37 (#83) |
+| 7 | TEC-14: despliegue, Traefik y respaldos (#46) | HU-43 (#89) |
+| 8 | | HU-31 y después HU-32 (#77, #78) |
+| 9 | | TEC-14: PWA, manifest y caché del service worker (#46) |
+
+**Reglas para trabajar en paralelo**
+- **HU-34 y HU-36 son el camino crítico**: bloquean nueve historias de la fase 8. Las hace una sola persona, porque HU-34 obliga al super admin a configurar el segundo factor antes de continuar.
+- **HU-31 y HU-32 van con la misma persona y en orden**: comparten la página, el generador de PDF y las librerías del sistema de WeasyPrint en el Dockerfile.
+- **HU-42 va al final de la fase 8**: oculta acciones y rechaza escrituras (403 `read_only`) en toda la app del hotel, así que choca con cualquier otro cambio de pantallas.
+- **HU-30 no espera a HU-40**: el estado del hotel ya existe, así que desde ahora omite a los hoteles suspendidos o cancelados.
+- **HU-35, HU-37 y HU-43 reutilizan** el layout del panel, la sesión de plataforma y la escritura en `platform_audit_logs` de HU-34. Se empiezan cuando HU-34 esté integrada en `develop`.
+- **Nombres de auditoría compartidos**: `support_access` y `support_access_end` (HU-42 los escribe y HU-33 los muestra).
+- **Migraciones**: los ids son secuenciales (`0011_…`). Si dos ramas crean una migración a la vez chocan en el número y en `down_revision`: antes del push, actualiza tu rama desde `develop` y renumera si hace falta.
+- **Archivos de conflicto frecuente**: `api/dependencies.py`, `app/router.tsx`, `app/layouts/menu-config.ts`, `backend/tests/fixtures/role-access.json` y `domain/realtime/events.py`. PRs pequeños y actualizar desde `develop` seguido.
+- **Revisión cruzada**: cada quien aprueba los PRs del otro.
+
 ### Fase 6 · Limpieza y mantenimiento
 
 **TEC-09 · Notificaciones push** (issue #41)
