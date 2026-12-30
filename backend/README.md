@@ -28,6 +28,7 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_HOTEL_TOKEN_SECRET` | (obligatoria para la API) | Secreto que firma los tokens de la app de los hoteles |
 | `STAYSYNC_PLATFORM_TOKEN_SECRET` | (obligatoria para la API) | Secreto de los tokens del panel de StaySync |
 | `STAYSYNC_SUPPORT_TOKEN_SECRET` | (obligatoria para la API) | Secreto de los tokens de acceso de soporte |
+| `STAYSYNC_TOTP_ENCRYPTION_KEY` | (obligatoria para la API) | Llave Fernet que cifra los secretos del segundo factor del panel. Para rotarla: la nueva primero y la anterior después de una coma |
 | `STAYSYNC_COOKIE_SECURE` | `true` | La cookie del refresh token solo viaja por HTTPS; `false` solo en desarrollo local (compose lo pone en `false`) |
 | `STAYSYNC_HOTEL_SESSION_IDLE_TIMEOUT_MINUTES` | `480` | Inactividad (8 h) antes de que expire una sesión de la app de los hoteles |
 | `STAYSYNC_PLATFORM_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Inactividad antes de que expire una sesión del panel |
@@ -112,7 +113,7 @@ recursos (`{"resource": ...}`), en 422 y 409 de campo (`{campo: [mensajes]}`, el
 
 ## Sesiones y tokens (TEC-04)
 
-**Tres tipos de token**, JWT firmados (PyJWT, HS256). Cada tipo tiene su propio secreto y su propia
+**Tres familias de tokens**, JWT firmados (PyJWT, HS256). Cada familia tiene su propio secreto y su propia
 audiencia, y uno nunca se acepta donde se espera otro (hay un test con todas las combinaciones):
 
 | Token | Secreto | Audiencia (`aud`) | Vigencia |
@@ -121,6 +122,8 @@ audiencia, y uno nunca se acepta donde se espera otro (hay un test con todas las
 | Refresh de la app de los hoteles | `STAYSYNC_HOTEL_TOKEN_SECRET` | `staysync-hotel-refresh` | lo que dure la sesión (12 h) |
 | Acceso del panel de StaySync | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform` | 15 min |
 | Refresh del panel | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-refresh` | lo que dure la sesión |
+| Código pendiente del panel | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-mfa` | 5 min |
+| Configuración pendiente del segundo factor | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-mfa-setup` | 15 min |
 | Acceso de soporte (solo lectura) | `STAYSYNC_SUPPORT_TOKEN_SECRET` | `staysync-support` | 60 min como máximo |
 
 Claims: `sub` (id del usuario), `sid` (id de la sesión), `hid` (hotel; los tokens de plataforma no lo
@@ -158,15 +161,14 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   (`application/sessions`) cierra todas las sesiones abiertas de un usuario del hotel (con el contexto del hotel
   activo) o de un miembro de StaySync, según el repositorio que reciba (`get_revoke_all_hotel_sessions` en la API).
   Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44. `execute(owner_id, except_session_id=None)` deja abierta la sesión indicada (HU-44: la desde la que se cambia la contraseña).
-- **Panel de StaySync.** Las piezas genéricas están listas y probadas (`SessionLifecycle` con la familia de
-  tokens de plataforma, `SqlAlchemyPlatformSessionRepository`, `platform_refresh_cookie`), sin endpoints: los
-  agrega HU-34.
+- **Panel de StaySync.** Usa las mismas piezas (`SessionLifecycle`) con su familia de tokens, su tabla y su cookie;
+  ver «Panel de StaySync».
 - **Límite de intentos de inicio de sesión.** Máximo 5 intentos fallidos por (ámbito, correo, IP) en 15 min; el
   sexto recibe 429. Los intentos viven en la tabla `login_attempts` de PostgreSQL (sin `hotel_id` ni RLS, ver
   `docs/bdarchitecture.md`), no en memoria, así que el límite es el mismo con varios procesos. Cada operación usa
   su **propia transacción**: un login fallido hace que la petición lance un error y revierta su transacción, pero el
   intento debe quedar guardado. Un login correcto borra los intentos de esa llave y cada intento nuevo borra los de
-  más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usará también HU-34.
+  más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usa también el panel, para la contraseña y para los códigos.
 
 ## Permisos por rol (TEC-05)
 
@@ -181,6 +183,34 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
+
+## Panel de StaySync (HU-34 y HU-36)
+
+La API del panel vive en `/api/plataforma` y se conecta como `staysync_platform`
+(`STAYSYNC_PLATFORM_DATABASE_URL`, obligatoria para la API). Sus rutas se protegen con
+`require_platform_module(...)` o `require_platform_member()` (`api/platform_dependencies.py`).
+
+**Primer super admin:** el comando muestra un enlace de un solo uso para definir la contraseña; no lo envía por correo.
+
+```bash
+uv run staysync-create-super-admin --name "Nombre" --email correo@ejemplo.com
+```
+
+Si ya hay un super admin activo, se niega salvo con `--force` (rescate si nadie puede entrar).
+
+| Ruta | Qué hace |
+| --- | --- |
+| `POST /auth/login` | Contraseña. `status`: `authenticated` (sesión), `mfa_required` (`mfa_token`) o `mfa_setup_required` (`setup_token`) |
+| `POST /auth/mfa` | `mfa_token` y código de 6 dígitos: abre la sesión |
+| `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` | Igual que en los hoteles, con la cookie del panel |
+| `GET /auth/password/token/{token}`, `POST /auth/password/reset` | Definir la contraseña con el enlace |
+| `POST /mfa/configurar` | Secreto nuevo y su `otpauth://`; con la sesión o con el `setup_token` |
+| `POST /mfa/activar` | Lo activa con un código válido; durante el login también abre la sesión |
+| `POST /mfa/desactivar` | Contraseña y código. 409 `mfa_required` para un super admin |
+| `POST /equipo/{id}/restablecer-mfa` | Solo super admin, a otro miembro; cierra sus sesiones |
+
+TOTP de 6 dígitos con ±1 intervalo de tolerancia (`PyotpTotpService`). Los accesos y los cambios del segundo factor
+quedan en `platform_audit_logs`.
 
 ## Usuarios del hotel (HU-03, HU-04, HU-05)
 
@@ -487,7 +517,7 @@ docker compose logs -f email-worker
 
 **Correos del equipo de StaySync.** `PlatformEmailService.send(PlatformEmailType, destinatario, datos, actor)` envía
 directo (sin cola) con "StaySync" como remitente y registra `email_sent` en `platform_audit_logs` (destinatario, tipo
-y id del proveedor; nunca el enlace). Sin endpoints todavía: lo usarán las historias del panel (HU-34 en adelante).
+y id del proveedor; nunca el enlace). Sin uso todavía: lo usarán las invitaciones y la recuperación del panel (HU-35 y HU-37).
 
 ## Tareas programadas (TEC-10)
 

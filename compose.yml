@@ -46,6 +46,8 @@ services:
       STAYSYNC_HOTEL_TOKEN_SECRET: ${STAYSYNC_HOTEL_TOKEN_SECRET:-dev-only-hotel-token-secret-change-me-0001}
       STAYSYNC_PLATFORM_TOKEN_SECRET: ${STAYSYNC_PLATFORM_TOKEN_SECRET:-dev-only-platform-token-secret-change-me-02}
       STAYSYNC_SUPPORT_TOKEN_SECRET: ${STAYSYNC_SUPPORT_TOKEN_SECRET:-dev-only-support-token-secret-change-me-003}
+      # Encrypts the second factor secrets of the StaySync team (Fernet key). DEVELOPMENT value only.
+      STAYSYNC_TOTP_ENCRYPTION_KEY: ${STAYSYNC_TOTP_ENCRYPTION_KEY:-c3RheXN5bmMtZGV2LW9ubHktdG90cC1rZXktMDAwMDE=}
       # The refresh cookie is Secure by default; local development runs over plain http.
       STAYSYNC_COOKIE_SECURE: ${STAYSYNC_COOKIE_SECURE:-false}
       # Base of the links in the emails (invitations): the address of the `web` service.

@@ -8,6 +8,14 @@ import { CONTRAST_PAIRS } from './contrast-pairs'
 
 const tokens = parseTokens(readFileSync(resolve(process.cwd(), 'src/shared/design-system/tokens.css'), 'utf8'))
 
+// The panel of the StaySync team changes the accent (`data-app="platform"`): same rules.
+const platformTokens = {
+  ...tokens,
+  ...parseTokens(
+    readFileSync(resolve(process.cwd(), 'src/shared/design-system/platform-theme.css'), 'utf8'),
+  ),
+}
+
 describe('contrastRatio', () => {
   it('matches the WCAG reference values', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 1)
@@ -23,6 +31,20 @@ describe('design tokens', () => {
       resolveColor(tokens, pair.background),
     )
     expect(ratio).toBeGreaterThanOrEqual(pair.minimum)
+  })
+
+  it.each(CONTRAST_PAIRS)('$description reaches WCAG AA in the admin panel', (pair) => {
+    const ratio = contrastRatio(
+      resolveColor(platformTokens, pair.foreground),
+      resolveColor(platformTokens, pair.background),
+    )
+    expect(ratio).toBeGreaterThanOrEqual(pair.minimum)
+  })
+
+  it('gives the admin panel another accent', () => {
+    expect(resolveColor(platformTokens, '--action-primary-bg')).not.toBe(
+      resolveColor(tokens, '--action-primary-bg'),
+    )
   })
 
   it('defines every color scale from 50 to 900', () => {

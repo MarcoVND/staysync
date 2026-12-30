@@ -80,7 +80,7 @@ Una historia es un issue de GitHub (`HU-XX` o `TEC-XX`) dentro de un milestone d
 6. **Un commit por historia.**
 7. **Push y PR hacia `develop`**: `gh pr create --base develop`. Usa [la plantilla](.github/pull_request_template.md) y `Closes #N`.
 8. **Espera el CI**: `gh pr checks --watch`. Hay dos jobs, backend y frontend; el de backend tarda unos 10 a 15 minutos.
-9. **Integra con merge commit**: `gh pr merge N --merge`. Si el `Closes` no cerró el issue: `gh issue close N --comment "Integrada a develop en el PR #M."`. Luego `git checkout develop && git pull`.
+9. **Integra con merge commit**: `gh pr merge N --merge`, cuando el PR tenga los checks en verde y la aprobación de otra persona. El admin puede integrar sus propios PRs sin aprobación con `gh pr merge N --merge --admin`. Si el `Closes` no cerró el issue: `gh issue close N --comment "Integrada a develop en el PR #M."`. Al integrar, GitHub borra la rama del PR; en tu equipo: `git checkout develop && git pull --prune && git branch -D <rama>`.
 
 ### Ramas principales y promoción
 
@@ -90,7 +90,7 @@ Una historia es un issue de GitHub (`HU-XX` o `TEC-XX`) dentro de un milestone d
 | `testing` | Pruebas | **Automática**: cuando el CI de `develop` pasa, el workflow `Promoción` la adelanta (fast-forward) a ese commit. Nadie hace push ni PR a `testing`. |
 | `main` | Producción | **Manual**: Actions → `Promoción` → *Run workflow*. Adelanta `main` a `testing` después de la aprobación del responsable (environment `production`). Nadie hace push ni PR a `main`. |
 
-Todo el trabajo se integra a `develop`; nunca abras un PR hacia `testing` ni `main`. Solo la GitHub App `staysync-promoter` puede escribir en ellas (ruleset del repositorio).
+Todo el trabajo se integra a `develop`; nunca abras un PR hacia `testing` ni `main`. En GitHub solo existen estas tres ramas: las de trabajo se borran solas al integrar su PR (se pueden restaurar desde el PR). Solo la GitHub App `staysync-promoter` puede escribir en ellas (ruleset del repositorio).
 
 ## Ramas, commits y PRs
 
@@ -102,7 +102,7 @@ Todo el trabajo se integra a `develop`; nunca abras un PR hacia `testing` ni `ma
 ## Entorno local
 
 - `docker compose up --build -d` levanta todo. Solo toca contenedores `staysync-*`.
-- **Seed de desarrollo**: `docker compose exec backend staysync-seed-dev --yes`. Es idempotente y no cambia las contraseñas de las cuentas que ya existen. Contraseña: `StaySync-Dev-2026`. Cuentas `gerente@`, `recepcion@` y `limpieza@`, de `gorrion.staysync.dev` y de `demo.staysync.dev`. `admin@staysync.dev` es el super admin, pero el panel de StaySync es de la fase 8: todavía no puede entrar.
+- **Seed de desarrollo**: `docker compose exec backend staysync-seed-dev --yes`. Es idempotente y no cambia las contraseñas de las cuentas que ya existen. Contraseña: `StaySync-Dev-2026`. Cuentas `gerente@`, `recepcion@` y `limpieza@`, de `gorrion.staysync.dev` y de `demo.staysync.dev`. `admin@staysync.dev` es el super admin del panel de StaySync (`/admin/login`); en su primer acceso le pide configurar el segundo factor.
 - **No reinicies la base de desarrollo** (`docker compose down -v`) sin preguntar: borra los datos.
 - En el CI, la imagen de PostgreSQL es `public.ecr.aws/docker/library/postgres:16-alpine`, por el límite de descargas de Docker Hub.
 

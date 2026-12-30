@@ -3,11 +3,11 @@ import { Ellipsis } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 
 import type { ButtonSize } from '../../../shared/design-system'
-import type { MenuItem } from '../menu-config'
+import type { NavigationItem } from '../menu-config'
 import styles from './BottomBar.module.css'
 
 export interface BottomBarProps {
-  items: readonly MenuItem[]
+  items: readonly NavigationItem[]
   /** `lg` guarantees 48 px touch targets (housekeeping). */
   size?: ButtonSize
 }

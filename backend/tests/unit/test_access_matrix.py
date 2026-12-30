@@ -11,7 +11,7 @@ from backend.domain.access import PLATFORM_ROLE_ACCESS, ROLE_ACCESS, Module, Pla
 from backend.domain.enums import PlatformRole
 from backend.domain.users import UserRole
 from tests.route_helpers import api_routes
-from tests.unit.test_tenant_scope_rules import PUBLIC_ROUTES
+from tests.unit.test_tenant_scope_rules import PLATFORM_PREFIX, PUBLIC_ROUTES
 
 # The frontend (`permissions.test.ts`) checks its own matrix against this same file.
 ROLE_ACCESS_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "role-access.json"
@@ -83,7 +83,11 @@ def test_platform_and_hotel_roles_and_modules_never_mix():
 
 
 def test_every_hotel_route_that_is_not_public_declares_its_permission():
-    routes = [route for route in api_routes(create_app()) if route.path.startswith("/api")]
+    routes = [
+        route
+        for route in api_routes(create_app())
+        if route.path.startswith("/api") and not route.path.startswith(PLATFORM_PREFIX)
+    ]
     assert routes
 
     undeclared = [

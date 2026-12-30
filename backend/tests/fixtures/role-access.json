@@ -37,7 +37,8 @@
       "hotel_lifecycle",
       "manager_invitations",
       "support_access",
-      "platform_team"
+      "platform_team",
+      "platform_audit"
     ],
     "support": ["hotel_list", "manager_invitations", "support_access"]
   }

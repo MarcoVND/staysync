@@ -285,7 +285,7 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 @lru_cache
 def get_platform_session_factory() -> async_sessionmaker[AsyncSession]:
-    """Pool of the StaySync admin panel: role `staysync_platform`. No route uses it yet."""
+    """Pool of the StaySync admin panel: role `staysync_platform` (`platform_dependencies.py`)."""
     return create_platform_session_factory(get_settings())
 
 
