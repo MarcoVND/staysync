@@ -1,6 +1,7 @@
 /* Global styles live in the design system: tokens first, then the base. */
 @import '@fontsource-variable/figtree';
 @import './shared/design-system/tokens.css';
+@import './shared/design-system/platform-theme.css';
 @import './shared/design-system/base.css';
 
 #root {

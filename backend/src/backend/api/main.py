@@ -20,6 +20,8 @@ from backend.api.routers import (
     panel,
     passwords,
     payments,
+    platform_auth,
+    platform_mfa,
     policies,
     rates,
     reservations,
@@ -34,10 +36,11 @@ from backend.infrastructure.realtime import PostgresEventListener
 from backend.infrastructure.version import get_application_version
 
 API_PREFIX = "/api"
+PLATFORM_API_PREFIX = f"{API_PREFIX}/plataforma"
 
 
 def create_api_router() -> APIRouter:
-    """Hotels API. The platform API will live under `/api/plataforma`."""
+    """Hotels API. The one of the StaySync panel is `create_platform_router`."""
     api_router = APIRouter(prefix=API_PREFIX)
     api_router.include_router(health.router)
     api_router.include_router(auth.router)
@@ -65,11 +68,21 @@ def create_api_router() -> APIRouter:
     return api_router
 
 
+def create_platform_router() -> APIRouter:
+    """API of the StaySync admin panel: its own accounts, tokens and database role."""
+    platform_router = APIRouter(prefix=PLATFORM_API_PREFIX)
+    platform_router.include_router(platform_auth.router)
+    platform_router.include_router(platform_mfa.router)
+    return platform_router
+
+
 @asynccontextmanager
 async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
     # Fail at startup, not on the first login, if a token secret is missing or weak.
     settings = get_settings()
     settings.require_token_secrets()
+    settings.require_totp_encryption_keys()
+    settings.require_platform_database_url()
     # Same for the photo storage (a missing folder or bucket setting).
     get_file_storage()
     # One listener per process: it feeds the hub the open event streams read from (TEC-13).
@@ -92,6 +105,7 @@ def create_app() -> FastAPI:
     )
     register_error_handlers(application)
     application.include_router(create_api_router())
+    application.include_router(create_platform_router())
     return application
 
 

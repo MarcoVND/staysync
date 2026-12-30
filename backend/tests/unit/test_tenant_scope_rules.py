@@ -28,6 +28,9 @@ PUBLIC_ROUTES = {
     "/api/auth/password/token/{token}",
     "/api/auth/password/reset",
 }
+# The panel of the StaySync team never sets a hotel: its routes have their own rules
+# (`test_platform_routes.py`).
+PLATFORM_PREFIX = "/api/plataforma/"
 
 
 def _query_code_files() -> list[Path]:
@@ -65,7 +68,11 @@ def _depends_on(dependant: Dependant, target: object) -> bool:
 
 
 def test_every_api_route_that_is_not_public_depends_on_the_hotel_scope():
-    routes = [route for route in api_routes(create_app()) if route.path.startswith("/api")]
+    routes = [
+        route
+        for route in api_routes(create_app())
+        if route.path.startswith("/api") and not route.path.startswith(PLATFORM_PREFIX)
+    ]
     assert routes
 
     unscoped = [

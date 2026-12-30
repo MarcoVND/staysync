@@ -13,6 +13,7 @@ class PlatformModule(StrEnum):
     MANAGER_INVITATIONS = "manager_invitations"
     SUPPORT_ACCESS = "support_access"
     PLATFORM_TEAM = "platform_team"
+    PLATFORM_AUDIT = "platform_audit"
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +25,7 @@ class PlatformRoleAccess:
 
 
 # docs/bdarchitecture.md: `super_admin` does everything `support` does, plus the hotels' lifecycle
-# (create, suspend, reactivate, cancel) and the StaySync team.
+# (create, suspend, reactivate, cancel), the StaySync team and the platform audit log.
 PLATFORM_ROLE_ACCESS: MappingProxyType[PlatformRole, PlatformRoleAccess] = MappingProxyType(
     {
         PlatformRole.SUPER_ADMIN: PlatformRoleAccess(modules=tuple(PlatformModule)),

@@ -11,6 +11,8 @@ export interface UserMenuProps {
   /** Role in Spanish, e.g. «Gerente». */
   roleLabel: string
   onLogout: () => void
+  /** Page of «Mi cuenta». */
+  accountPath?: string
   /** `lg` guarantees a 48 px trigger (housekeeping). */
   size?: 'md' | 'lg'
 }
@@ -25,7 +27,7 @@ function initialsOf(fullName: string): string {
 }
 
 /** Account menu: who is logged in, with which role, «Mi cuenta» and «Cerrar sesión». */
-export function UserMenu({ fullName, roleLabel, onLogout, size = 'md' }: UserMenuProps) {
+export function UserMenu({ fullName, roleLabel, onLogout, accountPath = ACCOUNT_PATH, size = 'md' }: UserMenuProps) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
@@ -46,7 +48,7 @@ export function UserMenu({ fullName, roleLabel, onLogout, size = 'md' }: UserMen
           </div>
           <DropdownMenu.Separator className={styles.separator} />
           <DropdownMenu.Item asChild className={styles.item}>
-            <Link to={ACCOUNT_PATH}>
+            <Link to={accountPath}>
               <UserRound size={18} aria-hidden="true" />
               Mi cuenta
             </Link>

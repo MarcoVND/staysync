@@ -12,7 +12,7 @@ class LoginAttemptLimiter:
     """At most `max_attempts` failed logins per (scope, email, IP) inside `window`.
 
     The attempts live in PostgreSQL, so every API process shares them. Used by the login of the
-    hotels app (HU-01) and by the one of the admin panel (HU-34).
+    hotels app (HU-01) and by the one of the admin panel (HU-34), also for its second factor.
     """
 
     def __init__(
@@ -37,6 +37,23 @@ class LoginAttemptLimiter:
             # The block ends when the oldest counted attempt leaves the window.
             remaining = window.oldest_attempt_at + self._window - now
             raise TooManyLoginAttemptsError(_at_least_one_minute(remaining))
+
+    async def reserve_attempt(
+        self, scope: LoginScope, key: str, ip_address: str | None = None
+    ) -> None:
+        """Counts an attempt BEFORE checking it; raises if it does not fit in the window.
+
+        For short codes: simultaneous requests cannot all pass the check before any of them is
+        counted, so never more than `max_attempts` guesses are verified. Call `clear` on success.
+        """
+        await self.ensure_allowed(scope, key, ip_address)
+        await self.record_failure(scope, key, ip_address)
+        now = self._clock.now()
+        window = await self._attempts.window(
+            scope, normalize_email(key), ip_address, now - self._window
+        )
+        if window.count > self._max_attempts:
+            raise TooManyLoginAttemptsError(_at_least_one_minute(self._window))
 
     async def record_failure(self, scope: LoginScope, email: str, ip_address: str | None) -> None:
         now = self._clock.now()

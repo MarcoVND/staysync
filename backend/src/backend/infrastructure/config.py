@@ -2,6 +2,7 @@ from datetime import timedelta
 from functools import lru_cache
 from typing import Literal
 
+from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -51,6 +52,9 @@ class Settings(BaseSettings):
     hotel_token_secret: SecretStr | None = None
     platform_token_secret: SecretStr | None = None
     support_token_secret: SecretStr | None = None
+    # Encrypts the TOTP secrets of the StaySync team: Fernet keys separated by commas. The first one
+    # encrypts and all of them decrypt, so a key is rotated by adding the new one in front.
+    totp_encryption_key: SecretStr | None = None
 
     # Placeholders for later stories; all optional so the API starts without them.
     # Transactional email (Resend).
@@ -173,6 +177,21 @@ class Settings(BaseSettings):
             platform=values["STAYSYNC_PLATFORM_TOKEN_SECRET"],
             support=values["STAYSYNC_SUPPORT_TOKEN_SECRET"],
         )
+
+    def require_totp_encryption_keys(self) -> tuple[str, ...]:
+        value = self.totp_encryption_key.get_secret_value() if self.totp_encryption_key else ""
+        keys = tuple(key.strip() for key in value.split(",") if key.strip())
+        if not keys:
+            raise MissingSettingError("Falta configurar STAYSYNC_TOTP_ENCRYPTION_KEY.")
+        for key in keys:
+            try:
+                Fernet(key)
+            except ValueError as error:
+                raise MissingSettingError(
+                    "STAYSYNC_TOTP_ENCRYPTION_KEY debe tener claves Fernet "
+                    "(32 bytes en base64 url-safe) separadas por comas."
+                ) from error
+        return keys
 
     def require_platform_database_url(self) -> str:
         if self.platform_database_url is None:

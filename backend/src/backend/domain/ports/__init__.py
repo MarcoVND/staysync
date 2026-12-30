@@ -17,6 +17,12 @@ from backend.domain.ports.jobs import (
     JobScheduler,
     LeadershipLock,
 )
+from backend.domain.ports.platform import (
+    PlatformAuthTokenRepository,
+    PlatformUserRepository,
+    SecretCipher,
+    TotpService,
+)
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
     CashShiftReader,
@@ -107,7 +113,9 @@ __all__ = [
     "PushNotifier",
     "PaymentRepository",
     "PlatformAuditLog",
+    "PlatformAuthTokenRepository",
     "PlatformSessionRepository",
+    "PlatformUserRepository",
     "RealtimeEventPublisher",
     "ReservationEmailContextReader",
     "ReservationChargeRepository",
@@ -118,12 +126,14 @@ __all__ = [
     "RoomRepository",
     "RoomTypeRepository",
     "SeasonRepository",
+    "SecretCipher",
     "SessionRepository",
     "StaffNotificationRepository",
     "TenantContext",
     "TokenGenerator",
     "TokenHasher",
     "TokenService",
+    "TotpService",
     "UserAuditTrail",
     "UserRepository",
     "UserSessionRepository",

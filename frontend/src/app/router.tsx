@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { createBrowserRouter, redirect, type RouteObject } from 'react-router'
 
 import { LoadingScreen } from '../features/loading/LoadingScreen'
 import { RouteErrorBoundary, StandaloneRouteErrorBoundary } from '../features/system/RouteErrorBoundary'
@@ -6,8 +6,14 @@ import {
   LOGIN_PATH,
   redirectSignedInHotelUser,
   requireHotelSession,
+  PANEL_HOME_PATH,
+  PANEL_LOGIN_PATH,
+  redirectSignedInPanelUser,
+  requirePanelSession,
   setLoginNavigator,
+  setPanelLoginNavigator,
 } from '../shared/auth'
+import { platformAccessFor, type PlatformPath } from './platform-access'
 import { ACCOUNT_PATH, accessFor, accessForAnyRole, type PrivatePath } from './route-access'
 
 type PlaceholderPageName = keyof typeof import('../features/placeholders/placeholder-pages')
@@ -20,9 +26,23 @@ function lazyPlaceholder(pageName: PlaceholderPageName): RouteObject['lazy'] {
   }
 }
 
+/** Screens of the panel that arrive with HU-39 (hotels), HU-37 (team) and HU-43 (audit log). */
+function lazyPlatformPlaceholder(
+  pageName: keyof typeof import('../features/platform/platform-placeholders'),
+): RouteObject['lazy'] {
+  return async () => {
+    const pages = await import('../features/platform/platform-placeholders')
+    return { Component: pages[pageName] }
+  }
+}
+
 /** A private page: lazy, and declaring the modules it needs (the gate shows the 403 otherwise). */
 function privatePage(path: PrivatePath, lazy: RouteObject['lazy']): RouteObject {
   return { path, lazy, handle: accessFor(path) }
+}
+
+function platformPage(path: PlatformPath, lazy: RouteObject['lazy']): RouteObject {
+  return { path, lazy, handle: platformAccessFor(path) }
 }
 
 // Every route loads its code on demand: nothing but the router is in the main bundle.
@@ -132,6 +152,41 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+  // The panel of the StaySync team: its own login, session, layout and permissions.
+  {
+    path: PANEL_LOGIN_PATH,
+    loader: redirectSignedInPanelUser,
+    lazy: () => import('../features/platform/PlatformLoginPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  {
+    path: '/admin/activar-cuenta',
+    lazy: () => import('../features/platform/ActivatePlatformAccountPage'),
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+  },
+  {
+    path: '/admin',
+    loader: requirePanelSession,
+    HydrateFallback: LoadingScreen,
+    ErrorBoundary: StandaloneRouteErrorBoundary,
+    lazy: () => import('./layouts/platform/PlatformLayout'),
+    children: [
+      { index: true, loader: () => redirect(PANEL_HOME_PATH) },
+      {
+        lazy: () => import('./layouts/platform/PlatformAccessGate'),
+        ErrorBoundary: RouteErrorBoundary,
+        children: [
+          platformPage('/admin/hoteles', lazyPlatformPlaceholder('PlatformHotelsPage')),
+          platformPage('/admin/equipo', lazyPlatformPlaceholder('PlatformTeamPage')),
+          platformPage('/admin/bitacora', lazyPlatformPlaceholder('PlatformAuditPage')),
+          platformPage(
+            '/admin/cuenta/seguridad',
+            () => import('../features/platform/PlatformSecurityPage'),
+          ),
+        ],
+      },
+    ],
+  },
   ...(import.meta.env.DEV
     ? [{ path: '/dev/componentes', lazy: () => import('../features/dev/ComponentGalleryPage') }]
     : []),
@@ -145,6 +200,9 @@ export const routes: RouteObject[] = [
 export function createAppRouter() {
   const router = createBrowserRouter(routes)
   setLoginNavigator((path) => {
+    void router.navigate(path, { replace: true })
+  })
+  setPanelLoginNavigator((path) => {
     void router.navigate(path, { replace: true })
   })
   return router

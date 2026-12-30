@@ -16,13 +16,18 @@ function HomeLink({ homePath = '/' }: HomeLinkProps) {
   )
 }
 
-export function ForbiddenScreen({ homePath }: HomeLinkProps) {
+export interface ForbiddenScreenProps extends HomeLinkProps {
+  /** Who can review the permissions. */
+  contact?: string
+}
+
+export function ForbiddenScreen({ homePath, contact = 'al gerente del hotel' }: ForbiddenScreenProps) {
   return (
     <SystemScreen
       code="403"
       icon={Lock}
       title="Sin permiso"
-      description="Tu rol no tiene acceso a esta pantalla. Si crees que es un error, pide al gerente del hotel que revise tus permisos."
+      description={`Tu rol no tiene acceso a esta pantalla. Si crees que es un error, pide ${contact} que revise tus permisos.`}
       actions={<HomeLink homePath={homePath} />}
     />
   )

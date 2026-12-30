@@ -114,6 +114,36 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 
 ## Tiempo real y plataforma
 
+### El segundo factor del panel se pide con un token temporal, antes de abrir la sesión
+- **Decisión:** con la contraseña correcta, la API responde un token de 5 minutos (para escribir el código) o de 15 (para configurar el segundo factor). Ninguno abre el panel: la sesión se crea solo con un código válido. Un super admin sin segundo factor no puede trabajar, ni con una sesión abierta.
+- **Razón:** estas cuentas alcanzan a todos los hoteles; una contraseña robada no debe bastar.
+- **Origen:** HU-34 y HU-36.
+
+### Los intentos de código se cuentan por miembro, y cada código sirve una vez
+- **Decisión:** máximo 5 códigos por ventana y por miembro, sin importar la IP, y cada intento se cuenta **antes** de revisarlo. `platform_users.totp_last_timecode` guarda el último intervalo aceptado y rechaza ese código o uno anterior.
+- **Razón:** un código tiene solo 6 dígitos. Cambiar de IP o enviar peticiones simultáneas no debe dar más intentos, y un código visto por otra persona no debe servirle.
+- **Origen:** HU-36.
+
+### El secreto TOTP se cifra con una llave propia que se puede rotar
+- **Decisión:** `STAYSYNC_TOTP_ENCRYPTION_KEY` (Fernet) es obligatoria para arrancar la API. Acepta varias llaves separadas por comas: la primera cifra y todas descifran.
+- **Consecuencia:** si se pierde la llave, nadie del equipo puede usar su segundo factor. El rescate es `staysync-create-super-admin --force`, que crea otro super admin para restablecer a los demás.
+- **Origen:** HU-36.
+
+### El aviso de inactividad del panel nunca renueva la sesión por su cuenta
+- **Decisión:** un minuto antes de los 30 de inactividad aparece un aviso. Solo «Seguir conectado» renueva; al vencer, se cierra. Las pestañas comparten en `localStorage` la hora de la última petición (solo la hora).
+- **Razón:** si cada pestaña renovara «por si acaso», dos pestañas olvidadas mantendrían la sesión abierta sin fin.
+- **Consecuencia:** una petición periódica en segundo plano del panel contaría como actividad; no la agregues sin resolver esto.
+- **Origen:** HU-34.
+
+### La bitácora de la plataforma tiene su propio módulo
+- **Decisión:** `platform_audit` (solo `super_admin`) es el permiso de `/admin/bitacora`, aparte de `platform_team`.
+- **Origen:** HU-34; lo usará HU-43.
+
+### La pantalla para activar una cuenta del panel llegó con HU-34
+- **Decisión:** `/admin/activar-cuenta` y `POST /api/plataforma/auth/password/reset`, previstos en HU-35, se adelantaron. Comparten la pantalla con la app de los hoteles (`SetPasswordScreen`).
+- **Razón:** sin ellos, el primer super admin que crea la consola no podría definir su contraseña.
+- **Origen:** HU-34.
+
 ### Los eventos se publican dentro de la transacción y se entregan al hacer commit
 - **Decisión:** el caso de uso devuelve los eventos y el router los publica con `pg_notify` en la transacción de la petición. Cada evento lleva `location_ids`; sin ellos no llega al personal de limpieza (falla cerrado). `cleaning.tasks_created` se renombró `cleaning_task.changed`.
 - **Razón:** una pantalla nunca se entera de un cambio que no ocurrió ni se pierde uno que sí.
@@ -215,5 +245,5 @@ FASE 9
 ### Fases siguientes
 
 - **Fase 7 · Correos, reportes y bitácora** (HU-30 a HU-33). HU-30: recordatorio por correo un día antes, con una tarea por hotel del planificador (TEC-10) y la cola de correos (TEC-08), en la zona horaria del hotel. HU-31 y HU-32: reportes de ocupación e ingresos para el gerente (módulo `reports`, hoy `/reportes` es un placeholder). HU-33: consulta de la bitácora de auditoría (`/config/bitacora`, solo lectura), incluidos los accesos del soporte.
-- **Fase 8 · Panel de StaySync** (HU-34 a HU-43). Aplicación para el equipo de StaySync, con API bajo `/api/plataforma/...`: inicio de sesión, recuperación de contraseña y segundo factor, equipo, alta y estado de hoteles y modo de solo lectura de soporte. Ya existen la base (tablas `platform_*`, rol `staysync_platform`, `PLATFORM_ROLE_ACCESS`, `get_platform_session_factory` sin rutas, `platform_audit_logs`). El soporte entra por `get_hotel_scope`, marcado como punto de extensión para `TokenType.SUPPORT_ACCESS`. Hasta entonces, `admin@staysync.dev` del seed no puede entrar.
+- **Fase 8 · Panel de StaySync** (HU-34 a HU-43). Aplicación para el equipo de StaySync, con API bajo `/api/plataforma/...`: inicio de sesión, recuperación de contraseña y segundo factor, equipo, alta y estado de hoteles y modo de solo lectura de soporte. Ya existen la base (tablas `platform_*`, rol `staysync_platform`, `PLATFORM_ROLE_ACCESS`, la sesión, el login y el segundo factor, y el layout con sus permisos, de HU-34 y HU-36). El soporte entra por `get_hotel_scope`, marcado como punto de extensión para `TokenType.SUPPORT_ACCESS`. `/admin/hoteles`, `/admin/equipo` y `/admin/bitacora` son placeholders (`features/platform/platform-placeholders.tsx`) que reemplazan HU-39, HU-37 y HU-43. HU-35 agrega «¿Olvidaste tu contraseña?» y el correo de contraseña cambiada: la pantalla que define la contraseña ya existe. HU-37 agrega el botón que restablece el segundo factor de otro miembro: su endpoint ya existe.
 - **Fase 9 · Producción** (TEC-14): despliegue y respaldos sin pasos manuales.

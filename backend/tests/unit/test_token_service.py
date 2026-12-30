@@ -64,6 +64,8 @@ def test_every_type_has_its_own_audience():
     assert AUDIENCES[TokenType.HOTEL_REFRESH] == "staysync-hotel-refresh"
     assert AUDIENCES[TokenType.PLATFORM_ACCESS] == "staysync-platform"
     assert AUDIENCES[TokenType.PLATFORM_REFRESH] == "staysync-platform-refresh"
+    assert AUDIENCES[TokenType.PLATFORM_MFA_CHALLENGE] == "staysync-platform-mfa"
+    assert AUDIENCES[TokenType.PLATFORM_MFA_SETUP] == "staysync-platform-mfa-setup"
     assert AUDIENCES[TokenType.SUPPORT_ACCESS] == "staysync-support"
 
 

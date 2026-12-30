@@ -23,17 +23,22 @@ import { PATH_MODULES, type PrivatePath } from '../route-access'
 export { ROLE_LABELS }
 export type { HotelRole }
 
-export interface MenuItem {
+/** What the navigation components need to draw an entry, whatever app it belongs to. */
+export interface NavigationItem {
   id: string
   /** Text shown in the side navigation and the «Más» menu. */
   label: string
   /** Text under the icon of the bottom bar, when `label` does not fit in 360 px. */
   compactLabel?: string
-  /** Its modules come from `PATH_MODULES`: the item shows only to roles that can open the path. */
-  path: PrivatePath
+  path: string
   icon: LucideIcon
   /** Appears directly in the bottom bar of the phone; the rest go under «Más». */
   inBottomBar?: boolean
+}
+
+export interface MenuItem extends NavigationItem {
+  /** Its modules come from `PATH_MODULES`: the item shows only to roles that can open the path. */
+  path: PrivatePath
 }
 
 export const STAFF_MENU: readonly MenuItem[] = [

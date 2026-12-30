@@ -83,7 +83,7 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 
 ### platform_users
 
-**Función:** guarda a cada miembro del equipo de StaySync que administra la plataforma y su rol de plataforma. No tiene `hotel_id`: no pertenece a ningún hotel. Como estas cuentas pueden entrar a cualquier hotel, se recomienda exigir segundo factor (TOTP). El primer `super_admin` se crea con un comando de la API; los demás los invita un `super_admin` desde el panel.
+**Función:** guarda a cada miembro del equipo de StaySync que administra la plataforma y su rol de plataforma. No tiene `hotel_id`: no pertenece a ningún hotel. Como estas cuentas pueden entrar a cualquier hotel, el segundo factor (TOTP) es obligatorio para `super_admin` y recomendado para `support`; lo exige la API, no la base. El primer `super_admin` se crea con un comando de la API; los demás los invita un `super_admin` desde el panel.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -93,7 +93,8 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 | `password_hash` | varchar(255) | Sí |  | Hash de la contraseña; vacío hasta que la define con su enlace de alta |
 | `role` | platform_role | No |  | `super_admin` o `support` |
 | `mfa_enabled` | boolean | No | false | `true` = pide código TOTP al iniciar sesión |
-| `totp_secret` | varchar(255) | Sí |  | Secreto TOTP cifrado por la API; obligatorio si `mfa_enabled` |
+| `totp_secret` | varchar(255) | Sí |  | Secreto TOTP cifrado por la API; obligatorio si `mfa_enabled`. Con `mfa_enabled = false` es una configuración que aún no se confirma |
+| `totp_last_timecode` | bigint | Sí |  | Intervalo de 30 s del último código aceptado: un código no sirve dos veces |
 | `is_active` | boolean | No | true | `false` = desactivado: no inicia sesión |
 | `last_login_at` | timestamptz | Sí |  | Último inicio de sesión |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
