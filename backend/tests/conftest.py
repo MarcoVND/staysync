@@ -15,3 +15,7 @@ os.environ["STAYSYNC_COOKIE_SECURE"] = "false"
 os.environ["STAYSYNC_PUBLIC_APP_URL"] = "https://app.staysync.test"
 # Photo storage: a throwaway folder (the tests that read or write photos use their own).
 os.environ["STAYSYNC_STORAGE_LOCAL_PATH"] = tempfile.mkdtemp(prefix="staysync-test-storage-")
+# No VAPID keys, whatever the developer has in `.env`: no test may send a real push.
+os.environ["STAYSYNC_VAPID_PUBLIC_KEY"] = ""
+os.environ["STAYSYNC_VAPID_PRIVATE_KEY"] = ""
+os.environ["STAYSYNC_VAPID_SUBJECT"] = ""

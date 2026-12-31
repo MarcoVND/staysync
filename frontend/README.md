@@ -130,6 +130,13 @@ Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de tok
 - Panel de StaySync (HU-34 y HU-36): `features/platform/`. Tiene su propia matriz (`shared/auth/panel-permissions.ts`), sesión y cliente (`panelClient`, en `panel-session.ts`): **una pantalla del panel nunca usa `hotelClient`**. Cada página declara su módulo en `PLATFORM_PATH_MODULES`. `/admin/login` pide la contraseña y después el código o la configuración del segundo factor; `/admin/cuenta/seguridad` lo activa o desactiva; `IdleSessionWarning` avisa un minuto antes de cerrar por inactividad. `/admin/activar-cuenta` comparte `SetPasswordScreen` con la app de los hoteles.
 - Tras el login: gerente y recepcionista a `/`, limpieza a `/mis-tareas` (`homePathFor`; el formulario es HU-01).
 
+## Notificaciones push (TEC-09)
+
+- `public/sw.js` es el service worker: solo muestra el push y abre su pantalla al tocarlo. No guarda nada en caché ni intercepta peticiones. Se sirve tal cual, sin pasar por Vite ni TypeScript; lo prueba `shared/push/service-worker.test.ts`.
+- `PushNotificationsCard` (`shared/push`, en «Mi cuenta») activa y desactiva el push de este navegador. El permiso se pide solo al tocar el botón. Brave trae apagado su servicio push: hay que activar «Usar los servicios de Google para la mensajería push» en `brave://settings/privacy`; la tarjeta lo explica al fallar.
+- `PushSync` (en `PrivateLayout`) vuelve a registrar un navegador ya activo para quien entró, y lo da de baja al cerrar sesión (`setLogoutCleanup` en `shared/auth`).
+- `public/manifest.webmanifest` y `public/icons/` permiten agregar la app a la pantalla de inicio, requisito del push en iPhone.
+
 ## Galería de componentes
 
 Solo en desarrollo (`import.meta.env.DEV`; no existe en `npm run build`):

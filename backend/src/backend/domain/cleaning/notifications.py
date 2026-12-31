@@ -20,7 +20,7 @@ class NewStaffNotification:
 
 @dataclass(frozen=True, slots=True)
 class StaffNotification:
-    """A saved in-app notice: what a push channel (TEC-09) needs to deliver it."""
+    """A saved in-app notice: what the push channel (TEC-09) needs to deliver it."""
 
     id: int
     user_id: int

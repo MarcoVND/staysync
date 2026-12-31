@@ -13,6 +13,7 @@ export {
   type LoginCredentials,
   requireHotelSession,
   setLoginNavigator,
+  setLogoutCleanup,
   type HotelUser,
 } from './hotel-session'
 export { Can, type CanProps } from './Can'

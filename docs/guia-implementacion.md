@@ -237,8 +237,8 @@ Detalle del canal en [backend/README.md](../backend/README.md#tiempo-real-tec-13
 ### Notificaciones internas y push
 
 - La notificación interna es una fila de `staff_notifications` (`StaffNotificationRepository.add`, `domain/cleaning/notifications.py` arma el texto). Tipos: `room_dirty`, `task_assigned` y `maintenance_reported`.
-- Después de guardarla se llama al puerto `PushNotifier` (`await self._push.send(notification)`). **Hoy la única implementación es `LoggingPushNotifier`**, que solo escribe en el log: el push real llega con TEC-09 (ver [decisiones.md](decisiones.md#dependencias-y-puntos-de-extensión-pendientes)). `push_sent_at` queda vacío mientras tanto.
-- `PushNotifier.send` corre **dentro** de la transacción: una implementación real debe encolar el envío, mandarlo tras el commit y no hacer fallar la operación.
+- Después de guardarla se llama al puerto `PushNotifier` (`await self._push.send(notification)`), **dentro** de la transacción. `BackgroundPushNotifier` lo manda al celular tras el commit y llena `push_sent_at`; sin claves VAPID se usa `LoggingPushNotifier`, que solo escribe en el log. Ninguno hace fallar la operación (ver [decisiones.md](decisiones.md#el-push-sale-del-proceso-de-la-api-después-del-commit)).
+- **Un tipo de aviso nuevo** necesita su pantalla en `push_message_for` (`domain/push/messages.py`): es la que se abre al tocar la notificación.
 - Las pruebas sustituyen `get_push_notifier` y `get_realtime_event_publisher` por grabadores (`RecordingPush`, `RecordingPublisher` en `test_cleaning_assignment_api.py`).
 
 ### Fechas en la zona horaria del hotel
