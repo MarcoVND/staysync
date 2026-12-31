@@ -14,13 +14,15 @@ const ACTION_LABELS: Record<string, string> = {
   support_access_end: 'Salida del modo soporte',
 }
 
+/** In display order: the log stores JSON whose keys come back sorted by the database. */
 const FIELD_LABELS: Record<string, string> = {
   name: 'Nombre',
+  slug: 'Identificador',
+  status: 'Estado',
+  timezone: 'Zona horaria',
   contact_email: 'Correo de contacto',
   contact_phone: 'Teléfono de contacto',
-  status: 'Estado',
-  slug: 'Identificador',
-  timezone: 'Zona horaria',
+  reason: 'Motivo',
 }
 
 const EMPTY_VALUE = 'vacío'
@@ -43,20 +45,19 @@ function valueText(field: string, value: unknown): string {
 }
 
 /**
- * «Nombre: Hotel A → Hotel B», one line per changed field the panel knows how to name. An entry
- * without previous values (the creation of the hotel) lists only the fields it set: «Estado: Prueba».
+ * «Nombre: Hotel A → Hotel B», one line per changed field the panel knows how to name. A field the
+ * entry did not have before (everything on creation, the reason of a status change) is listed only
+ * with its value, and only if it has one: «Estado: Prueba», «Motivo: Falta de pago».
  */
 export function changeLines(entry: PlatformLogEntry): string[] {
   const after = entry.new_values ?? {}
-  const before = entry.old_values
-  const fields = Object.keys(after).filter((field) => field in FIELD_LABELS)
-  if (before === null || before === undefined) {
-    return fields
-      .filter((field) => !isEmpty(after[field]))
-      .map((field) => `${FIELD_LABELS[field]}: ${valueText(field, after[field])}`)
-  }
-  return fields.map(
-    (field) =>
-      `${FIELD_LABELS[field]}: ${valueText(field, before[field])} → ${valueText(field, after[field])}`,
-  )
+  const before = entry.old_values ?? {}
+  return Object.keys(FIELD_LABELS)
+    .filter((field) => field in after)
+    .filter((field) => field in before || !isEmpty(after[field]))
+    .map((field) =>
+      field in before
+        ? `${FIELD_LABELS[field]}: ${valueText(field, before[field])} → ${valueText(field, after[field])}`
+        : `${FIELD_LABELS[field]}: ${valueText(field, after[field])}`,
+    )
 }

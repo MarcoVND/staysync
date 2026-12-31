@@ -152,6 +152,12 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** `PATCH /api/plataforma/hoteles/{id}` usa el módulo `hotel_lifecycle` (solo super admin); soporte solo consulta. El identificador (`slug`) no se acepta en la edición.
 - **Origen:** HU-39.
 
+### Suspender o cancelar un hotel solo cambia su estado
+- **Decisión:** las acciones de HU-40 cambian `hotels.status` y escriben en la bitácora de plataforma; no tocan sesiones, usuarios ni datos. El efecto sale de lo que ya existía: cada petición revisa el estado del hotel (TEC-04), el refresh lo rechaza, el flujo de eventos en tiempo real termina cuando vence el token de acceso (15 minutos como máximo) y no se puede reconectar, y las tareas programadas y el envío de correos solo recorren `jobs_active_hotels()` (TEC-10).
+- **Consecuencia:** reactivar devuelve el acceso con las mismas cuentas y sesiones que no hayan vencido. Reactivar deja el hotel en `active`, aunque antes estuviera en prueba. Cancelar es definitivo y pide escribir el identificador.
+- **Motivo:** obligatorio para suspender y cancelar, opcional para reactivar.
+- **Origen:** HU-40.
+
 ### El alta de un hotel se hace entera o no se hace
 - **Decisión:** `POST /api/plataforma/hoteles` hace todo en la transacción de la petición con `staysync_platform`: `provision_hotel()`, estado inicial y contacto, contexto del hotel nuevo, gerente sin contraseña, token de alta y correo en la cola. Antes revisa el identificador y el correo; si alguno ya existe (o pierde la carrera contra el índice único), responde 409 `slug_unavailable` o `email_unavailable` con el campo en `details` y no queda nada.
 - **Bitácoras:** `hotel_created` y `manager_invited` en `platform_audit_logs`; en `audit_logs` del hotel, `user_created` con el miembro de StaySync como autor (`platform_user_id`).

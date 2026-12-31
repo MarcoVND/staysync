@@ -55,6 +55,7 @@ describe('PlatformHotelDetailPage', () => {
 
     // Support reads the hotel but cannot edit it.
     expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Estado del servicio' })).not.toBeInTheDocument()
   })
 
   it('lets a super admin edit the name and contact, with the errors next to their field', async () => {
@@ -106,5 +107,92 @@ describe('PlatformHotelDetailPage', () => {
     })
     renderPage('super_admin', '/admin/hoteles/99')
     expect(await screen.findByText('No encontramos este hotel')).toBeInTheDocument()
+  })
+
+  it('offers only the status changes valid for the current status', async () => {
+    stubApi({ [DETAIL]: () => jsonResponse(200, hotelDetail({ status: 'suspended' })) })
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Estado del servicio' })).closest(
+      'section',
+    ) as HTMLElement
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Reactivar', 'Cancelar hotel'])
+  })
+
+  it('offers no status change for a cancelled hotel', async () => {
+    stubApi({ [DETAIL]: () => jsonResponse(200, hotelDetail({ status: 'cancelled' })) })
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Estado del servicio' })).closest(
+      'section',
+    ) as HTMLElement
+    expect(within(card).queryAllByRole('button')).toHaveLength(0)
+    expect(card).toHaveTextContent('no se puede reactivar')
+  })
+
+  it('asks the reason to suspend and shows the new status', async () => {
+    let current = hotelDetail({ status: 'active' })
+    const calls = stubApi({
+      [DETAIL]: () => jsonResponse(200, current),
+      [`POST ${HOTELS}/7/suspender`]: () => {
+        current = hotelDetail({ status: 'suspended' })
+        return jsonResponse(200, current)
+      },
+    })
+    const user = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Suspender' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Suspender el hotel' })
+    await user.click(within(dialog).getByRole('button', { name: 'Suspender hotel' }))
+    expect(within(dialog).getByText('Escribe el motivo del cambio')).toBeInTheDocument()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+    await user.type(within(dialog).getByRole('textbox', { name: /Motivo/ }), 'Falta de pago')
+    await user.click(within(dialog).getByRole('button', { name: 'Suspender hotel' }))
+    expect(await screen.findByText('Hotel suspendido')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Reactivar' })).toBeInTheDocument()
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Falta de pago' })
+  })
+
+  it('cancels only after typing the identifier', async () => {
+    const calls = stubApi({
+      [DETAIL]: () => jsonResponse(200, hotelDetail()),
+      [`POST ${HOTELS}/7/cancelar`]: () => jsonResponse(200, hotelDetail({ status: 'cancelled' })),
+    })
+    const user = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Cancelar hotel' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar el hotel' })
+    await user.type(within(dialog).getByRole('textbox', { name: /Motivo/ }), 'Cierre')
+    await user.type(within(dialog).getByRole('textbox', { name: /Identificador/ }), 'otro')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar hotel' }))
+    expect(within(dialog).getByText('Escribe «real-del-gorrion» para confirmar')).toBeInTheDocument()
+
+    await user.clear(within(dialog).getByRole('textbox', { name: /Identificador/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: /Identificador/ }), 'real-del-gorrion')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar hotel' }))
+    expect(await screen.findByText('Hotel cancelado')).toBeInTheDocument()
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
+      reason: 'Cierre',
+      confirmation: 'real-del-gorrion',
+    })
+  })
+
+  it('reports when someone else already changed the status', async () => {
+    stubApi({
+      [DETAIL]: () => jsonResponse(200, hotelDetail({ status: 'suspended' })),
+      [`POST ${HOTELS}/7/reactivar`]: () =>
+        jsonResponse(
+          409,
+          errorBody('invalid_hotel_transition', 'Solo se puede reactivar un hotel suspendido'),
+        ),
+    })
+    const user = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Reactivar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reactivar el hotel' })
+    await user.click(within(dialog).getByRole('button', { name: 'Reactivar hotel' }))
+    expect(await screen.findByText('Solo se puede reactivar un hotel suspendido')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

@@ -16,12 +16,15 @@ import {
 } from '../../../shared/design-system'
 import { formatDate, formatDateTime } from '../../../shared/format'
 import { EditHotelPanel } from './EditHotelPanel'
+import { HotelStatusDialog } from './HotelStatusDialog'
+import { STATUS_ACTION_COPY, statusActions } from './hotel-lifecycle'
 import { NO_CONTACT, PANEL_TIME_ZONE } from './hotel-format'
 import { actionLabel, AUTOMATIC_ACTOR, changeLines } from './hotel-history'
 import {
   fetchPlatformHotel,
   platformHotelsQueryKeys,
   type HotelManager,
+  type HotelStatusAction,
   type PlatformHotelDetail,
 } from './hotels-api'
 import styles from './PlatformHotels.module.css'
@@ -41,6 +44,7 @@ export function Component() {
   const session = useSession(panelSessionStore)
   const canEdit = session !== null && panelCan(session.user.role, 'hotel_lifecycle')
   const [isEditing, setIsEditing] = useState(false)
+  const [statusAction, setStatusAction] = useState<HotelStatusAction | null>(null)
 
   const hotel = useQuery({
     queryKey: platformHotelsQueryKeys.detail(hotelId),
@@ -95,14 +99,63 @@ export function Component() {
             />
             <div className={styles.sections}>
               <HotelData hotel={detail} />
+              {canEdit && <ServiceStatus hotel={detail} onAction={setStatusAction} />}
               <Managers managers={detail.managers} />
               <History hotel={detail} />
             </div>
             {canEdit && <EditHotelPanel hotel={detail} open={isEditing} onOpenChange={setIsEditing} />}
+            {canEdit && (
+              <HotelStatusDialog
+                hotel={detail}
+                action={statusAction}
+                onClose={() => {
+                  setStatusAction(null)
+                }}
+              />
+            )}
           </>
         )}
       </PageState>
     </>
+  )
+}
+
+const SERVICE_TEXT: Record<PlatformHotelDetail['status'], string> = {
+  trial: 'En prueba: el personal del hotel entra y opera con normalidad.',
+  active: 'Activo: el personal del hotel entra y opera con normalidad.',
+  suspended:
+    'Suspendido: nadie del hotel puede entrar, no se envían correos ni corren tareas. Sus datos se conservan.',
+  cancelled: 'Cancelado: el hotel dejó de operar y no se puede reactivar. Sus datos se conservan.',
+}
+
+/** The valid status changes for the current status (super admin only). */
+function ServiceStatus({
+  hotel,
+  onAction,
+}: {
+  hotel: PlatformHotelDetail
+  onAction: (action: HotelStatusAction) => void
+}) {
+  const actions = statusActions(hotel.status)
+  return (
+    <Card>
+      <CardHeader title="Estado del servicio" description={SERVICE_TEXT[hotel.status]} />
+      {actions.length > 0 && (
+        <div className={styles.statusActions}>
+          {actions.map((action) => (
+            <Button
+              key={action}
+              variant={STATUS_ACTION_COPY[action].variant}
+              onClick={() => {
+                onAction(action)
+              }}
+            >
+              {STATUS_ACTION_COPY[action].label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </Card>
   )
 }
 

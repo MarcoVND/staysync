@@ -38,6 +38,7 @@ from backend.application.platform_auth import (
     VerifyLoginCode,
 )
 from backend.application.platform_hotels import (
+    ChangeHotelStatus,
     CreateHotelWithManager,
     GetHotelDetail,
     HotelDetailLoader,
@@ -340,6 +341,12 @@ def get_get_hotel_detail(hotels: Hotels, loader: DetailLoader) -> GetHotelDetail
 
 def get_update_hotel(hotels: Hotels, audit_log: AuditLog, loader: DetailLoader) -> UpdateHotel:
     return UpdateHotel(hotels, audit_log, loader)
+
+
+def get_change_hotel_status(
+    hotels: Hotels, audit_log: AuditLog, loader: DetailLoader
+) -> ChangeHotelStatus:
+    return ChangeHotelStatus(hotels, audit_log, loader)
 
 
 def get_create_hotel_with_manager(

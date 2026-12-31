@@ -32,7 +32,7 @@ describe('changeLines', () => {
           },
         }),
       ),
-    ).toEqual(['Nombre: Hotel Sol', 'Estado: Prueba', 'Identificador: hotel-sol'])
+    ).toEqual(['Nombre: Hotel Sol', 'Identificador: hotel-sol', 'Estado: Prueba'])
   })
 
   it('shows before and after when something changed', () => {
@@ -41,5 +41,17 @@ describe('changeLines', () => {
         entry({ old_values: { contact_phone: null }, new_values: { contact_phone: '443 312 4567' } }),
       ),
     ).toEqual(['Teléfono de contacto: vacío → 443 312 4567'])
+  })
+
+  it('shows a status change with its reason', () => {
+    expect(
+      changeLines(
+        entry({
+          action: 'hotel_suspended',
+          old_values: { status: 'active' },
+          new_values: { reason: 'Falta de pago', status: 'suspended' },
+        }),
+      ),
+    ).toEqual(['Estado: Activo → Suspendido', 'Motivo: Falta de pago'])
   })
 })

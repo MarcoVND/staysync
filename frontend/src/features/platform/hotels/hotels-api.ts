@@ -105,3 +105,23 @@ export interface NewHotelInput {
 export function createPlatformHotel(input: NewHotelInput): Promise<PlatformHotelDetail> {
   return panelClient.request<PlatformHotelDetail>('/plataforma/hoteles', { method: 'POST', body: input })
 }
+
+/** The three status changes of HU-40; each answers the updated detail. */
+export type HotelStatusAction = 'suspender' | 'reactivar' | 'cancelar'
+
+export interface HotelStatusChangeInput {
+  reason: string | null
+  /** Only to cancel: the hotel's identifier, typed as confirmation. */
+  confirmation?: string
+}
+
+export function changePlatformHotelStatus(
+  hotelId: number,
+  action: HotelStatusAction,
+  input: HotelStatusChangeInput,
+): Promise<PlatformHotelDetail> {
+  return panelClient.request<PlatformHotelDetail>(`/plataforma/hoteles/${hotelId}/${action}`, {
+    method: 'POST',
+    body: input,
+  })
+}

@@ -184,7 +184,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
 
-## Panel de StaySync (HU-34, HU-36, HU-38 y HU-39)
+## Panel de StaySync (HU-34, HU-36, HU-38, HU-39 y HU-40)
 
 La API del panel vive en `/api/plataforma` y se conecta como `staysync_platform`
 (`STAYSYNC_PLATFORM_DATABASE_URL`, obligatoria para la API). Sus rutas se protegen con
@@ -210,6 +210,7 @@ Si ya hay un super admin activo, se niega salvo con `--force` (rescate si nadie 
 | `POST /equipo/{id}/restablecer-mfa` | Solo super admin, a otro miembro; cierra sus sesiones |
 | `GET /hoteles` | Lista paginada (`page`, `page_size` hasta 100) ordenada por nombre. `search` busca parte del nombre o del identificador (`slug`), sin importar mayúsculas ni acentos; `status` filtra por estado. Módulo `hotel_list` (super admin y soporte) |
 | `POST /hoteles` | Solo super admin. Alta de un hotel y de su primer gerente en una transacción: `name`, `slug`, `timezone`, `status` (`trial` o `active`), `contact_email`, `contact_phone`, `manager_full_name`, `manager_email`. `provision_hotel()` crea las políticas por defecto y los cuatro cargos extra; el gerente recibe su enlace de alta. 409 `slug_unavailable` o `email_unavailable` (con el campo en `details`) sin crear nada. Registra `hotel_created` y `manager_invited`; en la bitácora del hotel, `user_created` con el miembro como autor. 201 con el detalle |
+| `POST /hoteles/{id}/suspender`, `/reactivar`, `/cancelar` | Solo super admin. Cambian el estado: prueba o activo → suspendido o cancelado; suspendido → activo o cancelado; cancelado no cambia (409 `invalid_hotel_transition`). Suspender y cancelar piden `reason`; cancelar pide además `confirmation` igual al identificador (422 en `confirmation`). Registran `hotel_suspended`, `hotel_reactivated` o `hotel_cancelled` con el estado anterior, el nuevo y el motivo. 200 con el detalle |
 | `GET /hoteles/{id}` | El hotel, sus gerentes (`has_password` en lugar del hash) y sus 50 entradas más recientes de `platform_audit_logs`. 404 si no existe |
 | `PATCH /hoteles/{id}` | Solo super admin (`hotel_lifecycle`). Edición parcial de `name`, `contact_email` y `contact_phone` (`null` o vacío limpia un contacto); el `slug` no se puede cambiar. Escribe `hotel_updated` con los campos que cambiaron |
 

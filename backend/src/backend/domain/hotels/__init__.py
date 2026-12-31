@@ -5,6 +5,11 @@ from backend.domain.hotels.hotel import (
     HotelProfile,
     validate_hotel_slug,
 )
+from backend.domain.hotels.hotel_lifecycle import (
+    ALLOWED_HOTEL_TRANSITIONS,
+    MAX_STATUS_REASON_LENGTH,
+    can_change_hotel_status,
+)
 from backend.domain.hotels.platform_hotels import (
     HOTEL_HISTORY_LIMIT,
     INITIAL_HOTEL_STATUSES,
@@ -21,6 +26,9 @@ from backend.domain.hotels.platform_hotels import (
 )
 
 __all__ = [
+    "ALLOWED_HOTEL_TRANSITIONS",
+    "MAX_STATUS_REASON_LENGTH",
+    "can_change_hotel_status",
     "HOTEL_HISTORY_LIMIT",
     "INITIAL_HOTEL_STATUSES",
     "MAX_HOTEL_CONTACT_EMAIL_LENGTH",

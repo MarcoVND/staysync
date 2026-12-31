@@ -1,3 +1,10 @@
+from backend.application.platform_hotels.change_hotel_status import (
+    HOTEL_CANCELLED_ACTION,
+    HOTEL_REACTIVATED_ACTION,
+    HOTEL_SUSPENDED_ACTION,
+    ChangeHotelStatus,
+    ChangeHotelStatusCommand,
+)
 from backend.application.platform_hotels.create_hotel import (
     HOTEL_CREATED_ACTION,
     MANAGER_INVITED_ACTION,
@@ -13,6 +20,11 @@ from backend.application.platform_hotels.update_hotel import (
 )
 
 __all__ = [
+    "HOTEL_CANCELLED_ACTION",
+    "HOTEL_REACTIVATED_ACTION",
+    "HOTEL_SUSPENDED_ACTION",
+    "ChangeHotelStatus",
+    "ChangeHotelStatusCommand",
     "HOTEL_CREATED_ACTION",
     "MANAGER_INVITED_ACTION",
     "CreateHotelCommand",
