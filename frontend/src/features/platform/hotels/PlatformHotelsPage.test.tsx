@@ -2,17 +2,17 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { panelSessionStore } from '../../../shared/auth'
+import { panelSessionStore, type PanelRole } from '../../../shared/auth'
 import { renderWithProviders } from '../../../shared/testing/render-with-providers'
 import { jsonResponse, stubApi } from '../../password/password-test-helpers'
 import { panelUser } from '../platform-test-helpers'
 import { hotel, HOTELS, page } from './hotels-test-helpers'
 import { Component as PlatformHotelsPage } from './PlatformHotelsPage'
 
-function renderPage() {
+function renderPage(role: PanelRole = 'support') {
   panelSessionStore.setSession({
     accessToken: 'token',
-    user: panelUser('support'),
+    user: panelUser(role),
   })
   renderWithProviders(<PlatformHotelsPage />, {
     path: '/admin/hoteles',
@@ -80,5 +80,18 @@ describe('PlatformHotelsPage', () => {
     expect(await screen.findByText('Aún no hay hoteles')).toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Buscar' }), 'nada')
     expect(await screen.findByText('Ningún hotel coincide con la búsqueda')).toBeInTheDocument()
+  })
+
+  it('offers to create a hotel only to a super admin', async () => {
+    stubApi({ [`GET ${HOTELS}`]: () => jsonResponse(200, page([hotel()])) })
+    renderPage('super_admin')
+    expect(await screen.findByRole('link', { name: 'Nuevo hotel' })).toHaveAttribute('href', '/admin/hoteles/nuevo')
+  })
+
+  it('does not offer it to support', async () => {
+    stubApi({ [`GET ${HOTELS}`]: () => jsonResponse(200, page([hotel()])) })
+    renderPage()
+    await screen.findByRole('link', { name: 'Hotel Real del Gorrión' })
+    expect(screen.queryByRole('link', { name: 'Nuevo hotel' })).not.toBeInTheDocument()
   })
 })

@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 
+from backend.domain.enums import HotelStatus
 from backend.domain.hotels import (
     HotelContact,
     HotelFilters,
@@ -30,6 +31,15 @@ class PlatformHotelRepository(ABC):
 
     @abstractmethod
     async def update_contact(self, hotel_id: int, contact: HotelContact) -> HotelRecord: ...
+
+    @abstractmethod
+    async def slug_exists(self, slug: str) -> bool: ...
+
+    @abstractmethod
+    async def set_initial_values(
+        self, hotel_id: int, status: HotelStatus, contact: HotelContact
+    ) -> HotelRecord:
+        """Right after `provision_hotel()`: the starting status and the contact of the new hotel."""
 
 
 class HotelManagerDirectory(ABC):

@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 
 from backend.api.platform_dependencies import (
     CurrentPlatformSession,
+    get_create_hotel_with_manager,
     get_get_hotel_detail,
     get_list_hotels,
     get_request_origin,
@@ -11,12 +12,15 @@ from backend.api.platform_dependencies import (
     require_platform_module,
 )
 from backend.api.schemas.platform_hotels import (
+    CreatePlatformHotelRequest,
     PlatformHotelDetailResponse,
     PlatformHotelPageResponse,
     UpdatePlatformHotelRequest,
 )
 from backend.application.platform_auth import RequestOrigin
 from backend.application.platform_hotels import (
+    CreateHotelCommand,
+    CreateHotelWithManager,
     GetHotelDetail,
     ListHotels,
     UpdateHotel,
@@ -47,6 +51,35 @@ async def list_hotels(
         HotelFilters(search=search, status=status_filter), PageRequest(page, page_size)
     )
     return PlatformHotelPageResponse.from_page(result)
+
+
+@router.post(
+    "",
+    response_model=PlatformHotelDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_platform_module(PlatformModule.HOTEL_LIFECYCLE))],
+)
+async def create_hotel(
+    body: CreatePlatformHotelRequest,
+    authenticated: CurrentPlatformSession,
+    create: Annotated[CreateHotelWithManager, Depends(get_create_hotel_with_manager)],
+    origin: Annotated[RequestOrigin, Depends(get_request_origin)],
+) -> PlatformHotelDetailResponse:
+    detail = await create.execute(
+        CreateHotelCommand(
+            name=body.name,
+            slug=body.slug,
+            timezone=body.timezone,
+            status=body.status,
+            contact_email=body.contact_email,
+            contact_phone=body.contact_phone,
+            manager_full_name=body.manager_full_name,
+            manager_email=body.manager_email,
+            platform_user_id=authenticated.user.id,
+            ip_address=origin.ip_address,
+        )
+    )
+    return PlatformHotelDetailResponse.from_detail(detail)
 
 
 @router.get("/{hotel_id}", response_model=PlatformHotelDetailResponse)

@@ -177,6 +177,7 @@ export const routes: RouteObject[] = [
         ErrorBoundary: RouteErrorBoundary,
         children: [
           platformPage('/admin/hoteles', () => import('../features/platform/hotels/PlatformHotelsPage')),
+          platformPage('/admin/hoteles/nuevo', () => import('../features/platform/hotels/PlatformNewHotelPage')),
           platformPage(
             '/admin/hoteles/:id',
             () => import('../features/platform/hotels/PlatformHotelDetailPage'),

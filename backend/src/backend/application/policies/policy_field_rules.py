@@ -62,11 +62,16 @@ class PolicyFieldRules:
 
     @staticmethod
     def _timezone(name: str) -> str:
-        zone = name.strip()
-        if not zone or len(zone) > MAX_TIMEZONE_LENGTH:
-            raise FieldValidationError("timezone", TIMEZONE_MESSAGE)
-        try:
-            ZoneInfo(zone)
-        except ZoneInfoNotFoundError, ValueError, OSError:
-            raise FieldValidationError("timezone", TIMEZONE_MESSAGE) from None
-        return zone
+        return validate_timezone(name)
+
+
+def validate_timezone(name: str) -> str:
+    """The IANA zone trimmed; raises FieldValidationError on `timezone` if it does not exist."""
+    zone = name.strip()
+    if not zone or len(zone) > MAX_TIMEZONE_LENGTH:
+        raise FieldValidationError("timezone", TIMEZONE_MESSAGE)
+    try:
+        ZoneInfo(zone)
+    except ZoneInfoNotFoundError, ValueError, OSError:
+        raise FieldValidationError("timezone", TIMEZONE_MESSAGE) from None
+    return zone
