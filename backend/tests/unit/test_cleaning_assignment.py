@@ -240,10 +240,12 @@ async def test_assigning_a_pending_task_saves_notifies_audits_and_announces_it()
     [entry] = setup.audit.entries
     assert entry.action == "cleaning_task_assigned"
     assert entry.entity_id == 7
-    [event] = result.events
+    event, notice = result.events
     assert event.name is RealtimeEventName.CLEANING_TASK_CHANGED
     assert (event.entity_id, event.room_id, event.status) == (7, 70, "assigned")
     assert event.location_ids == (CENTRO,)
+    assert notice.name is RealtimeEventName.NOTIFICATION_CREATED
+    assert (notice.entity_id, notice.user_id) == (1, 10)
 
 
 async def test_reassigning_an_assigned_task_audits_it_as_a_reassignment():

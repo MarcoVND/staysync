@@ -22,6 +22,7 @@ from backend.api.routers import (
     housekeeping_tasks,
     locations,
     maintenance,
+    notifications,
     panel,
     passwords,
     payments,
@@ -72,6 +73,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(payments.router)
     api_router.include_router(panel.router)
     api_router.include_router(events.router)
+    api_router.include_router(notifications.router)
     api_router.include_router(push.router)
     return api_router
 

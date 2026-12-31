@@ -6,6 +6,7 @@ import { checkOutQueryKeys } from '../../features/reservations/check-out-api'
 import { reservationQueryKeys } from '../../features/reservations/reservations-api'
 import { cleaningQueryKeys } from '../../features/cleaning/cleaning-api'
 import { maintenanceQueryKeys } from '../../features/maintenance/maintenance-api'
+import { notificationQueryKeys } from '../../features/notifications/notifications-api'
 import { roomBoardQueryKeys } from '../../features/room-board/room-board-api'
 import { roomsQueryKeys } from '../../features/rooms/rooms-api'
 import {
@@ -13,6 +14,7 @@ import {
   CLEANING_KEY,
   DAILY_PANEL_KEY,
   MAINTENANCE_KEY,
+  NOTIFICATIONS_KEY,
   QUERY_KEYS_BY_EVENT,
   RESERVATIONS_KEY,
   ROOM_BOARD_KEY,
@@ -39,6 +41,8 @@ describe('query keys of the realtime events', () => {
     expect(cleaningQueryKeys.mine.slice(0, 1)).toEqual(CLEANING_KEY)
     expect(maintenanceQueryKeys.all).toEqual(MAINTENANCE_KEY)
     expect(maintenanceQueryKeys.detail(1).slice(0, 1)).toEqual(MAINTENANCE_KEY)
+    expect(notificationQueryKeys.all).toEqual(NOTIFICATIONS_KEY)
+    expect(notificationQueryKeys.list(1, 1, 10).slice(0, 1)).toEqual(NOTIFICATIONS_KEY)
     const filters = {
       checkIn: '2026-01-01',
       checkOut: '2026-01-02',

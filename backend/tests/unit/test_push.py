@@ -101,16 +101,20 @@ def test_the_keys_must_be_the_ones_of_a_browser(changes, field):
 
 
 @pytest.mark.parametrize(
-    ("kind", "task_id", "path"),
+    ("kind", "task_id", "report_id", "path"),
     [
-        (StaffNotificationType.TASK_ASSIGNED, 9, "/mis-tareas/9"),
-        (StaffNotificationType.TASK_ASSIGNED, None, "/mis-tareas"),
-        (StaffNotificationType.ROOM_DIRTY, 9, "/pendientes"),
-        (StaffNotificationType.MAINTENANCE_REPORTED, None, "/mantenimiento"),
+        (StaffNotificationType.TASK_ASSIGNED, 9, None, "/mis-tareas/9"),
+        (StaffNotificationType.TASK_ASSIGNED, None, None, "/mis-tareas"),
+        (StaffNotificationType.ROOM_DIRTY, 9, None, "/pendientes"),
+        (StaffNotificationType.MAINTENANCE_REPORTED, None, 4, "/mantenimiento/4"),
+        # Saved before the notices kept their report (HU-46).
+        (StaffNotificationType.MAINTENANCE_REPORTED, None, None, "/mantenimiento"),
     ],
 )
-def test_each_notice_opens_its_screen(kind, task_id, path):
-    message = push_message_for(notification(kind, task_id))
+def test_each_notice_opens_its_screen(kind, task_id, report_id, path):
+    message = push_message_for(
+        replace(notification(kind, task_id), maintenance_report_id=report_id)
+    )
 
     assert message.path == path
     assert (message.title, message.body) == ("Tarea asignada", "Limpiar la habitación 101")

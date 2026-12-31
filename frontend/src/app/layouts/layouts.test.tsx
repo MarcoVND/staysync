@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { notificationPage } from '../../features/notifications/notifications-test-helpers'
 import { hotelSessionStore, type HotelUser } from '../../shared/auth'
 import { ToastProvider } from '../../shared/design-system'
 import { mockApi } from '../../shared/testing/api-test-helpers'
@@ -121,6 +122,34 @@ describe('private layouts', () => {
     expect(await screen.findByRole('button', { name: 'Abrir turno' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Notificaciones' }))
     expect(screen.getByRole('dialog', { name: 'Notificaciones' })).toHaveTextContent('Sin notificaciones')
+  })
+
+  it('counts what is unread in the bell, and its panel opens the notices', async () => {
+    mockApi((path) => (path.startsWith('/notificaciones?') ? notificationPage() : null))
+    renderPrivateLayout('manager')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Notificaciones, 3 sin leer' }))
+
+    const panel = screen.getByRole('dialog', { name: 'Notificaciones' })
+    expect(within(panel).getByRole('link', { name: /Falla reportada/ })).toHaveAttribute(
+      'href',
+      '/mantenimiento/4',
+    )
+    expect(within(panel).getByRole('link', { name: 'Ver todas' })).toHaveAttribute(
+      'href',
+      '/notificaciones',
+    )
+  })
+
+  it('counts what is unread in the «Notificaciones» tab of housekeeping, which has no bell', async () => {
+    mockMatchMedia(false)
+    mockApi((path) => (path.startsWith('/notificaciones?') ? notificationPage() : null))
+    renderPrivateLayout('housekeeping')
+
+    expect(
+      await screen.findByRole('link', { name: /^Notificaciones\s*, 3 sin leer$/ }),
+    ).toHaveAttribute('href', '/notificaciones')
+    expect(screen.getByRole('link', { name: 'Mis tareas' })).toBeInTheDocument()
   })
 
   it('logs out from the user menu through the session module', async () => {

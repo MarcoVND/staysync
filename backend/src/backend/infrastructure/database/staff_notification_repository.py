@@ -19,6 +19,7 @@ class SqlAlchemyStaffNotificationRepository(StaffNotificationRepository):
             body=notification.body,
             room_id=notification.room_id,
             cleaning_task_id=notification.cleaning_task_id,
+            maintenance_report_id=notification.maintenance_report_id,
         )
         self._session.add(model)
         await self._session.flush()
@@ -30,4 +31,5 @@ class SqlAlchemyStaffNotificationRepository(StaffNotificationRepository):
             body=model.body,
             room_id=model.room_id,
             cleaning_task_id=model.cleaning_task_id,
+            maintenance_report_id=model.maintenance_report_id,
         )

@@ -59,7 +59,39 @@ def test_cleaning_staff_without_location_receives_nothing() -> None:
     assert not audience.accepts(message(location_ids=(3,)))
 
 
+def test_a_personal_event_only_reaches_its_user_whatever_their_location() -> None:
+    personal = RealtimeMessage.from_event(RealtimeEvent.notification_created(1, 8, user_id=5), "x")
+
+    assert RealtimeAudience(1, user_id=5).accepts(personal)
+    assert RealtimeAudience(1, True, location_id=None, user_id=5).accepts(personal)
+    assert not RealtimeAudience(1, user_id=6).accepts(personal)
+    assert not RealtimeAudience(1).accepts(personal)
+    assert not RealtimeAudience(2, user_id=5).accepts(personal)
+
+
 # --- Wire format ---
+
+
+def test_the_recipient_travels_between_processes_but_not_to_the_browser() -> None:
+    personal = RealtimeMessage.from_event(RealtimeEvent.notification_created(1, 8, user_id=5), "x")
+
+    assert RealtimeMessage.from_json(personal.to_json()) == personal
+    assert "user_id" not in format_server_sent_event(personal)
+
+
+def test_a_reduced_personal_event_is_still_personal() -> None:
+    huge = RealtimeMessage(
+        "x",
+        RealtimeEventName.NOTIFICATION_CREATED,
+        1,
+        8,
+        location_ids=tuple(range(10_000)),
+        user_id=5,
+    )
+
+    reduced = RealtimeMessage.from_json(huge.to_json())
+
+    assert (reduced.truncated, reduced.user_id) == (True, 5)
 
 
 def test_an_event_becomes_a_message_with_the_minimum_data() -> None:

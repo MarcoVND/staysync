@@ -3,12 +3,7 @@
 from dataclasses import dataclass
 
 from backend.domain.cleaning import StaffNotification
-from backend.domain.enums import StaffNotificationType
-
-# Paths of the web app (`frontend/src/app/router.tsx`).
-MY_TASKS_PATH = "/mis-tareas"
-PENDING_TASKS_PATH = "/pendientes"
-MAINTENANCE_PATH = "/mantenimiento"
+from backend.domain.notifications import notification_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,19 +20,8 @@ def push_message_for(notification: StaffNotification) -> PushMessage:
     return PushMessage(
         title=notification.title,
         body=notification.body,
-        path=_path_for(notification),
+        path=notification_path(
+            notification.type, notification.cleaning_task_id, notification.maintenance_report_id
+        ),
         tag=f"staff-notification-{notification.id}",
     )
-
-
-def _path_for(notification: StaffNotification) -> str:
-    match notification.type:
-        case StaffNotificationType.TASK_ASSIGNED:
-            if notification.cleaning_task_id is None:
-                return MY_TASKS_PATH
-            return f"{MY_TASKS_PATH}/{notification.cleaning_task_id}"
-        case StaffNotificationType.ROOM_DIRTY:
-            return PENDING_TASKS_PATH
-        case StaffNotificationType.MAINTENANCE_REPORTED:
-            # The notice keeps the room, not the report: the list starts with what is not closed.
-            return MAINTENANCE_PATH

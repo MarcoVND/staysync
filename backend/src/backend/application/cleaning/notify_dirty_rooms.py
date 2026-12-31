@@ -1,7 +1,7 @@
 from collections import defaultdict
 from collections.abc import Sequence
 
-from backend.domain.cleaning import room_dirty_notification
+from backend.domain.cleaning import StaffNotification, room_dirty_notification
 from backend.domain.ports import CleaningTaskReader, PushNotifier, StaffNotificationRepository
 from backend.domain.reservations import OpenedCleaningTask
 
@@ -13,6 +13,7 @@ class DirtyRoomNotifier:
     It runs in the transaction that opens the tasks (the check-out): if that is rolled back, so are the
     notices. Reused tasks are never passed in, so a room that already waited does not notify twice.
     Employees are asked once per location, however many rooms were left dirty.
+    It returns the notices, for the events of the operation.
     """
 
     def __init__(
@@ -25,7 +26,8 @@ class DirtyRoomNotifier:
         self._notifications = notifications
         self._push = push
 
-    async def notify(self, new_tasks: Sequence[OpenedCleaningTask]) -> None:
+    async def notify(self, new_tasks: Sequence[OpenedCleaningTask]) -> list[StaffNotification]:
+        notified: list[StaffNotification] = []
         tasks_by_location: dict[int, list[OpenedCleaningTask]] = defaultdict(list)
         for task in new_tasks:
             tasks_by_location[task.location_id].append(task)
@@ -43,3 +45,5 @@ class DirtyRoomNotifier:
                         )
                     )
                     await self._push.send(notification)
+                    notified.append(notification)
+        return notified

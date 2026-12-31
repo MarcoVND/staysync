@@ -19,7 +19,7 @@ function activationProblem(error: Error): string {
   return error.name === 'AbortError' ? PUSH_SERVICE_OFF : TRY_AGAIN
 }
 
-/** Turns the pushes of this browser on and off (TEC-09). HU-46 shows it in «Notificaciones» too. */
+/** Turns the pushes of this browser on and off (TEC-09). It is in «Mi cuenta» and in «Notificaciones». */
 export function PushNotificationsCard() {
   const support = pushSupport()
   return (
@@ -28,10 +28,16 @@ export function PushNotificationsCard() {
       <div className={styles.content}>
         {support === 'supported' && <PushSwitch />}
         {support === 'install-required' && (
-          <p>
-            En iPhone y iPad, primero agrega StaySync a la pantalla de inicio (Compartir → «Agregar a
-            inicio») y ábrelo desde ahí.
-          </p>
+          <>
+            <p>En iPhone y iPad, primero agrega StaySync a la pantalla de inicio:</p>
+            <ol>
+              <li>Abre StaySync en Safari.</li>
+              <li>Toca el botón Compartir.</li>
+              <li>Elige «Agregar a inicio».</li>
+              <li>Abre StaySync desde su icono e inicia sesión.</li>
+              <li>Vuelve a «Notificaciones» y toca «Activar notificaciones».</li>
+            </ol>
+          </>
         )}
         {support === 'unsupported' && <p>Este navegador no permite recibir notificaciones.</p>}
       </div>

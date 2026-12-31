@@ -208,6 +208,20 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** las tres `STAYSYNC_VAPID_*` van juntas o ninguna (con una parte, la API no arranca). Sin ellas el aviso solo se escribe en el log, `GET /api/push/clave-publica` responde `null` y la tarjeta dice que no está disponible.
 - **Origen:** TEC-09.
 
+### `notification.created` llega solo a su destinatario
+- **Decisión:** el evento lleva `user_id` y `RealtimeAudience` lo entrega solo a ese usuario, sin mirar su locación. El `user_id` viaja entre los procesos de la API, pero no se manda al navegador.
+- **Razón:** un aviso es personal. Filtrado por locación, cada uno haría volver a consultar a todo el hotel.
+- **Origen:** HU-46. `domain/realtime/audience.py`.
+
+### La API dice qué pantalla abre cada aviso
+- **Decisión:** `notification_path` (`domain/notifications/paths.py`) la calcula para el push y para la lista, que la recibe en `path`. El aviso de una falla guarda `maintenance_report_id` (migración 0012) y abre su reporte; los anteriores abren `/mantenimiento`.
+- **Origen:** HU-46.
+
+### Un aviso se marca como leído al abrirlo desde la lista
+- **Decisión:** se marca al tocarlo en `/notificaciones` o en el panel de la campana, y navega aunque la marca falle. Abrirlo desde el push no lo marca. El contador (`unread_count`) viaja con la lista, sin endpoint propio.
+- **Consecuencia:** leer un aviso en un dispositivo no emite evento: los demás se actualizan al volver a ellos.
+- **Origen:** HU-46. Hoy ningún aviso se dirige a recepción: su lista existe, pero está vacía.
+
 ## Pruebas
 
 ### Las pruebas de rendimiento van aparte y en serie
@@ -245,8 +259,7 @@ Actualizado el 28 de diciembre de 2026, con HU-28 ya integrada. Quién tiene cad
 
 ```
 FASE 6
-  TEC-09 push ──► HU-46 notificaciones (tarjeta «Activar notificaciones» y push)
-       └────────► TEC-14 PWA (comparten el mismo service worker)
+  TEC-14 PWA                          comparte el service worker del push (TEC-09, ya integrada)
 
 FASE 7 (no depende de la 6 ni de la 8)
   HU-30 recordatorio por correo       independiente (correos TEC-08 y tareas TEC-10 ya existen)
@@ -268,7 +281,7 @@ FASE 9
 | Orden | MarcoVND (base del panel y hoteles) | FranciscoJavi3r (notificaciones, correos, bitácoras, equipo y reportes) |
 | --- | --- | --- |
 | 1 | HU-34 + HU-36 (#80, #82) | TEC-09 (#41) |
-| 2 | HU-39 (#85) | HU-46 (#93) |
+| 2 | HU-39 (#85) | HU-46 (#93), hecha |
 | 3 | HU-38 (#84) | HU-30 (#76) |
 | 4 | HU-40 (#86) | HU-33 (#79) |
 | 5 | HU-41 (#87) | HU-35 (#81), cuando HU-34 esté en `develop` |
@@ -287,14 +300,6 @@ FASE 9
 - **Migraciones**: los ids son secuenciales (`0011_…`). Si dos ramas crean una migración a la vez chocan en el número y en `down_revision`: antes del push, actualiza tu rama desde `develop` y renumera si hace falta.
 - **Archivos de conflicto frecuente**: `api/dependencies.py`, `app/router.tsx`, `app/layouts/menu-config.ts`, `backend/tests/fixtures/role-access.json` y `domain/realtime/events.py`. PRs pequeños y actualizar desde `develop` seguido.
 - **Revisión cruzada**: cada quien aprueba los PRs del otro.
-
-### Fase 6 · Limpieza y mantenimiento
-
-**HU-46 · Notificaciones del usuario** (issue #93)
-- **La tarjeta para activar el push ya existe** (TEC-09): monta `PushNotificationsCard` (`shared/push`) en `/notificaciones`; hoy está en «Mi cuenta». En iPhone solo dice, en una línea, que hay que agregar la app a la pantalla de inicio: la guía completa es de esta historia.
-- **Lee `staff_notifications`** solo del usuario de la sesión, de la más reciente a la más antigua y con paginación (`GET /api/notificaciones`, marcar una o todas como leídas). Las filas ya se escriben desde HU-25, HU-26 y HU-28 (`maintenance_reported` lleva `room_id`, no el id del reporte).
-- **Emite `notification.created`**: el evento ya existe en el backend (`RealtimeEvent.notification_created`) y en el frontend (`REALTIME_EVENT_TYPES`), pero nadie lo emite y `QUERY_KEYS_BY_EVENT['notification.created']` está vacío (`shared/realtime/query-invalidation.ts`). Hay que emitirlo al crear la notificación (con el `location_ids` de los destinatarios) y llenar esa entrada con la clave de la campana y de la lista.
-- La campana de la barra superior hoy usa `unreadNotificationCount` de `ShellDataContext` (`app/layouts/shell-data.ts`) con valor por defecto 0, y `/notificaciones` es un placeholder.
 
 ### Fases siguientes
 
