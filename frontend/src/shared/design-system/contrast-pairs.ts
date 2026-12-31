@@ -44,6 +44,7 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { description: 'Texto terciario sobre página', foreground: '--text-tertiary', background: '--surface-page', minimum: 4.5 },
   { description: 'Texto terciario sobre fondo hundido', foreground: '--text-tertiary', background: '--surface-sunken', minimum: 4.5 },
   { description: 'Texto sobre fila seleccionada', foreground: '--text-primary', background: '--surface-selected', minimum: 4.5 },
+  { description: 'Texto secundario sobre fila seleccionada', foreground: '--text-secondary', background: '--surface-selected', minimum: 4.5 },
   { description: 'Enlace sobre tarjeta', foreground: '--text-link', background: '--surface-card', minimum: 4.5 },
   { description: 'Texto de error sobre tarjeta', foreground: '--text-danger', background: '--surface-card', minimum: 4.5 },
   { description: 'Texto de éxito sobre tarjeta', foreground: '--text-success', background: '--surface-card', minimum: 4.5 },

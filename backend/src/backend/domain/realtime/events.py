@@ -5,7 +5,7 @@ entity travels in it. `location_ids` is the audience filter of the cleaning staf
 receive the events of their location.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from backend.domain.enums import (
@@ -21,7 +21,6 @@ class RealtimeEventName(StrEnum):
     ROOM_STATUS_CHANGED = "room.status_changed"
     CLEANING_TASK_CHANGED = "cleaning_task.changed"
     MAINTENANCE_REPORT_CHANGED = "maintenance_report.changed"
-    # Extension point of HU-46 (notifications): nothing emits it yet.
     NOTIFICATION_CREATED = "notification.created"
 
 
@@ -32,6 +31,7 @@ class RealtimeEvent:
     `entity_id` is the id of the record named by the event (reservation, room, cleaning task,
     maintenance report or notification). `room_id` is set when the event concerns a room and `location_ids` are the
     locations it concerns: when empty and there is a `room_id`, the publisher fills them from the room.
+    With `user_id` the event is personal: only that user receives it, whatever the locations say.
     """
 
     name: RealtimeEventName
@@ -40,6 +40,7 @@ class RealtimeEvent:
     status: str | None = None
     room_id: int | None = None
     location_ids: tuple[int, ...] = ()
+    user_id: int | None = None
 
     @classmethod
     def reservation_changed(
@@ -106,16 +107,15 @@ class RealtimeEvent:
 
     @classmethod
     def notification_created(
-        cls, hotel_id: int, notification_id: int, location_ids: tuple[int, ...] = ()
+        cls, hotel_id: int, notification_id: int, user_id: int
     ) -> RealtimeEvent:
+        """A user has a new notice (HU-46); nobody else hears about it."""
         return cls(
             RealtimeEventName.NOTIFICATION_CREATED,
             hotel_id,
             notification_id,
-            location_ids=location_ids,
+            user_id=user_id,
         )
 
     def with_location_ids(self, location_ids: tuple[int, ...]) -> RealtimeEvent:
-        return RealtimeEvent(
-            self.name, self.hotel_id, self.entity_id, self.status, self.room_id, location_ids
-        )
+        return replace(self, location_ids=location_ids)

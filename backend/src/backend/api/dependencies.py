@@ -66,6 +66,11 @@ from backend.application.maintenance import (
     StartRepair,
     StoreMaintenancePhoto,
 )
+from backend.application.notifications import (
+    ListMyNotifications,
+    MarkAllNotificationsRead,
+    MarkNotificationRead,
+)
 from backend.application.panel import GetDailyPanel
 from backend.application.passwords import (
     AuthTokenResolver,
@@ -168,6 +173,7 @@ from backend.domain.ports import (
     MaintenanceReportCatalog,
     MaintenanceReportReader,
     MaintenanceReportRepository,
+    NotificationInbox,
     PasswordHasher,
     PaymentRepository,
     PhotoProcessor,
@@ -236,6 +242,7 @@ from backend.infrastructure.database.maintenance_report_repository import (
     SqlAlchemyMaintenanceReportCatalog,
     SqlAlchemyMaintenanceReportRepository,
 )
+from backend.infrastructure.database.notification_inbox import SqlAlchemyNotificationInbox
 from backend.infrastructure.database.payment_repository import SqlAlchemyPaymentRepository
 from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
@@ -1183,6 +1190,30 @@ def get_cleaning_task_reader(session: HotelScopedSession) -> CleaningTaskReader:
 
 def get_staff_notification_repository(session: HotelScopedSession) -> StaffNotificationRepository:
     return SqlAlchemyStaffNotificationRepository(session)
+
+
+def get_notification_inbox(session: HotelScopedSession) -> NotificationInbox:
+    return SqlAlchemyNotificationInbox(session)
+
+
+def get_list_my_notifications(
+    inbox: Annotated[NotificationInbox, Depends(get_notification_inbox)],
+) -> ListMyNotifications:
+    return ListMyNotifications(inbox)
+
+
+def get_mark_notification_read(
+    inbox: Annotated[NotificationInbox, Depends(get_notification_inbox)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> MarkNotificationRead:
+    return MarkNotificationRead(inbox, clock)
+
+
+def get_mark_all_notifications_read(
+    inbox: Annotated[NotificationInbox, Depends(get_notification_inbox)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> MarkAllNotificationsRead:
+    return MarkAllNotificationsRead(inbox, clock)
 
 
 @lru_cache

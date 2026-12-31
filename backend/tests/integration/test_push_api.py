@@ -193,7 +193,10 @@ async def test_the_manager_gets_the_push_of_a_failure_and_the_gone_device_is_del
     assert response.status_code == 201, response.text
     assert {endpoint for endpoint, _message in sender.sent} == {phone.endpoint, old.endpoint}
     message = sender.sent[0][1]
-    assert (message.title, message.path) == ("Falla reportada", "/mantenimiento")
+    assert (message.title, message.path) == (
+        "Falla reportada",
+        f"/mantenimiento/{response.json()['id']}",
+    )
     assert [endpoint for _owner, endpoint in await owners(session_factory)] == [phone.endpoint]
     assert await rows(
         session_factory, "SELECT push_sent_at IS NOT NULL FROM staff_notifications"

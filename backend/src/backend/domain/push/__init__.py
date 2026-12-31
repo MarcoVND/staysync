@@ -1,9 +1,4 @@
-from backend.domain.push.messages import (
-    MAINTENANCE_PATH,
-    PENDING_TASKS_PATH,
-    PushMessage,
-    push_message_for,
-)
+from backend.domain.push.messages import PushMessage, push_message_for
 from backend.domain.push.subscriptions import (
     PUSH_SUBSCRIPTION_TAKEN,
     NewPushSubscription,
@@ -13,8 +8,6 @@ from backend.domain.push.subscriptions import (
 )
 
 __all__ = [
-    "MAINTENANCE_PATH",
-    "PENDING_TASKS_PATH",
     "PUSH_SUBSCRIPTION_TAKEN",
     "NewPushSubscription",
     "PushMessage",

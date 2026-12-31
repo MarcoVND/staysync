@@ -106,7 +106,7 @@ Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de tok
 - `HousekeepingLayout` (limpieza): encabezado con su locación y barra inferior Mis tareas · Pendientes · Reportar falla · Notificaciones, con áreas táctiles de 48 px.
 - `PrivateLayout` elige uno u otro según el rol de la sesión. Los menús salen de `src/app/layouts/menu-config.ts` (cada ítem se muestra solo si el rol puede abrir su ruta).
 - `PlatformLayout` (panel de StaySync, `/admin`): reutiliza `StaffShell` con la marca «StaySync Admin», su menú (`app/platform-access.ts`) y acento violeta. El acento son los tokens de `platform-theme.css`, que `usePlatformTheme` activa con `data-app="platform"` en `<html>`; `contrast.test.ts` también los revisa.
-- Los datos de módulos aún inexistentes (locaciones, turno de caja, notificaciones) entran por `ShellDataContext` (`shell-data.ts`), hoy con valores por defecto.
+- Los datos de módulos aún inexistentes (locaciones) entran por `ShellDataContext` (`shell-data.ts`), hoy con valores por defecto.
 
 ## Permisos (TEC-05)
 
@@ -133,9 +133,15 @@ Fijos por estado, definidos en `status/status-map.ts` (etiqueta + prefijo de tok
 ## Notificaciones push (TEC-09)
 
 - `public/sw.js` es el service worker: solo muestra el push y abre su pantalla al tocarlo. No guarda nada en caché ni intercepta peticiones. Se sirve tal cual, sin pasar por Vite ni TypeScript; lo prueba `shared/push/service-worker.test.ts`.
-- `PushNotificationsCard` (`shared/push`, en «Mi cuenta») activa y desactiva el push de este navegador. El permiso se pide solo al tocar el botón. Brave trae apagado su servicio push: hay que activar «Usar los servicios de Google para la mensajería push» en `brave://settings/privacy`; la tarjeta lo explica al fallar.
+- `PushNotificationsCard` (`shared/push`, en «Mi cuenta» y en `/notificaciones`) activa y desactiva el push de este navegador. El permiso se pide solo al tocar el botón. Brave trae apagado su servicio push: hay que activar «Usar los servicios de Google para la mensajería push» en `brave://settings/privacy`; la tarjeta lo explica al fallar.
 - `PushSync` (en `PrivateLayout`) vuelve a registrar un navegador ya activo para quien entró, y lo da de baja al cerrar sesión (`setLogoutCleanup` en `shared/auth`).
 - `public/manifest.webmanifest` y `public/icons/` permiten agregar la app a la pantalla de inicio, requisito del push en iPhone.
+
+## Notificaciones del usuario (HU-46)
+
+- `features/notifications/`: `/notificaciones` (los tres roles) con la lista paginada, «Marcar todas como leídas» y la tarjeta del push. Tocar un aviso lo marca como leído y abre el `path` que da la API.
+- La campana de `StaffLayout` abre `NotificationsPanel` con los 10 más recientes. Limpieza no tiene campana: su contador va en la pestaña «Notificaciones» (`unreadCounts` de `BottomBar`).
+- La campana y la primera página comparten la consulta (`useLatestNotifications`); `notification.created` la refresca. La clave incluye al usuario, para que en un celular compartido nadie vea los avisos de la sesión anterior.
 
 ## Galería de componentes
 

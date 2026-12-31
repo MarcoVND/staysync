@@ -215,8 +215,7 @@ Un cambio que otra pantalla abierta debe ver emite un evento (`domain/realtime/e
 | `room.status_changed` | habitación | `RealtimeEvent.room_status_changed(hotel_id, room_id, status, location_ids)` |
 | `cleaning_task.changed` | tarea | `RealtimeEvent.cleaning_task_changed(hotel_id, task_id, room_id, status, location_ids)` |
 | `maintenance_report.changed` | reporte de falla | `RealtimeEvent.maintenance_report_changed(hotel_id, report_id, room_id, status, location_ids)` |
-
-(`notification.created` existe en el contrato, pero nadie lo emite todavía: es de HU-46.)
+| `notification.created` | aviso | `RealtimeEvent.notification_created(hotel_id, notification_id, user_id)`: solo le llega a ese usuario |
 
 Cómo se emite:
 
@@ -238,7 +237,8 @@ Detalle del canal en [backend/README.md](../backend/README.md#tiempo-real-tec-13
 
 - La notificación interna es una fila de `staff_notifications` (`StaffNotificationRepository.add`, `domain/cleaning/notifications.py` arma el texto). Tipos: `room_dirty`, `task_assigned` y `maintenance_reported`.
 - Después de guardarla se llama al puerto `PushNotifier` (`await self._push.send(notification)`), **dentro** de la transacción. `BackgroundPushNotifier` lo manda al celular tras el commit y llena `push_sent_at`; sin claves VAPID se usa `LoggingPushNotifier`, que solo escribe en el log. Ninguno hace fallar la operación (ver [decisiones.md](decisiones.md#el-push-sale-del-proceso-de-la-api-después-del-commit)).
-- **Un tipo de aviso nuevo** necesita su pantalla en `push_message_for` (`domain/push/messages.py`): es la que se abre al tocar la notificación.
+- El caso de uso agrega a sus eventos un `notification.created` por aviso, con su destinatario: así sube el contador de la campana.
+- **Un tipo de aviso nuevo** necesita su pantalla en `notification_path` (`domain/notifications/paths.py`), que usan el push y la lista, y su icono en `NotificationList.tsx`.
 - Las pruebas sustituyen `get_push_notifier` y `get_realtime_event_publisher` por grabadores (`RecordingPush`, `RecordingPublisher` en `test_cleaning_assignment_api.py`).
 
 ### Fechas en la zona horaria del hotel
@@ -334,7 +334,7 @@ export const cleaningQueryKeys = {
 | `room.status_changed` | `rooms`, `daily-panel`, `room-board`, `availability`, `maintenance` |
 | `cleaning_task.changed` | `cleaning`, `daily-panel`, `room-board` |
 | `maintenance_report.changed` | `maintenance`, `room-board` |
-| `notification.created` | nada todavía (punto de extensión de HU-46) |
+| `notification.created` | `notifications` |
 
 Si tu feature nuevo debe refrescarse con un evento, su clave **debe colgar de una de esas raíces** o debes agregar una raíz nueva en ese archivo (una prueba, `query-invalidation.test.ts`, vigila que las fábricas no se separen de ellas). Los hooks de lectura usan `useFallbackPolling()` como `refetchInterval`: consulta cada 30 s solo mientras el canal está caído.
 

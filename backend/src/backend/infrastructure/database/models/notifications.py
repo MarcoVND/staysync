@@ -64,6 +64,7 @@ class StaffNotificationModel(HotelScopedMixin, Base):
         tenant_foreign_key("user_id", "users"),
         tenant_foreign_key("room_id", "rooms"),
         tenant_foreign_key("cleaning_task_id", "cleaning_tasks"),
+        tenant_foreign_key("maintenance_report_id", "maintenance_reports"),
         Index("ix_staff_notifications_user_id", "user_id"),
     )
 
@@ -74,6 +75,7 @@ class StaffNotificationModel(HotelScopedMixin, Base):
     body: Mapped[str | None] = mapped_column(String(255))
     room_id: Mapped[BigId | None]
     cleaning_task_id: Mapped[BigId | None]
+    maintenance_report_id: Mapped[BigId | None]
     push_sent_at: Mapped[Timestamp | None]
     read_at: Mapped[Timestamp | None]
     created_at: Mapped[CreatedAt]

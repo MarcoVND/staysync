@@ -592,7 +592,7 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 
 ### staff_notifications
 
-**Función:** bandeja de notificaciones del personal dentro del sistema y registro del envío push. Avisa a limpieza cuando una habitación de su locación queda sucia o se le asigna una tarea, y al gerente cuando se reporta una falla. **Satisface:** RF-30, RF-47; HU-25, HU-26.
+**Función:** bandeja de notificaciones del personal dentro del sistema y registro del envío push. Avisa a limpieza cuando una habitación de su locación queda sucia o se le asigna una tarea, y al gerente cuando se reporta una falla. **Satisface:** RF-30, RF-47; HU-25, HU-26, HU-28, HU-46.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -603,6 +603,7 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 | `body` | varchar(255) | Sí |  | Texto del aviso |
 | `room_id` | bigint | Sí | FK → rooms | Habitación relacionada |
 | `cleaning_task_id` | bigint | Sí | FK → cleaning_tasks | Tarea relacionada |
+| `maintenance_report_id` | bigint | Sí | FK → maintenance_reports | Reporte relacionado; vacío en los avisos anteriores a HU-46 |
 | `push_sent_at` | timestamptz | Sí |  | Momento en que salió el push |
 | `read_at` | timestamptz | Sí |  | Momento en que el usuario la leyó |
 | `created_at` | timestamptz | No | now() | Alta del aviso |

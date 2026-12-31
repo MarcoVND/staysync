@@ -598,7 +598,7 @@ Las pantallas abiertas se actualizan solas con un canal de eventos del servidor 
 | `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada), check-out (sucia), regresar una reservación de «En estancia», desactivar, reactivar o mover de locación una habitación (HU-24) iniciar o terminar la limpieza (HU-27) y reportar o cerrar una falla que bloquea la habitación (HU-28) |
 | `cleaning_task.changed` | tarea de limpieza | `status`, `room_id` | locación de la habitación | check-out (tarea `pending` nueva), asignar o reasignar (HU-25), tomar (HU-26) e iniciar o terminar (HU-27) |
 | `maintenance_report.changed` | reporte de falla | `status`, `room_id` | locación de la habitación | reportar, pasar a «En proceso» y cerrar (HU-28) |
-| `notification.created` | notificación | vacío | locaciones afectadas | nadie todavía: punto de extensión de HU-46 |
+| `notification.created` | aviso | vacío | vacío: solo le llega a su destinatario | asignar una tarea (HU-25), check-out con habitación sucia y reportar una falla (HU-28) |
 
 `truncated: true` indica que el payload se redujo (sin `data` ni `location_ids`) para respetar el límite de
 8000 bytes de `NOTIFY`; el personal lo recibe y limpieza no.
@@ -615,8 +615,8 @@ Las pantallas abiertas se actualizan solas con un canal de eventos del servidor 
    (`STAYSYNC_DATABASE_URL`, `staysync_app`). Si la conexión cae (o deja de contestar su `SELECT 1` cada 30 s)
    termina los streams del proceso y reconecta con espera creciente (1 s a 30 s). Varios procesos de la API
    reciben cada NOTIFY.
-3. **Repartir** (`EventHub`): una `asyncio.Queue` por conexión SSE, con el filtro por hotel y por locación
-   (`RealtimeAudience`). Una conexión lenta pierde sus eventos más viejos, no los nuevos.
+3. **Repartir** (`EventHub`): una `asyncio.Queue` por conexión SSE, con el filtro por hotel, por locación y por
+   destinatario (`RealtimeAudience`). Una conexión lenta pierde sus eventos más viejos, no los nuevos.
 
 Para cerrar limpio, uvicorn corre con `--timeout-graceful-shutdown 10` (los streams abiertos no frenan el apagado).
 
@@ -640,9 +640,19 @@ Los avisos al personal (`staff_notifications`) llegan también al celular, aunqu
 
 - **Activarlas en desarrollo:** `uv run staysync-generate-vapid-keys` imprime las tres variables; cópialas a `backend/.env` y reinicia la API. La clave privada es un secreto: no la subas.
 - **Envío:** después del commit, en segundo plano y con un reintento; `push_sent_at` queda lleno si salió a al menos un dispositivo. Un 404 o 410 borra la suscripción. El endpoint nunca se escribe en el log.
-- **Qué abre cada aviso:** tarea asignada → `/mis-tareas/{id}`; habitación sucia → `/pendientes`; falla reportada → `/mantenimiento`.
+- **Qué abre cada aviso:** tarea asignada → `/mis-tareas/{id}`; habitación sucia → `/pendientes`; falla reportada → `/mantenimiento/{id}`. La regla es `notification_path`, la misma de la lista.
 - **HTTPS:** los navegadores solo permiten el push en HTTPS o en `localhost`. Desde un celular no se puede probar contra la IP de tu computadora. En iPhone, además, la app debe estar agregada a la pantalla de inicio.
 - **Pruebas:** `tests/conftest.py` vacía las claves, así que ninguna prueba envía un push real; se sustituye `get_push_sender`.
+
+## Notificaciones del usuario (HU-46)
+
+Cada usuario lee sus propios avisos (`staff_notifications`), sea cual sea su rol.
+
+| Ruta (los tres roles) | Qué hace |
+| --- | --- |
+| `GET /api/notificaciones?page&page_size` | Los avisos del usuario, el más reciente primero, con `path` (la pantalla que abre), `total` y `unread_count` (de toda la bandeja) |
+| `POST /api/notificaciones/{id}/leida` | 204. Repetirla conserva la primera hora de lectura; un aviso ajeno o inexistente responde 404 |
+| `POST /api/notificaciones/leidas` | 204. Marca todas las del usuario |
 
 ## Ejecutar los tests
 

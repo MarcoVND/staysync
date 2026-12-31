@@ -411,13 +411,14 @@ async def test_assigning_a_pending_task_saves_who_and_when_notifies_and_publishe
          pending_task, None, None)
     ]  # fmt: skip
     assert [n.user_id for n in push.sent] == [mari]
-    [published] = publisher.events
+    published, personal = publisher.events
     assert published.name.value == "cleaning_task.changed"
     assert (published.entity_id, published.status, published.location_ids) == (
         pending_task,
         "assigned",
         (hotel.centro,),
     )
+    assert (personal.name.value, personal.user_id) == ("notification.created", mari)
     audit = await rows(
         session_factory,
         "SELECT action, entity_type, entity_id, user_id IS NOT NULL, new_values->>'assigned_to' "
@@ -470,7 +471,10 @@ async def test_asking_again_for_the_same_employee_is_not_notified_twice(
     assert again.status_code == 200
     assert again.json()["assignee"]["full_name"] == "Mari"
     assert len(await rows(session_factory, "SELECT 1 FROM staff_notifications")) == 1
-    assert len(publisher.events) == 1
+    assert [event.name.value for event in publisher.events] == [
+        "cleaning_task.changed",
+        "notification.created",
+    ]
 
 
 @pytest.mark.parametrize(

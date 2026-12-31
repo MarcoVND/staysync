@@ -114,7 +114,7 @@ def test_the_transitions():
 
 
 def test_the_notice_fits_its_column():
-    notice = maintenance_reported_notification(1, ROOM, "x" * 900, True)
+    notice = maintenance_reported_notification(1, 5, ROOM, "x" * 900, True)
     assert notice.body is not None
     assert len(notice.body) == MAX_BODY_LENGTH
     assert notice.body.startswith("Habitación 101 · Centro (fuera de servicio): x")
@@ -239,9 +239,15 @@ async def test_reporting_blocks_the_room_notifies_the_other_managers_audits_and_
     assert [notice.user_id for notice in notices.added] == [1, 2]
     assert [notice.user_id for notice in notices.sent] == [1, 2]
     assert [entry.action for entry in audit.entries] == ["maintenance_reported"]
-    assert [(event.name.value, event.status, event.location_ids) for event in result.events] == [
+    assert {notice.maintenance_report_id for notice in notices.added} == {result.report.id}
+    changes, personal = result.events[:2], result.events[2:]
+    assert [(event.name.value, event.status, event.location_ids) for event in changes] == [
         ("maintenance_report.changed", "open", (CENTRO,)),
         ("room.status_changed", "out_of_service", (CENTRO,)),
+    ]
+    assert [(event.name.value, event.user_id) for event in personal] == [
+        ("notification.created", 1),
+        ("notification.created", 2),
     ]
 
 

@@ -20,6 +20,9 @@ export const CLEANING_KEY: QueryKey = ['cleaning']
 /** The maintenance reports (HU-28): the list and the detail, which also shows the status of the room. */
 export const MAINTENANCE_KEY: QueryKey = ['maintenance']
 
+/** The notices of the user (HU-46): the list, the panel and the number of the bell. */
+export const NOTIFICATIONS_KEY: QueryKey = ['notifications']
+
 export const QUERY_KEYS_BY_EVENT: Record<RealtimeEventType, readonly QueryKey[]> = {
   'reservation.changed': [RESERVATIONS_KEY, DAILY_PANEL_KEY, AVAILABILITY_KEY, ROOM_BOARD_KEY],
   // A room out of service leaves the availability, and comes back to it (HU-28).
@@ -32,8 +35,8 @@ export const QUERY_KEYS_BY_EVENT: Record<RealtimeEventType, readonly QueryKey[]>
   ],
   'cleaning_task.changed': [CLEANING_KEY, DAILY_PANEL_KEY, ROOM_BOARD_KEY],
   'maintenance_report.changed': [MAINTENANCE_KEY, ROOM_BOARD_KEY],
-  // EXTENSION POINT (HU-46): the notification bell and its list invalidate their key here.
-  'notification.created': [],
+  // It only reaches the user the notice is for.
+  'notification.created': [NOTIFICATIONS_KEY],
 }
 
 /** Marks stale (and refetches, if on screen) what the event changed. */

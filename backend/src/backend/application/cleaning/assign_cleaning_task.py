@@ -50,8 +50,9 @@ class AssignCleaningTask:
     4. `assigned_to`, `assigned_by` and `assigned_at` are saved and the status becomes `assigned`;
     5. the employee gets the in-app notice «Tarea asignada» and the push channel is told, and the audit log
        records `cleaning_task_assigned` or `cleaning_task_reassigned`.
-    Asking again for the employee who already has the task changes nothing. The `cleaning_task.changed`
-    event is returned and the API publishes it in the same transaction (delivered on commit).
+    Asking again for the employee who already has the task changes nothing. The events are returned and the
+    API publishes them in the same transaction (delivered on commit): `cleaning_task.changed`, and
+    `notification.created` for the employee.
     """
 
     def __init__(
@@ -112,14 +113,19 @@ class AssignCleaningTask:
                 ip_address=command.ip_address,
             )
         )
-        event = RealtimeEvent.cleaning_task_changed(
-            command.hotel_id,
-            task.id,
-            task.room_id,
-            CleaningTaskStatus.ASSIGNED,
-            (task.location_id,),
+        events = (
+            RealtimeEvent.cleaning_task_changed(
+                command.hotel_id,
+                task.id,
+                task.room_id,
+                CleaningTaskStatus.ASSIGNED,
+                (task.location_id,),
+            ),
+            RealtimeEvent.notification_created(
+                command.hotel_id, notification.id, notification.user_id
+            ),
         )
-        return AssignedCleaningTask(await self._card(task.id), (event,))
+        return AssignedCleaningTask(await self._card(task.id), events)
 
     async def _card(self, task_id: int) -> CleaningTaskCard:
         return require_found("cleaning_task", await self._reader.get_task(task_id))

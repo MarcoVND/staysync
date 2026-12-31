@@ -5,7 +5,3 @@ import { PlaceholderPage } from './PlaceholderPage'
 export function ReportsPage() {
   return <PlaceholderPage title="Reportes" description="Ocupación, ingresos y desempeño del hotel." />
 }
-
-export function NotificationsPage() {
-  return <PlaceholderPage title="Notificaciones" description="Avisos para ti." />
-}

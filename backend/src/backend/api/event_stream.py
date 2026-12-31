@@ -11,8 +11,10 @@ CONNECTED_COMMENT = ": connected\n\n"
 
 
 def format_server_sent_event(message: RealtimeMessage) -> str:
-    """`id`, `event` and `data` (one line of JSON, the same object that went through NOTIFY)."""
-    return f"id: {message.id}\nevent: {message.name.value}\ndata: {message.to_json()}\n\n"
+    """`id`, `event` and `data` (one line of JSON, the object that went through NOTIFY, without the recipient)."""
+    return (
+        f"id: {message.id}\nevent: {message.name.value}\ndata: {message.for_client().to_json()}\n\n"
+    )
 
 
 async def stream_events(

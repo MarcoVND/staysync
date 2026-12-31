@@ -14,7 +14,7 @@ from backend.domain.users import User
 from backend.infrastructure.config import Settings, get_settings
 
 # Every role listens (`require_authenticated_role`): what each one receives is decided by its
-# audience (hotel and, for the cleaning staff, location), not by a module.
+# audience (hotel, recipient and, for the cleaning staff, location), not by a module.
 router = APIRouter(tags=["realtime"], dependencies=[Depends(require_authenticated_role())])
 
 
@@ -27,7 +27,8 @@ async def stream_hotel_events(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> StreamingResponse:
     """Server-sent events of the user's hotel: `reservation.changed`, `room.status_changed`,
-    `cleaning_task.changed` and `notification.created`. The cleaning staff only gets those of its location.
+    `cleaning_task.changed`, `maintenance_report.changed` and `notification.created` (only to its
+    recipient). The cleaning staff only gets those of its location.
 
     Needs the `Authorization: Bearer` header, so the browser reads it with `fetch`, not `EventSource`.
     Each event has `id`, `event` and a JSON `data` with `type`, `hotel_id`, `location_ids`, `entity_id`

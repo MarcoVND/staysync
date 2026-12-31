@@ -65,7 +65,7 @@ describe('RealtimeProvider', () => {
     ['room.status_changed', [['rooms'], ['daily-panel'], ['room-board'], ['availability'], ['maintenance']]],
     ['maintenance_report.changed', [['maintenance'], ['room-board']]],
     ['cleaning_task.changed', [['cleaning'], ['daily-panel'], ['room-board']]],
-    ['notification.created', []],
+    ['notification.created', [['notifications']]],
   ])('%s invalidates the queries it changes', async (type, expectedKeys) => {
     const stream = controllableStream()
     const { invalidatedKeys } = renderProvider(() => Promise.resolve(stream.response))

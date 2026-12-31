@@ -142,7 +142,7 @@ export const routes: RouteObject[] = [
           privatePage('/mis-tareas/:id', () => import('../features/cleaning/MyTaskDetailPage')),
           privatePage('/pendientes', () => import('../features/cleaning/PendingTasksPage')),
           privatePage('/reportar-falla', () => import('../features/maintenance/ReportFailurePage')),
-          privatePage('/notificaciones', lazyPlaceholder('NotificationsPage')),
+          privatePage('/notificaciones', () => import('../features/notifications/NotificationsPage')),
           {
             path: ACCOUNT_PATH,
             lazy: () => import('../features/account/AccountPage'),

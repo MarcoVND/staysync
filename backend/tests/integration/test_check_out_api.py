@@ -434,13 +434,19 @@ async def test_check_out_closes_the_stay_and_leaves_the_rooms_dirty_with_a_clean
         row[0]
         for row in await rows(session_factory, "SELECT id FROM cleaning_tasks ORDER BY room_id")
     )
-    assert [(event.name.value, event.entity_id, event.status) for event in publisher.events] == [
+    assert [
+        (event.name.value, event.entity_id, event.status) for event in publisher.events[:5]
+    ] == [
         ("reservation.changed", reservation_id, "completed"),
         ("room.status_changed", rooms.first, "dirty"),
         ("room.status_changed", rooms.second, "dirty"),
         ("cleaning_task.changed", first_task, "pending"),
         ("cleaning_task.changed", second_task, "pending"),
     ]
+    notices = await rows(session_factory, "SELECT id, user_id FROM staff_notifications ORDER BY id")
+    assert [
+        (event.name.value, event.entity_id, event.user_id) for event in publisher.events[5:]
+    ] == [("notification.created", *notice) for notice in notices]
     assert [event.room_id for event in publisher.events if event.room_id] == [
         rooms.first,
         rooms.second,

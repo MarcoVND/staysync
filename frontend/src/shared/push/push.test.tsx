@@ -156,6 +156,10 @@ describe('PushNotificationsCard', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)')
     renderCard()
     expect(screen.getByText(/agrega StaySync a la pantalla de inicio/)).toBeInTheDocument()
+    const steps = screen.getAllByRole('listitem').map((step) => step.textContent)
+    expect(steps).toHaveLength(5)
+    expect(steps[0]).toContain('Safari')
+    expect(steps[2]).toContain('Agregar a inicio')
   })
 })
 

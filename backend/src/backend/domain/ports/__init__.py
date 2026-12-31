@@ -17,6 +17,7 @@ from backend.domain.ports.jobs import (
     JobScheduler,
     LeadershipLock,
 )
+from backend.domain.ports.notifications import NotificationInbox
 from backend.domain.ports.platform import (
     PlatformAuthTokenRepository,
     PlatformUserRepository,
@@ -123,6 +124,7 @@ __all__ = [
     "MaintenanceReportCatalog",
     "MaintenanceReportReader",
     "MaintenanceReportRepository",
+    "NotificationInbox",
     "PasswordHasher",
     "PhotoProcessor",
     "PushDeliveryRepository",

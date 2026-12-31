@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from backend.application.maintenance.staged_photos import StagedMaintenancePhotos
 from backend.application.shared.require_found import require_found
 from backend.domain.audit import AuditActor, AuditEntry
+from backend.domain.cleaning import StaffNotification
 from backend.domain.enums import MaintenanceStatus, RoomStatus
 from backend.domain.maintenance import (
     MaintenanceReport,
@@ -49,6 +50,7 @@ class ManagerNotifier:
     """Tells the active managers of the hotel that a failure was reported: the in-app notice and the push.
 
     DECISION: a manager who reports a failure themselves is not told about it.
+    It returns the notices, for the events of the operation.
     """
 
     def __init__(
@@ -62,8 +64,14 @@ class ManagerNotifier:
         self._push = push
 
     async def notify(
-        self, room: MaintenanceRoom, description: str, blocks_room: bool, reported_by: int
-    ) -> None:
+        self,
+        report_id: int,
+        room: MaintenanceRoom,
+        description: str,
+        blocks_room: bool,
+        reported_by: int,
+    ) -> list[StaffNotification]:
+        notified: list[StaffNotification] = []
         managers = await self._users.list_page(
             UserFilters(role=UserRole.MANAGER, status=UserStatus.ACTIVE),
             PageRequest(page_size=MAX_PAGE_SIZE),
@@ -72,9 +80,13 @@ class ManagerNotifier:
             if manager.id == reported_by:
                 continue
             notification = await self._notifications.add(
-                maintenance_reported_notification(manager.id, room, description, blocks_room)
+                maintenance_reported_notification(
+                    manager.id, report_id, room, description, blocks_room
+                )
             )
             await self._push.send(notification)
+            notified.append(notification)
+        return notified
 
 
 class ReportFailure:
@@ -127,7 +139,9 @@ class ReportFailure:
         room_status = RoomStatus.OUT_OF_SERVICE if command.blocks_room else room.status
         if room_status is not room.status:
             await self._reports.set_room_status(room.id, room_status)
-        await self._managers.notify(room, description, command.blocks_room, command.reported_by)
+        notified = await self._managers.notify(
+            report_id, room, description, command.blocks_room, command.reported_by
+        )
         await self._audit_log.record(
             AuditEntry.of_change(
                 actor=AuditActor.hotel_user(command.reported_by),
@@ -155,5 +169,9 @@ class ReportFailure:
             events.append(
                 RealtimeEvent.room_status_changed(command.hotel_id, room.id, room_status, locations)
             )
+        events.extend(
+            RealtimeEvent.notification_created(command.hotel_id, notice.id, notice.user_id)
+            for notice in notified
+        )
         report = require_found("maintenance_report", await self._catalog.get(report_id))
         return ChangedMaintenanceReport(report, tuple(events))
