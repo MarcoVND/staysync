@@ -36,6 +36,9 @@ class PlatformHotelRepository(ABC):
     async def slug_exists(self, slug: str) -> bool: ...
 
     @abstractmethod
+    async def set_status(self, hotel_id: int, status: HotelStatus) -> HotelRecord: ...
+
+    @abstractmethod
     async def set_initial_values(
         self, hotel_id: int, status: HotelStatus, contact: HotelContact
     ) -> HotelRecord:

@@ -8,6 +8,7 @@ from backend.domain.hotels import (
     MAX_HOTEL_CONTACT_EMAIL_LENGTH,
     MAX_HOTEL_CONTACT_PHONE_LENGTH,
     MAX_HOTEL_NAME_LENGTH,
+    MAX_STATUS_REASON_LENGTH,
     HotelDetail,
     HotelManager,
     HotelRecord,
@@ -153,3 +154,15 @@ class CreatePlatformHotelRequest(BaseModel):
     )
     manager_full_name: str = Field(max_length=200)
     manager_email: str = Field(max_length=200)
+
+
+class HotelStatusChangeRequest(BaseModel):
+    """Suspend or reactivate: the reason goes to the platform log (required to suspend)."""
+
+    reason: str | None = Field(default=None, max_length=MAX_STATUS_REASON_LENGTH + _INPUT_SLACK)
+
+
+class CancelHotelRequest(HotelStatusChangeRequest):
+    """Cancelling also asks to type the hotel's slug as confirmation."""
+
+    confirmation: str | None = Field(default=None, max_length=100)

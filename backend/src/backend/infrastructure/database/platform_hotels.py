@@ -117,6 +117,18 @@ class SqlAlchemyPlatformHotelRepository(PlatformHotelRepository):
         ).scalar_one()
         return _to_record(model)
 
+    async def set_status(self, hotel_id: int, status: HotelStatus) -> HotelRecord:
+        model = (
+            await self._session.execute(
+                update(HotelModel)
+                .where(HotelModel.id == hotel_id)
+                .values(status=status)
+                .returning(HotelModel)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        return _to_record(model)
+
     async def slug_exists(self, slug: str) -> bool:
         found = await self._session.execute(select(HotelModel.id).where(HotelModel.slug == slug))
         return found.first() is not None

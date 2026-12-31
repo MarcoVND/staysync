@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from backend.api.platform_dependencies import (
     CurrentPlatformSession,
+    get_change_hotel_status,
     get_create_hotel_with_manager,
     get_get_hotel_detail,
     get_list_hotels,
@@ -12,13 +13,17 @@ from backend.api.platform_dependencies import (
     require_platform_module,
 )
 from backend.api.schemas.platform_hotels import (
+    CancelHotelRequest,
     CreatePlatformHotelRequest,
+    HotelStatusChangeRequest,
     PlatformHotelDetailResponse,
     PlatformHotelPageResponse,
     UpdatePlatformHotelRequest,
 )
 from backend.application.platform_auth import RequestOrigin
 from backend.application.platform_hotels import (
+    ChangeHotelStatus,
+    ChangeHotelStatusCommand,
     CreateHotelCommand,
     CreateHotelWithManager,
     GetHotelDetail,
@@ -113,3 +118,81 @@ async def update_hotel(
         )
     )
     return PlatformHotelDetailResponse.from_detail(detail)
+
+
+ChangeStatus = Annotated[ChangeHotelStatus, Depends(get_change_hotel_status)]
+Origin = Annotated[RequestOrigin, Depends(get_request_origin)]
+_LIFECYCLE = [Depends(require_platform_module(PlatformModule.HOTEL_LIFECYCLE))]
+
+
+@router.post(
+    "/{hotel_id}/suspender", response_model=PlatformHotelDetailResponse, dependencies=_LIFECYCLE
+)
+async def suspend_hotel(
+    hotel_id: int,
+    body: HotelStatusChangeRequest,
+    authenticated: CurrentPlatformSession,
+    change: ChangeStatus,
+    origin: Origin,
+) -> PlatformHotelDetailResponse:
+    return await _change_status(
+        change,
+        ChangeHotelStatusCommand(
+            hotel_id=hotel_id,
+            target=HotelStatus.SUSPENDED,
+            platform_user_id=authenticated.user.id,
+            reason=body.reason,
+            ip_address=origin.ip_address,
+        ),
+    )
+
+
+@router.post(
+    "/{hotel_id}/reactivar", response_model=PlatformHotelDetailResponse, dependencies=_LIFECYCLE
+)
+async def reactivate_hotel(
+    hotel_id: int,
+    body: HotelStatusChangeRequest,
+    authenticated: CurrentPlatformSession,
+    change: ChangeStatus,
+    origin: Origin,
+) -> PlatformHotelDetailResponse:
+    return await _change_status(
+        change,
+        ChangeHotelStatusCommand(
+            hotel_id=hotel_id,
+            target=HotelStatus.ACTIVE,
+            platform_user_id=authenticated.user.id,
+            reason=body.reason,
+            ip_address=origin.ip_address,
+        ),
+    )
+
+
+@router.post(
+    "/{hotel_id}/cancelar", response_model=PlatformHotelDetailResponse, dependencies=_LIFECYCLE
+)
+async def cancel_hotel(
+    hotel_id: int,
+    body: CancelHotelRequest,
+    authenticated: CurrentPlatformSession,
+    change: ChangeStatus,
+    origin: Origin,
+) -> PlatformHotelDetailResponse:
+    return await _change_status(
+        change,
+        ChangeHotelStatusCommand(
+            hotel_id=hotel_id,
+            target=HotelStatus.CANCELLED,
+            platform_user_id=authenticated.user.id,
+            reason=body.reason,
+            confirmation=body.confirmation,
+            ip_address=origin.ip_address,
+        ),
+    )
+
+
+async def _change_status(
+    change: ChangeHotelStatus, command: ChangeHotelStatusCommand
+) -> PlatformHotelDetailResponse:
+    return PlatformHotelDetailResponse.from_detail(await change.execute(command))

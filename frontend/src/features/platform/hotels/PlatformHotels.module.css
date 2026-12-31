@@ -143,3 +143,9 @@
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
 }
+
+.statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
