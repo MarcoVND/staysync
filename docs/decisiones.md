@@ -174,6 +174,12 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Origen:** PR #152. El workflow se lee desde `main`: un cambio a `promote.yml` funciona hasta que llega a `main`.
 - **Alternativa descartada:** promover `main` automáticamente (cada historia llegaría directo a producción y `testing` no serviría para revisar) y usar `GITHUB_TOKEN` (no puede saltarse un ruleset).
 
+### El CI corre solo con push, nunca por pull request
+- **Decisión:** `ci.yml` se dispara con cada push a cualquier rama salvo `testing`, y no con `pull_request`. Un PR muestra los checks del último push de su rama (el mismo commit), y con eso cumple el ruleset de `develop`.
+- **Razón:** antes, cada push a una rama con PR abierto corría el CI dos veces (push y pull request), y el job del backend tarda más de 10 minutos. `testing` se omite porque solo recibe commits que ya pasaron el CI en `develop`.
+- **Consecuencia:** un PR desde un fork no tendría checks (su push ocurre en otro repositorio); habría que integrarlo con `--admin` después de revisarlo.
+- **Origen:** pedido del responsable, 30 de diciembre de 2026.
+
 ## Dependencias y puntos de extensión pendientes
 
 Lo que ya dejó preparado el código para las historias que faltan. Los demás detalles de cada historia están en su issue (`gh issue view N`).

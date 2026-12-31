@@ -1,9 +1,11 @@
 name: CI
 
+# Only on push. A pull request reuses the checks of its branch's last push (same commit), which is
+# what the ruleset of `develop` requires. `testing` is skipped: the promotion only fast-forwards it
+# to a commit whose CI already passed on `develop`.
 on:
   push:
-    branches: [main, develop]
-  pull_request:
+    branches-ignore: [testing]
 
 permissions:
   contents: read
