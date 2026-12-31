@@ -42,7 +42,10 @@ from backend.application.platform_hotels import (
     CreateHotelWithManager,
     GetHotelDetail,
     HotelDetailLoader,
+    InviteManager,
     ListHotels,
+    ManagerOnboarding,
+    ResendManagerInvitation,
     UpdateHotel,
 )
 from backend.application.platform_mfa import (
@@ -349,18 +352,15 @@ def get_change_hotel_status(
     return ChangeHotelStatus(hotels, audit_log, loader)
 
 
-def get_create_hotel_with_manager(
+def get_platform_account_setup_invitation(
     session: PlatformDbSession,
-    hotels: Hotels,
-    audit_log: AuditLog,
-    loader: DetailLoader,
     token_generator: Annotated[TokenGenerator, Depends(get_token_generator)],
     token_hasher: TokenHasherDependency,
     clock: ClockDependency,
     settings: SettingsDependency,
-) -> CreateHotelWithManager:
-    """Everything on the request's transaction of `staysync_platform`: it is all or nothing."""
-    invitation = AccountSetupInvitation(
+) -> AccountSetupInvitation:
+    """On the request's transaction of `staysync_platform`, under the context of the hotel."""
+    return AccountSetupInvitation(
         SqlAlchemyAuthTokenRepository(session),
         token_generator,
         token_hasher,
@@ -371,9 +371,51 @@ def get_create_hotel_with_manager(
             token_lifetime=settings.account_setup_token_lifetime,
         ),
     )
+
+
+Invitation = Annotated[AccountSetupInvitation, Depends(get_platform_account_setup_invitation)]
+
+
+def get_manager_onboarding(session: PlatformDbSession, invitation: Invitation) -> ManagerOnboarding:
+    return ManagerOnboarding(
+        PostgresTenantContext(session),
+        SqlAlchemyUserRepository(session),
+        invitation,
+        SqlAlchemyAuditLog(session),
+    )
+
+
+Onboarding = Annotated[ManagerOnboarding, Depends(get_manager_onboarding)]
+
+
+def get_create_hotel_with_manager(
+    session: PlatformDbSession,
+    hotels: Hotels,
+    onboarding: Onboarding,
+    audit_log: AuditLog,
+    loader: DetailLoader,
+) -> CreateHotelWithManager:
+    """Everything on the request's transaction of `staysync_platform`: it is all or nothing."""
     return CreateHotelWithManager(
+        hotels, SqlAlchemyHotelRepository(session), onboarding, audit_log, loader
+    )
+
+
+def get_invite_manager(
+    hotels: Hotels, onboarding: Onboarding, audit_log: AuditLog, loader: DetailLoader
+) -> InviteManager:
+    return InviteManager(hotels, onboarding, audit_log, loader)
+
+
+def get_resend_manager_invitation(
+    session: PlatformDbSession,
+    hotels: Hotels,
+    invitation: Invitation,
+    audit_log: AuditLog,
+    loader: DetailLoader,
+) -> ResendManagerInvitation:
+    return ResendManagerInvitation(
         hotels,
-        SqlAlchemyHotelRepository(session),
         PostgresTenantContext(session),
         SqlAlchemyUserRepository(session),
         invitation,

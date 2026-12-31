@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Building2, Pencil } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Building2, Pencil, Send, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -13,15 +13,18 @@ import {
   PageState,
   StatusBadge,
   type UserStatus,
+  useToast,
 } from '../../../shared/design-system'
 import { formatDate, formatDateTime } from '../../../shared/format'
 import { EditHotelPanel } from './EditHotelPanel'
 import { HotelStatusDialog } from './HotelStatusDialog'
+import { InviteManagerDialog } from './InviteManagerDialog'
 import { STATUS_ACTION_COPY, statusActions } from './hotel-lifecycle'
 import { NO_CONTACT, PANEL_TIME_ZONE } from './hotel-format'
 import { actionLabel, AUTOMATIC_ACTOR, changeLines } from './hotel-history'
 import {
   fetchPlatformHotel,
+  resendPlatformManagerInvitation,
   platformHotelsQueryKeys,
   type HotelManager,
   type HotelStatusAction,
@@ -100,7 +103,11 @@ export function Component() {
             <div className={styles.sections}>
               <HotelData hotel={detail} />
               {canEdit && <ServiceStatus hotel={detail} onAction={setStatusAction} />}
-              <Managers managers={detail.managers} />
+              <Managers
+                hotel={detail}
+                canResend={session !== null && panelCan(session.user.role, 'manager_invitations')}
+                canInvite={canEdit}
+              />
               <History hotel={detail} />
             </div>
             {canEdit && <EditHotelPanel hotel={detail} open={isEditing} onOpenChange={setIsEditing} />}
@@ -181,30 +188,101 @@ function HotelData({ hotel }: { hotel: PlatformHotelDetail }) {
   )
 }
 
-function Managers({ managers }: { managers: HotelManager[] }) {
+interface ManagersProps {
+  hotel: PlatformHotelDetail
+  /** Support and super admin: a new link for a manager who has not defined a password. */
+  canResend: boolean
+  /** Super admin only: another manager for the hotel. */
+  canInvite: boolean
+}
+
+function Managers({ hotel, canResend, canInvite }: ManagersProps) {
+  const queryClient = useQueryClient()
+  const { notify } = useToast()
+  const [isInviting, setIsInviting] = useState(false)
+  // A cancelled hotel no longer operates: nobody is invited to it again.
+  const isOpen = hotel.status !== 'cancelled'
+  const resend = useMutation({
+    mutationFn: (manager: HotelManager) => resendPlatformManagerInvitation(hotel.id, manager.id),
+    onSuccess: (saved, manager) => {
+      notify({ title: `Invitación reenviada a ${manager.email}`, tone: 'success' })
+      queryClient.setQueryData(platformHotelsQueryKeys.detail(hotel.id), saved)
+    },
+    onError: (error) => {
+      notify({
+        title: 'No se pudo reenviar la invitación',
+        description:
+          error instanceof ApiError && error.status < 500
+            ? error.message
+            : 'Revisa tu conexión e inténtalo de nuevo.',
+        tone: 'danger',
+      })
+      void queryClient.invalidateQueries({ queryKey: platformHotelsQueryKeys.detail(hotel.id) })
+    },
+  })
+  const { managers } = hotel
+
   return (
     <Card>
-      <CardHeader title="Gerentes" description="Las personas a quienes contactar en el hotel." />
+      <CardHeader
+        title="Gerentes"
+        description="Las personas a quienes contactar en el hotel."
+        actions={
+          canInvite &&
+          isOpen && (
+            <Button
+              variant="secondary"
+              icon={UserPlus}
+              onClick={() => {
+                setIsInviting(true)
+              }}
+            >
+              Invitar gerente
+            </Button>
+          )
+        }
+      />
       {managers.length === 0 ? (
         <p className={styles.emptyText}>Este hotel aún no tiene gerentes.</p>
       ) : (
         <ul className={styles.list}>
-          {managers.map((manager) => (
-            <li key={manager.id} className={styles.listItem}>
-              <div className={styles.listMain}>
-                <p className={styles.listTitle}>{manager.full_name}</p>
-                <p className={styles.listMeta}>{manager.email}</p>
-                <p className={styles.listMeta}>
-                  {manager.last_login_at
-                    ? `Último acceso: ${formatDateTime(manager.last_login_at, PANEL_TIME_ZONE)}`
-                    : NEVER_LOGGED_IN}
-                </p>
-              </div>
-              <StatusBadge kind="user" status={managerStatus(manager)} />
-            </li>
-          ))}
+          {managers.map((manager) => {
+            const status = managerStatus(manager)
+            return (
+              <li key={manager.id} className={styles.listItem}>
+                <div className={styles.listMain}>
+                  <p className={styles.listTitle}>{manager.full_name}</p>
+                  <p className={styles.listMeta}>{manager.email}</p>
+                  <p className={styles.listMeta}>
+                    {manager.last_login_at
+                      ? `Último acceso: ${formatDateTime(manager.last_login_at, PANEL_TIME_ZONE)}`
+                      : NEVER_LOGGED_IN}
+                  </p>
+                </div>
+                <div className={styles.listAside}>
+                  <StatusBadge kind="user" status={status} />
+                  {canResend && isOpen && status === 'pending_activation' && (
+                    <Button
+                      variant="ghost"
+                      icon={Send}
+                      requiresConnection
+                      loading={resend.isPending && resend.variables.id === manager.id}
+                      disabled={resend.isPending}
+                      aria-label={`Reenviar invitación a ${manager.full_name}`}
+                      onClick={() => {
+                        resend.mutate(manager)
+                      }}
+                    >
+                      Reenviar invitación
+                    </Button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
+      {canInvite && <InviteManagerDialog hotel={hotel} open={isInviting} onOpenChange={setIsInviting} />}
     </Card>
   )
 }

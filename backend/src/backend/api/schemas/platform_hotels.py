@@ -166,3 +166,10 @@ class CancelHotelRequest(HotelStatusChangeRequest):
     """Cancelling also asks to type the hotel's slug as confirmation."""
 
     confirmation: str | None = Field(default=None, max_length=100)
+
+
+class InviteManagerRequest(BaseModel):
+    """Another manager for the hotel (HU-41): same rules as a user created by a manager (HU-03)."""
+
+    full_name: str = Field(max_length=200)
+    email: str = Field(max_length=200)

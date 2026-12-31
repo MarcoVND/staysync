@@ -23,6 +23,8 @@ const FIELD_LABELS: Record<string, string> = {
   contact_email: 'Correo de contacto',
   contact_phone: 'Teléfono de contacto',
   reason: 'Motivo',
+  full_name: 'Gerente',
+  email: 'Correo del gerente',
 }
 
 const EMPTY_VALUE = 'vacío'

@@ -195,4 +195,80 @@ describe('PlatformHotelDetailPage', () => {
     expect(await screen.findByText('Solo se puede reactivar un hotel suspendido')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
+
+  it('lets support resend the link to a manager who has not defined a password', async () => {
+    const calls = stubApi({
+      [DETAIL]: () => jsonResponse(200, hotelDetail()),
+      [`POST ${HOTELS}/7/gerentes/2/reenviar-invitacion`]: () => jsonResponse(200, hotelDetail()),
+    })
+    const user = renderPage('support')
+    await screen.findByRole('heading', { level: 1, name: 'Hotel Real del Gorrión' })
+    // Only Beto is pending; support cannot invite another manager.
+    expect(screen.getAllByRole('button', { name: /Reenviar invitación/ })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Invitar gerente' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reenviar invitación a Beto Ruiz' }))
+    expect(await screen.findByText('Invitación reenviada a beto@gorrion.mx')).toBeInTheDocument()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('lets a super admin invite another manager, with the errors next to their field', async () => {
+    let detail = hotelDetail()
+    let calls: ReturnType<typeof stubApi> = []
+    calls = stubApi({
+      [DETAIL]: () => jsonResponse(200, detail),
+      [`POST ${HOTELS}/7/gerentes`]: () => {
+        const sent = calls.at(-1)?.body as { email: string }
+        if (sent.email === 'ana@gorrion.mx') {
+          return jsonResponse(
+            409,
+            errorBody('email_unavailable', 'Este correo ya está en uso en StaySync. Usa otro correo.', {
+              email: ['Este correo ya está en uso en StaySync. Usa otro correo.'],
+            }),
+          )
+        }
+        detail = hotelDetail({
+          managers: [
+            ...hotelDetail().managers,
+            {
+              id: 3,
+              full_name: 'Lucía Pérez',
+              email: 'lucia@gorrion.mx',
+              is_active: true,
+              last_login_at: null,
+              has_password: false,
+            },
+          ],
+        })
+        return jsonResponse(201, detail)
+      },
+    })
+    const user = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Invitar gerente' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Invitar gerente' })
+    await user.type(within(dialog).getByRole('textbox', { name: /Nombre completo/ }), 'Lucía Pérez')
+    await user.type(within(dialog).getByRole('textbox', { name: /Correo electrónico/ }), 'ana@gorrion.mx')
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }))
+    expect(
+      await within(dialog).findByText('Este correo ya está en uso en StaySync. Usa otro correo.'),
+    ).toBeInTheDocument()
+
+    await user.clear(within(dialog).getByRole('textbox', { name: /Correo electrónico/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: /Correo electrónico/ }), 'lucia@gorrion.mx')
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }))
+    expect(await screen.findByText('Invitación enviada a lucia@gorrion.mx')).toBeInTheDocument()
+    expect(screen.getByText('Lucía Pérez')).toBeInTheDocument()
+    expect(calls.filter((call) => call.method === 'POST').at(-1)?.body).toEqual({
+      full_name: 'Lucía Pérez',
+      email: 'lucia@gorrion.mx',
+    })
+  })
+
+  it('offers no invitations for a cancelled hotel', async () => {
+    stubApi({ [DETAIL]: () => jsonResponse(200, hotelDetail({ status: 'cancelled' })) })
+    renderPage()
+    await screen.findByRole('heading', { level: 1, name: 'Hotel Real del Gorrión' })
+    expect(screen.queryByRole('button', { name: 'Invitar gerente' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reenviar invitación/ })).not.toBeInTheDocument()
+  })
 })

@@ -152,6 +152,11 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** `PATCH /api/plataforma/hoteles/{id}` usa el módulo `hotel_lifecycle` (solo super admin); soporte solo consulta. El identificador (`slug`) no se acepta en la edición.
 - **Origen:** HU-39.
 
+### Las invitaciones a gerentes desde el panel comparten el alta de HU-38
+- **Decisión:** `ManagerOnboarding` (`application/platform_hotels/manager_onboarding.py`) agrega al gerente sin contraseña, emite su enlace, encola el correo y registra `user_created` en la bitácora del hotel con el miembro de StaySync como autor. Lo usan el alta de hotel (HU-38) y la invitación de otro gerente (HU-41). El reenvío reutiliza `AccountSetupInvitation`, que invalida los enlaces anteriores.
+- **Consecuencia:** reenviar pide el módulo `manager_invitations` (soporte y super admin); invitar a otro gerente pide `hotel_lifecycle` (solo super admin). Un hotel cancelado no recibe gerentes nuevos ni reenvíos (409 `hotel_cancelled`); uno suspendido sí, para dejarlo listo antes de reactivarlo. Nadie del equipo ve ni define contraseñas.
+- **Origen:** HU-41.
+
 ### Suspender o cancelar un hotel solo cambia su estado
 - **Decisión:** las acciones de HU-40 cambian `hotels.status` y escriben en la bitácora de plataforma; no tocan sesiones, usuarios ni datos. El efecto sale de lo que ya existía: cada petición revisa el estado del hotel (TEC-04), el refresh lo rechaza, el flujo de eventos en tiempo real termina cuando vence el token de acceso (15 minutos como máximo) y no se puede reconectar, y las tareas programadas y el envío de correos solo recorren `jobs_active_hotels()` (TEC-10).
 - **Consecuencia:** reactivar devuelve el acceso con las mismas cuentas y sesiones que no hayan vencido. Reactivar deja el hotel en `active`, aunque antes estuviera en prueba. Cancelar es definitivo y pide escribir el identificador.
