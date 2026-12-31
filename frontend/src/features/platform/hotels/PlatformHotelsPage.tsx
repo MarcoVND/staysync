@@ -1,9 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Building2 } from 'lucide-react'
+import { Building2, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
+import { panelCan, panelSessionStore, useSession } from '../../../shared/auth'
 import {
+  ButtonLink,
   FormField,
   PageHeader,
   PageState,
@@ -62,6 +64,8 @@ const COLUMNS: TableColumn<PlatformHotel>[] = [
 
 /** `/admin/hoteles`: the client hotels of StaySync, searched by name or identifier and filtered by status. */
 export function Component() {
+  const session = useSession(panelSessionStore)
+  const canCreate = session !== null && panelCan(session.user.role, 'hotel_lifecycle')
   const [text, setText] = useState('')
   const search = useDebouncedValue(text.trim(), SEARCH_DELAY_MS)
   const [status, setStatus] = useState<HotelStatus | ''>('')
@@ -86,7 +90,18 @@ export function Component() {
 
   return (
     <>
-      <PageHeader title="Hoteles" description="Los hoteles clientes de StaySync." />
+      <PageHeader
+        title="Hoteles"
+        description="Los hoteles clientes de StaySync."
+        actions={
+          canCreate && (
+            <ButtonLink to="/admin/hoteles/nuevo">
+              <Plus size={18} aria-hidden="true" />
+              Nuevo hotel
+            </ButtonLink>
+          )
+        }
+      />
       <div className={styles.filters} role="search">
         <div className={styles.search}>
           <FormField label="Buscar">

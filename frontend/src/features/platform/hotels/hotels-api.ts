@@ -89,3 +89,19 @@ export function updatePlatformHotel(hotelId: number, input: HotelUpdateInput): P
     body: input,
   })
 }
+
+/** `POST /api/plataforma/hoteles`: the hotel and its first manager, created together or not at all. */
+export interface NewHotelInput {
+  name: string
+  slug: string
+  timezone: string
+  status: 'trial' | 'active'
+  contact_email: string | null
+  contact_phone: string | null
+  manager_full_name: string
+  manager_email: string
+}
+
+export function createPlatformHotel(input: NewHotelInput): Promise<PlatformHotelDetail> {
+  return panelClient.request<PlatformHotelDetail>('/plataforma/hoteles', { method: 'POST', body: input })
+}

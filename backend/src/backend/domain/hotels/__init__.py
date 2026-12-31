@@ -7,6 +7,7 @@ from backend.domain.hotels.hotel import (
 )
 from backend.domain.hotels.platform_hotels import (
     HOTEL_HISTORY_LIMIT,
+    INITIAL_HOTEL_STATUSES,
     MAX_HOTEL_CONTACT_EMAIL_LENGTH,
     MAX_HOTEL_CONTACT_PHONE_LENGTH,
     MAX_HOTEL_NAME_LENGTH,
@@ -21,6 +22,7 @@ from backend.domain.hotels.platform_hotels import (
 
 __all__ = [
     "HOTEL_HISTORY_LIMIT",
+    "INITIAL_HOTEL_STATUSES",
     "MAX_HOTEL_CONTACT_EMAIL_LENGTH",
     "MAX_HOTEL_CONTACT_PHONE_LENGTH",
     "MAX_HOTEL_NAME_LENGTH",

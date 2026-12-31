@@ -123,3 +123,23 @@
     align-items: baseline;
   }
 }
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.summary {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.summary .details {
+  margin-top: var(--space-2);
+}
+
+.summaryTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}

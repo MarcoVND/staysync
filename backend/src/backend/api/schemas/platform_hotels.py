@@ -136,3 +136,20 @@ class UpdatePlatformHotelRequest(BaseModel):
     def sent_contact(self, field: str) -> str | None | Unset:
         """A contact field the client sent; `null` or empty clears it."""
         return getattr(self, field) if field in self.model_fields_set else UNSET
+
+
+class CreatePlatformHotelRequest(BaseModel):
+    """A new client hotel and its first manager (HU-38). The use case gives each field its message."""
+
+    name: str = Field(max_length=MAX_HOTEL_NAME_LENGTH + _INPUT_SLACK)
+    slug: str = Field(max_length=100)
+    timezone: str = Field(max_length=100)
+    status: HotelStatus = HotelStatus.TRIAL
+    contact_email: str | None = Field(
+        default=None, max_length=MAX_HOTEL_CONTACT_EMAIL_LENGTH + _INPUT_SLACK
+    )
+    contact_phone: str | None = Field(
+        default=None, max_length=MAX_HOTEL_CONTACT_PHONE_LENGTH + _INPUT_SLACK
+    )
+    manager_full_name: str = Field(max_length=200)
+    manager_email: str = Field(max_length=200)

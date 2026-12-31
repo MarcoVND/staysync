@@ -1,3 +1,4 @@
+import { HOTEL_STATUS_APPEARANCE, type HotelStatus } from '../../../shared/design-system'
 import type { PlatformLogEntry } from './hotels-api'
 
 /** Spanish names of the platform log actions about a hotel; an unknown one is shown as it comes. */
@@ -18,6 +19,8 @@ const FIELD_LABELS: Record<string, string> = {
   contact_email: 'Correo de contacto',
   contact_phone: 'Teléfono de contacto',
   status: 'Estado',
+  slug: 'Identificador',
+  timezone: 'Zona horaria',
 }
 
 const EMPTY_VALUE = 'vacío'
@@ -27,16 +30,33 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action
 }
 
-function valueText(value: unknown): string {
-  if (value === null || value === undefined || value === '') return EMPTY_VALUE
+function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === ''
+}
+
+function valueText(field: string, value: unknown): string {
+  if (isEmpty(value)) return EMPTY_VALUE
+  if (field === 'status' && typeof value === 'string' && value in HOTEL_STATUS_APPEARANCE) {
+    return HOTEL_STATUS_APPEARANCE[value as HotelStatus].label
+  }
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
-/** «Nombre: Hotel A → Hotel B», one line per changed field the panel knows how to name. */
+/**
+ * «Nombre: Hotel A → Hotel B», one line per changed field the panel knows how to name. An entry
+ * without previous values (the creation of the hotel) lists only the fields it set: «Estado: Prueba».
+ */
 export function changeLines(entry: PlatformLogEntry): string[] {
   const after = entry.new_values ?? {}
-  const before = entry.old_values ?? {}
-  return Object.keys(after)
-    .filter((field) => field in FIELD_LABELS)
-    .map((field) => `${FIELD_LABELS[field]}: ${valueText(before[field])} → ${valueText(after[field])}`)
+  const before = entry.old_values
+  const fields = Object.keys(after).filter((field) => field in FIELD_LABELS)
+  if (before === null || before === undefined) {
+    return fields
+      .filter((field) => !isEmpty(after[field]))
+      .map((field) => `${FIELD_LABELS[field]}: ${valueText(field, after[field])}`)
+  }
+  return fields.map(
+    (field) =>
+      `${FIELD_LABELS[field]}: ${valueText(field, before[field])} → ${valueText(field, after[field])}`,
+  )
 }

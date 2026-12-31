@@ -21,6 +21,7 @@ from backend.api.dependencies import (
     get_dummy_password_hash,
     get_password_hasher,
     get_platform_session_factory,
+    get_token_generator,
     get_token_hasher,
     get_token_service,
     get_user_agent,
@@ -37,6 +38,7 @@ from backend.application.platform_auth import (
     VerifyLoginCode,
 )
 from backend.application.platform_hotels import (
+    CreateHotelWithManager,
     GetHotelDetail,
     HotelDetailLoader,
     ListHotels,
@@ -52,6 +54,10 @@ from backend.application.platform_mfa import (
 )
 from backend.application.platform_passwords import PlatformAuthTokenResolver, SetPlatformPassword
 from backend.application.sessions import RevokeAllSessions, SessionFamily, SessionLifecycle
+from backend.application.users.account_setup_invitation import (
+    AccountSetupInvitation,
+    AccountSetupPolicy,
+)
 from backend.domain.access import PLATFORM_ROLE_ACCESS, PlatformModule
 from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
 from backend.domain.platform_users import PlatformUser
@@ -66,13 +72,16 @@ from backend.domain.ports import (
     PlatformSessionRepository,
     PlatformUserRepository,
     SecretCipher,
+    TokenGenerator,
     TokenHasher,
     TokenService,
     TotpService,
 )
 from backend.domain.tokens import TokenType
 from backend.infrastructure.config import Settings, get_settings
-from backend.infrastructure.database.audit import SqlAlchemyPlatformAuditLog
+from backend.infrastructure.database.audit import SqlAlchemyAuditLog, SqlAlchemyPlatformAuditLog
+from backend.infrastructure.database.auth_tokens import SqlAlchemyAuthTokenRepository
+from backend.infrastructure.database.email_queue import SqlAlchemyEmailQueue
 from backend.infrastructure.database.login_attempt_repository import (
     SqlAlchemyLoginAttemptRepository,
 )
@@ -87,9 +96,14 @@ from backend.infrastructure.database.platform_hotels import (
 from backend.infrastructure.database.platform_user_repository import (
     SqlAlchemyPlatformUserRepository,
 )
+from backend.infrastructure.database.repositories import (
+    SqlAlchemyHotelRepository,
+    SqlAlchemyUserRepository,
+)
 from backend.infrastructure.database.session_repositories import (
     SqlAlchemyPlatformSessionRepository,
 )
+from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from backend.infrastructure.security import FernetSecretCipher, PyotpTotpService
 
 PlatformSessionFactory = Annotated[
@@ -326,6 +340,40 @@ def get_get_hotel_detail(hotels: Hotels, loader: DetailLoader) -> GetHotelDetail
 
 def get_update_hotel(hotels: Hotels, audit_log: AuditLog, loader: DetailLoader) -> UpdateHotel:
     return UpdateHotel(hotels, audit_log, loader)
+
+
+def get_create_hotel_with_manager(
+    session: PlatformDbSession,
+    hotels: Hotels,
+    audit_log: AuditLog,
+    loader: DetailLoader,
+    token_generator: Annotated[TokenGenerator, Depends(get_token_generator)],
+    token_hasher: TokenHasherDependency,
+    clock: ClockDependency,
+    settings: SettingsDependency,
+) -> CreateHotelWithManager:
+    """Everything on the request's transaction of `staysync_platform`: it is all or nothing."""
+    invitation = AccountSetupInvitation(
+        SqlAlchemyAuthTokenRepository(session),
+        token_generator,
+        token_hasher,
+        SqlAlchemyEmailQueue(session),
+        clock,
+        AccountSetupPolicy(
+            public_app_url=settings.require_public_app_url(),
+            token_lifetime=settings.account_setup_token_lifetime,
+        ),
+    )
+    return CreateHotelWithManager(
+        hotels,
+        SqlAlchemyHotelRepository(session),
+        PostgresTenantContext(session),
+        SqlAlchemyUserRepository(session),
+        invitation,
+        audit_log,
+        SqlAlchemyAuditLog(session),
+        loader,
+    )
 
 
 def get_platform_refresh_cookie(settings: SettingsDependency) -> RefreshCookie:

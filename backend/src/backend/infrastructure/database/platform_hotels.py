@@ -7,6 +7,7 @@ without a hotel context. Only the managers need one, set for that read and clear
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.domain.enums import HotelStatus
 from backend.domain.guests.search import search_terms
 from backend.domain.hotels import (
     HotelContact,
@@ -109,6 +110,29 @@ class SqlAlchemyPlatformHotelRepository(PlatformHotelRepository):
                     contact_email=contact.contact_email,
                     contact_phone=contact.contact_phone,
                     updated_at=func.now(),
+                )
+                .returning(HotelModel)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        return _to_record(model)
+
+    async def slug_exists(self, slug: str) -> bool:
+        found = await self._session.execute(select(HotelModel.id).where(HotelModel.slug == slug))
+        return found.first() is not None
+
+    async def set_initial_values(
+        self, hotel_id: int, status: HotelStatus, contact: HotelContact
+    ) -> HotelRecord:
+        model = (
+            await self._session.execute(
+                update(HotelModel)
+                .where(HotelModel.id == hotel_id)
+                .values(
+                    status=status,
+                    name=contact.name,
+                    contact_email=contact.contact_email,
+                    contact_phone=contact.contact_phone,
                 )
                 .returning(HotelModel)
                 .execution_options(populate_existing=True)

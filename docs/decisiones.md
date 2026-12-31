@@ -152,6 +152,12 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** `PATCH /api/plataforma/hoteles/{id}` usa el módulo `hotel_lifecycle` (solo super admin); soporte solo consulta. El identificador (`slug`) no se acepta en la edición.
 - **Origen:** HU-39.
 
+### El alta de un hotel se hace entera o no se hace
+- **Decisión:** `POST /api/plataforma/hoteles` hace todo en la transacción de la petición con `staysync_platform`: `provision_hotel()`, estado inicial y contacto, contexto del hotel nuevo, gerente sin contraseña, token de alta y correo en la cola. Antes revisa el identificador y el correo; si alguno ya existe (o pierde la carrera contra el índice único), responde 409 `slug_unavailable` o `email_unavailable` con el campo en `details` y no queda nada.
+- **Bitácoras:** `hotel_created` y `manager_invited` en `platform_audit_logs`; en `audit_logs` del hotel, `user_created` con el miembro de StaySync como autor (`platform_user_id`).
+- **Consecuencia:** el resumen previo de la pantalla muestra las políticas y los cargos por defecto desde constantes del frontend (`new-hotel-schema.ts`); si cambian los valores por defecto de `hotel_settings` o de `provision_hotel()`, hay que cambiarlas también (la prueba de integración del alta revisa los de la base).
+- **Origen:** HU-38.
+
 ### La pantalla para activar una cuenta del panel llegó con HU-34
 - **Decisión:** `/admin/activar-cuenta` y `POST /api/plataforma/auth/password/reset`, previstos en HU-35, se adelantaron. Comparten la pantalla con la app de los hoteles (`SetPasswordScreen`).
 - **Razón:** sin ellos, el primer super admin que crea la consola no podría definir su contraseña.

@@ -15,6 +15,8 @@ MAX_HOTEL_CONTACT_EMAIL_LENGTH = 160  # column `hotels.contact_email`
 MAX_HOTEL_CONTACT_PHONE_LENGTH = 30  # column `hotels.contact_phone`
 MAX_HOTEL_SEARCH_LENGTH = 120
 HOTEL_HISTORY_LIMIT = 50
+# A new hotel starts on trial or active; suspending and cancelling come later (HU-40).
+INITIAL_HOTEL_STATUSES = (HotelStatus.TRIAL, HotelStatus.ACTIVE)
 
 
 @dataclass(frozen=True, slots=True)
