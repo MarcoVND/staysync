@@ -1,4 +1,5 @@
 import { Building2, ScrollText, UserRound, UsersRound } from 'lucide-react'
+import { matchPath } from 'react-router'
 
 import { panelCan, type PanelModule, type PanelRole } from '../shared/auth'
 import type { NavigationItem } from './layouts/menu-config'
@@ -42,9 +43,19 @@ export function platformMenuFor(role: PanelRole): NavigationItem[] {
 
 /** After signing in: the page that was asked for, if it exists and the role can open it. */
 export function platformPathAfterLogin(role: PanelRole, requestedPath: string | null, home: string): string {
-  if (requestedPath !== null && Object.hasOwn(PLATFORM_PATH_MODULES, requestedPath)) {
-    const { platformAccess } = platformAccessFor(requestedPath as PlatformPath)
-    if (platformRoleCanOpen(role, platformAccess)) return requestedPath
+  const page = requestedPath === null ? undefined : platformPageOf(requestedPath)
+  if (
+    requestedPath !== null &&
+    page !== undefined &&
+    platformRoleCanOpen(role, platformAccessFor(page).platformAccess)
+  ) {
+    return requestedPath
   }
   return home
+}
+
+/** The page a concrete path belongs to: «/admin/hoteles/7» → «/admin/hoteles/:id». Fixed paths first. */
+function platformPageOf(path: string): PlatformPath | undefined {
+  const pages = Object.keys(PLATFORM_PATH_MODULES) as PlatformPath[]
+  return pages.find((page) => matchPath({ path: page, end: true }, path) !== null)
 }

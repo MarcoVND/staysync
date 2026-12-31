@@ -125,3 +125,25 @@ export function changePlatformHotelStatus(
     body: input,
   })
 }
+
+/** HU-41: another manager for the hotel (super admin). */
+export function invitePlatformHotelManager(
+  hotelId: number,
+  input: { full_name: string; email: string },
+): Promise<PlatformHotelDetail> {
+  return panelClient.request<PlatformHotelDetail>(`/plataforma/hoteles/${hotelId}/gerentes`, {
+    method: 'POST',
+    body: input,
+  })
+}
+
+/** HU-41: a new setup link for a manager without a password; the previous one stops working. */
+export function resendPlatformManagerInvitation(
+  hotelId: number,
+  userId: number,
+): Promise<PlatformHotelDetail> {
+  return panelClient.request<PlatformHotelDetail>(
+    `/plataforma/hoteles/${hotelId}/gerentes/${userId}/reenviar-invitacion`,
+    { method: 'POST' },
+  )
+}

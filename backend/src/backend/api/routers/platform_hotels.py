@@ -7,8 +7,10 @@ from backend.api.platform_dependencies import (
     get_change_hotel_status,
     get_create_hotel_with_manager,
     get_get_hotel_detail,
+    get_invite_manager,
     get_list_hotels,
     get_request_origin,
+    get_resend_manager_invitation,
     get_update_hotel,
     require_platform_module,
 )
@@ -16,6 +18,7 @@ from backend.api.schemas.platform_hotels import (
     CancelHotelRequest,
     CreatePlatformHotelRequest,
     HotelStatusChangeRequest,
+    InviteManagerRequest,
     PlatformHotelDetailResponse,
     PlatformHotelPageResponse,
     UpdatePlatformHotelRequest,
@@ -27,7 +30,11 @@ from backend.application.platform_hotels import (
     CreateHotelCommand,
     CreateHotelWithManager,
     GetHotelDetail,
+    InviteManager,
+    InviteManagerCommand,
     ListHotels,
+    ResendManagerInvitation,
+    ResendManagerInvitationCommand,
     UpdateHotel,
     UpdateHotelCommand,
 )
@@ -196,3 +203,51 @@ async def _change_status(
     change: ChangeHotelStatus, command: ChangeHotelStatusCommand
 ) -> PlatformHotelDetailResponse:
     return PlatformHotelDetailResponse.from_detail(await change.execute(command))
+
+
+@router.post(
+    "/{hotel_id}/gerentes",
+    response_model=PlatformHotelDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=_LIFECYCLE,
+)
+async def invite_manager(
+    hotel_id: int,
+    body: InviteManagerRequest,
+    authenticated: CurrentPlatformSession,
+    invite: Annotated[InviteManager, Depends(get_invite_manager)],
+    origin: Origin,
+) -> PlatformHotelDetailResponse:
+    detail = await invite.execute(
+        InviteManagerCommand(
+            hotel_id=hotel_id,
+            full_name=body.full_name,
+            email=body.email,
+            platform_user_id=authenticated.user.id,
+            ip_address=origin.ip_address,
+        )
+    )
+    return PlatformHotelDetailResponse.from_detail(detail)
+
+
+@router.post(
+    "/{hotel_id}/gerentes/{user_id}/reenviar-invitacion",
+    response_model=PlatformHotelDetailResponse,
+    dependencies=[Depends(require_platform_module(PlatformModule.MANAGER_INVITATIONS))],
+)
+async def resend_manager_invitation(
+    hotel_id: int,
+    user_id: int,
+    authenticated: CurrentPlatformSession,
+    resend: Annotated[ResendManagerInvitation, Depends(get_resend_manager_invitation)],
+    origin: Origin,
+) -> PlatformHotelDetailResponse:
+    detail = await resend.execute(
+        ResendManagerInvitationCommand(
+            hotel_id=hotel_id,
+            user_id=user_id,
+            platform_user_id=authenticated.user.id,
+            ip_address=origin.ip_address,
+        )
+    )
+    return PlatformHotelDetailResponse.from_detail(detail)
