@@ -79,7 +79,7 @@ Una historia es un issue de GitHub (`HU-XX` o `TEC-XX`) dentro de un milestone d
    - la prueba `perf` de disponibilidad tiene poco margen (300 ms). Si falla solo por tiempo con la máquina cargada, repítela; no subas el límite sin acordarlo.
 6. **Un commit por historia.**
 7. **Push y PR hacia `develop`**: `gh pr create --base develop`. Usa [la plantilla](.github/pull_request_template.md) y `Closes #N`.
-8. **Espera el CI**: `gh pr checks --watch`. Hay dos jobs, backend y frontend; el de backend tarda unos 10 a 15 minutos.
+8. **Espera el CI**: `gh pr checks --watch`. El CI corre con cada **push** (no al abrir el PR): el PR muestra los checks del último push de su rama. Hay dos jobs, backend y frontend; el de backend tarda unos 10 a 15 minutos.
 9. **Integra con merge commit**: `gh pr merge N --merge`, cuando el PR tenga los checks en verde y la aprobación de otra persona. El admin puede integrar sus propios PRs sin aprobación con `gh pr merge N --merge --admin`. Si el `Closes` no cerró el issue: `gh issue close N --comment "Integrada a develop en el PR #M."`. Al integrar, GitHub borra la rama del PR; en tu equipo: `git checkout develop && git pull --prune && git branch -D <rama>`.
 
 ### Ramas principales y promoción
