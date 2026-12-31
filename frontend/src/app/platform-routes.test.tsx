@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,9 +17,11 @@ const REFRESH = 'POST /plataforma/auth/refresh'
 function renderAt(url: string) {
   const router = createMemoryRouter(routes, { initialEntries: [url] })
   render(
-    <ToastProvider>
-      <RouterProvider router={router} />
-    </ToastProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>,
   )
   return router
 }
@@ -57,6 +60,7 @@ describe('admin panel routes', () => {
 
   it('opens the hotels from /admin with the «StaySync Admin» layout', async () => {
     signInPanel('support')
+    stubApi({ 'GET /plataforma/hoteles': () => jsonResponse(200, { items: [], total: 0, page: 1, page_size: 20 }) })
     const router = renderAt('/admin')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Hoteles' })).toBeInTheDocument()

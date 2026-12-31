@@ -21,6 +21,7 @@ from backend.api.routers import (
     passwords,
     payments,
     platform_auth,
+    platform_hotels,
     platform_mfa,
     policies,
     rates,
@@ -73,6 +74,7 @@ def create_platform_router() -> APIRouter:
     platform_router = APIRouter(prefix=PLATFORM_API_PREFIX)
     platform_router.include_router(platform_auth.router)
     platform_router.include_router(platform_mfa.router)
+    platform_router.include_router(platform_hotels.router)
     return platform_router
 
 

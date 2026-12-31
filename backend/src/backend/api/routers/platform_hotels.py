@@ -1,0 +1,82 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from backend.api.platform_dependencies import (
+    CurrentPlatformSession,
+    get_get_hotel_detail,
+    get_list_hotels,
+    get_request_origin,
+    get_update_hotel,
+    require_platform_module,
+)
+from backend.api.schemas.platform_hotels import (
+    PlatformHotelDetailResponse,
+    PlatformHotelPageResponse,
+    UpdatePlatformHotelRequest,
+)
+from backend.application.platform_auth import RequestOrigin
+from backend.application.platform_hotels import (
+    GetHotelDetail,
+    ListHotels,
+    UpdateHotel,
+    UpdateHotelCommand,
+)
+from backend.domain.access import PlatformModule
+from backend.domain.enums import HotelStatus
+from backend.domain.hotels import MAX_HOTEL_SEARCH_LENGTH, HotelFilters
+from backend.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageRequest
+
+# No route of this router returns reservations, guests or payments: only the support mode (HU-42).
+router = APIRouter(
+    prefix="/hoteles",
+    tags=["plataforma"],
+    dependencies=[Depends(require_platform_module(PlatformModule.HOTEL_LIST))],
+)
+
+
+@router.get("", response_model=PlatformHotelPageResponse)
+async def list_hotels(
+    list_hotels_use_case: Annotated[ListHotels, Depends(get_list_hotels)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+    search: Annotated[str | None, Query(max_length=MAX_HOTEL_SEARCH_LENGTH)] = None,
+    status_filter: Annotated[HotelStatus | None, Query(alias="status")] = None,
+) -> PlatformHotelPageResponse:
+    result = await list_hotels_use_case.execute(
+        HotelFilters(search=search, status=status_filter), PageRequest(page, page_size)
+    )
+    return PlatformHotelPageResponse.from_page(result)
+
+
+@router.get("/{hotel_id}", response_model=PlatformHotelDetailResponse)
+async def get_hotel(
+    hotel_id: int,
+    get_detail: Annotated[GetHotelDetail, Depends(get_get_hotel_detail)],
+) -> PlatformHotelDetailResponse:
+    return PlatformHotelDetailResponse.from_detail(await get_detail.execute(hotel_id))
+
+
+@router.patch(
+    "/{hotel_id}",
+    response_model=PlatformHotelDetailResponse,
+    dependencies=[Depends(require_platform_module(PlatformModule.HOTEL_LIFECYCLE))],
+)
+async def update_hotel(
+    hotel_id: int,
+    body: UpdatePlatformHotelRequest,
+    authenticated: CurrentPlatformSession,
+    update: Annotated[UpdateHotel, Depends(get_update_hotel)],
+    origin: Annotated[RequestOrigin, Depends(get_request_origin)],
+) -> PlatformHotelDetailResponse:
+    detail = await update.execute(
+        UpdateHotelCommand(
+            hotel_id=hotel_id,
+            platform_user_id=authenticated.user.id,
+            name=body.sent_name(),
+            contact_email=body.sent_contact("contact_email"),
+            contact_phone=body.sent_contact("contact_phone"),
+            ip_address=origin.ip_address,
+        )
+    )
+    return PlatformHotelDetailResponse.from_detail(detail)

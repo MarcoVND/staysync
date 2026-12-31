@@ -1,0 +1,189 @@
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Building2, Pencil } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+
+import { ApiError } from '../../../shared/api'
+import { panelCan, panelSessionStore, useSession } from '../../../shared/auth'
+import {
+  Button,
+  Card,
+  CardHeader,
+  PageHeader,
+  PageState,
+  StatusBadge,
+  type UserStatus,
+} from '../../../shared/design-system'
+import { formatDate, formatDateTime } from '../../../shared/format'
+import { EditHotelPanel } from './EditHotelPanel'
+import { NO_CONTACT, PANEL_TIME_ZONE } from './hotel-format'
+import { actionLabel, AUTOMATIC_ACTOR, changeLines } from './hotel-history'
+import {
+  fetchPlatformHotel,
+  platformHotelsQueryKeys,
+  type HotelManager,
+  type PlatformHotelDetail,
+} from './hotels-api'
+import styles from './PlatformHotels.module.css'
+
+const HOTELS_PATH = '/admin/hoteles'
+const NEVER_LOGGED_IN = 'Aún no entra'
+
+function managerStatus(manager: HotelManager): UserStatus {
+  if (!manager.is_active) return 'inactive'
+  return manager.has_password ? 'active' : 'pending_activation'
+}
+
+/** `/admin/hoteles/:id`: the hotel, its managers and its platform log. Never reservations, guests or payments. */
+export function Component() {
+  const params = useParams()
+  const hotelId = Number(params.id)
+  const session = useSession(panelSessionStore)
+  const canEdit = session !== null && panelCan(session.user.role, 'hotel_lifecycle')
+  const [isEditing, setIsEditing] = useState(false)
+
+  const hotel = useQuery({
+    queryKey: platformHotelsQueryKeys.detail(hotelId),
+    queryFn: () => fetchPlatformHotel(hotelId),
+    enabled: Number.isInteger(hotelId),
+    // A 4xx answer will not change by asking again; a failed connection might.
+    retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2,
+  })
+  const notFound = hotel.error instanceof ApiError && hotel.error.status === 404
+  const detail = hotel.data
+
+  return (
+    <>
+      <Link to={HOTELS_PATH} className={styles.back}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        Volver a hoteles
+      </Link>
+      <PageState
+        isLoading={hotel.isLoading}
+        isError={hotel.isError && !notFound}
+        onRetry={() => {
+          void hotel.refetch()
+        }}
+        isEmpty={notFound || !Number.isInteger(hotelId)}
+        empty={{
+          icon: Building2,
+          title: 'No encontramos este hotel',
+          description: 'Regresa a la lista para elegir otro.',
+        }}
+      >
+        {detail && (
+          <>
+            <PageHeader
+              title={detail.name}
+              description={detail.slug}
+              actions={
+                <>
+                  <StatusBadge kind="hotel" status={detail.status} />
+                  {canEdit && (
+                    <Button
+                      variant="secondary"
+                      icon={Pencil}
+                      onClick={() => {
+                        setIsEditing(true)
+                      }}
+                    >
+                      Editar
+                    </Button>
+                  )}
+                </>
+              }
+            />
+            <div className={styles.sections}>
+              <HotelData hotel={detail} />
+              <Managers managers={detail.managers} />
+              <History hotel={detail} />
+            </div>
+            {canEdit && <EditHotelPanel hotel={detail} open={isEditing} onOpenChange={setIsEditing} />}
+          </>
+        )}
+      </PageState>
+    </>
+  )
+}
+
+function HotelData({ hotel }: { hotel: PlatformHotelDetail }) {
+  const rows: [string, string][] = [
+    ['Identificador', hotel.slug],
+    ['Alta', formatDate(hotel.created_at, PANEL_TIME_ZONE)],
+    ['Correo de contacto', hotel.contact_email ?? NO_CONTACT],
+    ['Teléfono de contacto', hotel.contact_phone ?? NO_CONTACT],
+  ]
+  return (
+    <Card>
+      <CardHeader title="Datos del hotel" />
+      <dl className={styles.details}>
+        {rows.map(([label, value]) => (
+          <div key={label} className={styles.detail}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  )
+}
+
+function Managers({ managers }: { managers: HotelManager[] }) {
+  return (
+    <Card>
+      <CardHeader title="Gerentes" description="Las personas a quienes contactar en el hotel." />
+      {managers.length === 0 ? (
+        <p className={styles.emptyText}>Este hotel aún no tiene gerentes.</p>
+      ) : (
+        <ul className={styles.list}>
+          {managers.map((manager) => (
+            <li key={manager.id} className={styles.listItem}>
+              <div className={styles.listMain}>
+                <p className={styles.listTitle}>{manager.full_name}</p>
+                <p className={styles.listMeta}>{manager.email}</p>
+                <p className={styles.listMeta}>
+                  {manager.last_login_at
+                    ? `Último acceso: ${formatDateTime(manager.last_login_at, PANEL_TIME_ZONE)}`
+                    : NEVER_LOGGED_IN}
+                </p>
+              </div>
+              <StatusBadge kind="user" status={managerStatus(manager)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+function History({ hotel }: { hotel: PlatformHotelDetail }) {
+  return (
+    <Card>
+      <CardHeader
+        title="Historial"
+        description="Lo que el equipo de StaySync ha hecho con este hotel; se muestran los 50 movimientos más recientes."
+      />
+      {hotel.history.length === 0 ? (
+        <p className={styles.emptyText}>Aún no hay movimientos registrados.</p>
+      ) : (
+        <ol className={styles.list}>
+          {hotel.history.map((entry) => (
+            <li key={entry.id} className={styles.listItem}>
+              <div className={styles.listMain}>
+                <p className={styles.listTitle}>{actionLabel(entry.action)}</p>
+                <p className={styles.listMeta}>
+                  {entry.actor_name ?? AUTOMATIC_ACTOR} · {formatDateTime(entry.created_at, PANEL_TIME_ZONE)}
+                </p>
+                {changeLines(entry).map((line) => (
+                  <p key={line} className={styles.change}>
+                    {line}
+                  </p>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
+  )
+}

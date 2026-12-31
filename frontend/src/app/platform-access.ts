@@ -6,6 +6,7 @@ import type { NavigationItem } from './layouts/menu-config'
 /** Module each page of the panel needs; `null` = any member. The router and the menu both read it. */
 export const PLATFORM_PATH_MODULES = {
   '/admin/hoteles': 'hotel_list',
+  '/admin/hoteles/:id': 'hotel_list',
   '/admin/equipo': 'platform_team',
   '/admin/bitacora': 'platform_audit',
   '/admin/cuenta/seguridad': null,

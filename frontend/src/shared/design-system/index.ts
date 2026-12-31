@@ -36,6 +36,8 @@ export { classNames } from './class-names'
 export { DESKTOP_MEDIA_QUERY } from './breakpoints'
 export {
   EMAIL_STATUS_APPEARANCE,
+  HOTEL_STATUS_APPEARANCE,
+  HOTEL_STATUSES,
   LOCATION_STATUS_APPEARANCE,
   MAINTENANCE_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
@@ -49,6 +51,7 @@ export {
   USER_STATUSES,
   type CatalogStatus,
   type EmailStatus,
+  type HotelStatus,
   type MaintenanceStatus,
   type ReservationStatus,
   type RoomStatus,

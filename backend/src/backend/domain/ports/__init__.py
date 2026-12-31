@@ -23,6 +23,11 @@ from backend.domain.ports.platform import (
     SecretCipher,
     TotpService,
 )
+from backend.domain.ports.platform_hotels import (
+    HotelManagerDirectory,
+    PlatformAuditHistory,
+    PlatformHotelRepository,
+)
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
     CashShiftReader,
@@ -72,6 +77,9 @@ from backend.domain.ports.services import (
 )
 
 __all__ = [
+    "HotelManagerDirectory",
+    "PlatformAuditHistory",
+    "PlatformHotelRepository",
     "ActiveHotelDirectory",
     "AuditLog",
     "AuthTokenRepository",
