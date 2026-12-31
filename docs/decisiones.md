@@ -114,6 +114,66 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 
 ## Tiempo real y plataforma
 
+### El segundo factor del panel se pide con un token temporal, antes de abrir la sesión
+- **Decisión:** con la contraseña correcta, la API responde un token de 5 minutos (para escribir el código) o de 15 (para configurar el segundo factor). Ninguno abre el panel: la sesión se crea solo con un código válido. Un super admin sin segundo factor no puede trabajar, ni con una sesión abierta.
+- **Razón:** estas cuentas alcanzan a todos los hoteles; una contraseña robada no debe bastar.
+- **Origen:** HU-34 y HU-36.
+
+### Los intentos de código se cuentan por miembro, y cada código sirve una vez
+- **Decisión:** máximo 5 códigos por ventana y por miembro, sin importar la IP, y cada intento se cuenta **antes** de revisarlo. `platform_users.totp_last_timecode` guarda el último intervalo aceptado y rechaza ese código o uno anterior.
+- **Razón:** un código tiene solo 6 dígitos. Cambiar de IP o enviar peticiones simultáneas no debe dar más intentos, y un código visto por otra persona no debe servirle.
+- **Origen:** HU-36.
+
+### El secreto TOTP se cifra con una llave propia que se puede rotar
+- **Decisión:** `STAYSYNC_TOTP_ENCRYPTION_KEY` (Fernet) es obligatoria para arrancar la API. Acepta varias llaves separadas por comas: la primera cifra y todas descifran.
+- **Consecuencia:** si se pierde la llave, nadie del equipo puede usar su segundo factor. El rescate es `staysync-create-super-admin --force`, que crea otro super admin para restablecer a los demás.
+- **Origen:** HU-36.
+
+### El aviso de inactividad del panel nunca renueva la sesión por su cuenta
+- **Decisión:** un minuto antes de los 30 de inactividad aparece un aviso. Solo «Seguir conectado» renueva; al vencer, se cierra. Las pestañas comparten en `localStorage` la hora de la última petición (solo la hora).
+- **Razón:** si cada pestaña renovara «por si acaso», dos pestañas olvidadas mantendrían la sesión abierta sin fin.
+- **Consecuencia:** una petición periódica en segundo plano del panel contaría como actividad; no la agregues sin resolver esto.
+- **Origen:** HU-34.
+
+### La bitácora de la plataforma tiene su propio módulo
+- **Decisión:** `platform_audit` (solo `super_admin`) es el permiso de `/admin/bitacora`, aparte de `platform_team`.
+- **Origen:** HU-34; lo usará HU-43.
+
+### El panel lee a los gerentes de un hotel entrando a su contexto solo para esa consulta
+- **Decisión:** `GET /api/plataforma/hoteles/{id}` fija `app.hotel_id` para leer `users` y lo vacía en cuanto termina, dentro de la misma transacción. La lista y la edición de hoteles nunca fijan un hotel: usan `hotels_platform_select` y `hotels_platform_update`.
+- **Razón:** el resto de la petición no debe ver datos de un hotel por accidente; de los gerentes solo se expone si ya definieron su contraseña, nunca el hash.
+- **Origen:** HU-39.
+
+### El historial de un hotel muestra sus 50 movimientos más recientes
+- **Decisión:** el detalle trae las 50 entradas más nuevas de `platform_audit_logs` del hotel, sin paginación. La bitácora completa, con filtros, es la de HU-43 (`/admin/bitacora`).
+- **Origen:** HU-39.
+
+### Editar el nombre y el contacto de un hotel es del super admin
+- **Decisión:** `PATCH /api/plataforma/hoteles/{id}` usa el módulo `hotel_lifecycle` (solo super admin); soporte solo consulta. El identificador (`slug`) no se acepta en la edición.
+- **Origen:** HU-39.
+
+### Las invitaciones a gerentes desde el panel comparten el alta de HU-38
+- **Decisión:** `ManagerOnboarding` (`application/platform_hotels/manager_onboarding.py`) agrega al gerente sin contraseña, emite su enlace, encola el correo y registra `user_created` en la bitácora del hotel con el miembro de StaySync como autor. Lo usan el alta de hotel (HU-38) y la invitación de otro gerente (HU-41). El reenvío reutiliza `AccountSetupInvitation`, que invalida los enlaces anteriores.
+- **Consecuencia:** reenviar pide el módulo `manager_invitations` (soporte y super admin); invitar a otro gerente pide `hotel_lifecycle` (solo super admin). Un hotel cancelado no recibe gerentes nuevos ni reenvíos (409 `hotel_cancelled`); uno suspendido sí, para dejarlo listo antes de reactivarlo. Nadie del equipo ve ni define contraseñas.
+- **Origen:** HU-41.
+
+### Suspender o cancelar un hotel solo cambia su estado
+- **Decisión:** las acciones de HU-40 cambian `hotels.status` y escriben en la bitácora de plataforma; no tocan sesiones, usuarios ni datos. El efecto sale de lo que ya existía: cada petición revisa el estado del hotel (TEC-04), el refresh lo rechaza, el flujo de eventos en tiempo real termina cuando vence el token de acceso (15 minutos como máximo) y no se puede reconectar, y las tareas programadas y el envío de correos solo recorren `jobs_active_hotels()` (TEC-10).
+- **Consecuencia:** reactivar devuelve el acceso con las mismas cuentas y sesiones que no hayan vencido. Reactivar deja el hotel en `active`, aunque antes estuviera en prueba. Cancelar es definitivo y pide escribir el identificador.
+- **Motivo:** obligatorio para suspender y cancelar, opcional para reactivar.
+- **Origen:** HU-40.
+
+### El alta de un hotel se hace entera o no se hace
+- **Decisión:** `POST /api/plataforma/hoteles` hace todo en la transacción de la petición con `staysync_platform`: `provision_hotel()`, estado inicial y contacto, contexto del hotel nuevo, gerente sin contraseña, token de alta y correo en la cola. Antes revisa el identificador y el correo; si alguno ya existe (o pierde la carrera contra el índice único), responde 409 `slug_unavailable` o `email_unavailable` con el campo en `details` y no queda nada.
+- **Bitácoras:** `hotel_created` y `manager_invited` en `platform_audit_logs`; en `audit_logs` del hotel, `user_created` con el miembro de StaySync como autor (`platform_user_id`).
+- **Consecuencia:** el resumen previo de la pantalla muestra las políticas y los cargos por defecto desde constantes del frontend (`new-hotel-schema.ts`); si cambian los valores por defecto de `hotel_settings` o de `provision_hotel()`, hay que cambiarlas también (la prueba de integración del alta revisa los de la base).
+- **Origen:** HU-38.
+
+### La pantalla para activar una cuenta del panel llegó con HU-34
+- **Decisión:** `/admin/activar-cuenta` y `POST /api/plataforma/auth/password/reset`, previstos en HU-35, se adelantaron. Comparten la pantalla con la app de los hoteles (`SetPasswordScreen`).
+- **Razón:** sin ellos, el primer super admin que crea la consola no podría definir su contraseña.
+- **Origen:** HU-34.
+
 ### Los eventos se publican dentro de la transacción y se entregan al hacer commit
 - **Decisión:** el caso de uso devuelve los eventos y el router los publica con `pg_notify` en la transacción de la petición. Cada evento lleva `location_ids`; sin ellos no llega al personal de limpieza (falla cerrado). `cleaning.tasks_created` se renombró `cleaning_task.changed`.
 - **Razón:** una pantalla nunca se entera de un cambio que no ocurrió ni se pierde uno que sí.
@@ -127,6 +187,40 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 ### Sin canal, las pantallas consultan cada 30 s
 - **Decisión:** `useFallbackPolling` consulta cada 30 s solo mientras el canal está caído; al volver, se vuelve a consultar todo. Sin internet, los botones que guardan se deshabilitan de forma central desde `Button`.
 - **Origen:** TEC-13, PR #142.
+
+### El push sale del proceso de la API, después del commit
+- **Decisión:** `BackgroundPushNotifier` lanza el envío en segundo plano cuando la transacción se confirma; con rollback no sale nada. Se reintenta una vez ante 429, 5xx o falla de red, y nunca hace fallar la operación. `staff_notifications.push_sent_at` se llena si salió a al menos un dispositivo; una suscripción que responde 404 o 410 se borra.
+- **Razón:** llega de inmediato y no pide otro servicio. Si la API se apaga justo en ese momento el push se pierde, pero el aviso interno ya está guardado.
+- **Origen:** TEC-09. `infrastructure/push/background_push_notifier.py` y `application/push/deliver_push.py`.
+- **Alternativa descartada:** una cola con su worker, como la de los correos: tardaría lo que dure cada pasada.
+
+### Solo se aceptan suscripciones de servicios push conocidos
+- **Decisión:** el `endpoint` debe ser `https` y de Google, Mozilla, Apple o Microsoft; cualquier otro responde 422. Un navegador con otro servicio se agrega en `domain/push/subscriptions.py`.
+- **Razón:** el servidor hace peticiones a esa dirección: sin la lista, un usuario podría dirigirlas a la red interna (SSRF).
+- **Origen:** TEC-09.
+
+### Un dispositivo recibe los avisos del último usuario que entró en él
+- **Decisión:** registrar un dispositivo que era de otro usuario del mismo hotel lo pasa al actual. Si era de otro hotel, 409 `push_subscription_taken` y el frontend crea una suscripción nueva. Al cerrar sesión se borra en la API y en el navegador, con un límite de 3 s que nunca impide salir.
+- **Razón:** los celulares se comparten entre turnos. Si la sesión vence sin cerrarla, el dispositivo sigue recibiendo avisos: así llegan durante todo el turno.
+- **Origen:** TEC-09.
+
+### Sin claves VAPID no hay push, y todo lo demás funciona
+- **Decisión:** las tres `STAYSYNC_VAPID_*` van juntas o ninguna (con una parte, la API no arranca). Sin ellas el aviso solo se escribe en el log, `GET /api/push/clave-publica` responde `null` y la tarjeta dice que no está disponible.
+- **Origen:** TEC-09.
+
+### `notification.created` llega solo a su destinatario
+- **Decisión:** el evento lleva `user_id` y `RealtimeAudience` lo entrega solo a ese usuario, sin mirar su locación. El `user_id` viaja entre los procesos de la API, pero no se manda al navegador.
+- **Razón:** un aviso es personal. Filtrado por locación, cada uno haría volver a consultar a todo el hotel.
+- **Origen:** HU-46. `domain/realtime/audience.py`.
+
+### La API dice qué pantalla abre cada aviso
+- **Decisión:** `notification_path` (`domain/notifications/paths.py`) la calcula para el push y para la lista, que la recibe en `path`. El aviso de una falla guarda `maintenance_report_id` (migración 0012) y abre su reporte; los anteriores abren `/mantenimiento`.
+- **Origen:** HU-46.
+
+### Un aviso se marca como leído al abrirlo desde la lista
+- **Decisión:** se marca al tocarlo en `/notificaciones` o en el panel de la campana, y navega aunque la marca falle. Abrirlo desde el push no lo marca. El contador (`unread_count`) viaja con la lista, sin endpoint propio.
+- **Consecuencia:** leer un aviso en un dispositivo no emite evento: los demás se actualizan al volver a ellos.
+- **Origen:** HU-46. Hoy ningún aviso se dirige a recepción: su lista existe, pero está vacía.
 
 ## Pruebas
 
@@ -144,6 +238,17 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Origen:** PR #152. El workflow se lee desde `main`: un cambio a `promote.yml` funciona hasta que llega a `main`.
 - **Alternativa descartada:** promover `main` automáticamente (cada historia llegaría directo a producción y `testing` no serviría para revisar) y usar `GITHUB_TOKEN` (no puede saltarse un ruleset).
 
+### El CI descarga PostgreSQL del espejo de Google
+- **Decisión:** el servicio `postgres` del job `backend` usa `mirror.gcr.io/library/postgres:16-alpine`.
+- **Motivo:** Docker Hub limitaba las descargas y después `public.ecr.aws` respondió «Data limit exceeded» varias veces seguidas, lo que tumbaba el job en 16 segundos sin correr pruebas. El espejo de Google es público, no pide cuenta y sirve la misma imagen oficial.
+- **Consecuencia:** si el espejo fallara, la alternativa es volver a `public.ecr.aws/docker/library/postgres:16-alpine`. Solo cambia de dónde se descarga, no la versión.
+
+### El CI corre solo con push, nunca por pull request
+- **Decisión:** `ci.yml` se dispara con cada push a cualquier rama salvo `testing`, y no con `pull_request`. Un PR muestra los checks del último push de su rama (el mismo commit), y con eso cumple el ruleset de `develop`.
+- **Razón:** antes, cada push a una rama con PR abierto corría el CI dos veces (push y pull request), y el job del backend tarda más de 10 minutos. `testing` se omite porque solo recibe commits que ya pasaron el CI en `develop`.
+- **Consecuencia:** un PR desde un fork no tendría checks (su push ocurre en otro repositorio); habría que integrarlo con `--admin` después de revisarlo.
+- **Origen:** pedido del responsable, 30 de diciembre de 2026.
+
 ## Dependencias y puntos de extensión pendientes
 
 Lo que ya dejó preparado el código para las historias que faltan. Los demás detalles de cada historia están en su issue (`gh issue view N`).
@@ -154,8 +259,7 @@ Actualizado el 28 de diciembre de 2026, con HU-28 ya integrada. Quién tiene cad
 
 ```
 FASE 6
-  TEC-09 push ──► HU-46 notificaciones (tarjeta «Activar notificaciones» y push)
-       └────────► TEC-14 PWA (comparten el mismo service worker)
+  TEC-14 PWA                          comparte el service worker del push (TEC-09, ya integrada)
 
 FASE 7 (no depende de la 6 ni de la 8)
   HU-30 recordatorio por correo       independiente (correos TEC-08 y tareas TEC-10 ya existen)
@@ -177,7 +281,7 @@ FASE 9
 | Orden | MarcoVND (base del panel y hoteles) | FranciscoJavi3r (notificaciones, correos, bitácoras, equipo y reportes) |
 | --- | --- | --- |
 | 1 | HU-34 + HU-36 (#80, #82) | TEC-09 (#41) |
-| 2 | HU-39 (#85) | HU-46 (#93) |
+| 2 | HU-39 (#85) | HU-46 (#93), hecha |
 | 3 | HU-38 (#84) | HU-30 (#76) |
 | 4 | HU-40 (#86) | HU-33 (#79) |
 | 5 | HU-41 (#87) | HU-35 (#81), cuando HU-34 esté en `develop` |
@@ -197,23 +301,8 @@ FASE 9
 - **Archivos de conflicto frecuente**: `api/dependencies.py`, `app/router.tsx`, `app/layouts/menu-config.ts`, `backend/tests/fixtures/role-access.json` y `domain/realtime/events.py`. PRs pequeños y actualizar desde `develop` seguido.
 - **Revisión cruzada**: cada quien aprueba los PRs del otro.
 
-### Fase 6 · Limpieza y mantenimiento
-
-**TEC-09 · Notificaciones push** (issue #41)
-- **Reemplaza `LoggingPushNotifier`** en `get_push_notifier` (`api/dependencies.py`, marcado `EXTENSION POINT (TEC-09)`). Un solo cambio sirve a HU-25 (tarea asignada), HU-26 (habitación sucia) y HU-28, porque todas inyectan el puerto `PushNotifier`.
-- La implementación real **encola el envío y lo manda después del commit** (`PushNotifier.send` corre dentro de la transacción, así que no debe hablar con la red ahí) y **nunca hace fallar la operación**: el aviso interno ya está guardado.
-- **Llena `staff_notifications.push_sent_at`** cuando el push sale. Hoy queda siempre vacío.
-- Usa `push_subscriptions` (ya existe en la base), las variables opcionales `STAYSYNC_VAPID_*` (ya están en `Settings`) y el issue pide borrar la suscripción si el servicio responde 404 o 410. Hay que agregar la librería de Web Push al backend (hoy no está en `pyproject.toml`) y el service worker en el frontend.
-- Los endpoints previstos son `GET /api/push/clave-publica` y `POST` y `DELETE /api/push/suscripciones`.
-
-**HU-46 · Notificaciones del usuario** (issue #93)
-- **Depende de TEC-09** (la tarjeta «Activar notificaciones»).
-- **Lee `staff_notifications`** solo del usuario de la sesión, de la más reciente a la más antigua y con paginación (`GET /api/notificaciones`, marcar una o todas como leídas). Las filas ya se escriben desde HU-25, HU-26 y HU-28 (`maintenance_reported` lleva `room_id`, no el id del reporte).
-- **Emite `notification.created`**: el evento ya existe en el backend (`RealtimeEvent.notification_created`) y en el frontend (`REALTIME_EVENT_TYPES`), pero nadie lo emite y `QUERY_KEYS_BY_EVENT['notification.created']` está vacío (`shared/realtime/query-invalidation.ts`). Hay que emitirlo al crear la notificación (con el `location_ids` de los destinatarios) y llenar esa entrada con la clave de la campana y de la lista.
-- La campana de la barra superior hoy usa `unreadNotificationCount` de `ShellDataContext` (`app/layouts/shell-data.ts`) con valor por defecto 0, y `/notificaciones` es un placeholder.
-
 ### Fases siguientes
 
 - **Fase 7 · Correos, reportes y bitácora** (HU-30 a HU-33). HU-30: recordatorio por correo un día antes, con una tarea por hotel del planificador (TEC-10) y la cola de correos (TEC-08), en la zona horaria del hotel. HU-31 y HU-32: reportes de ocupación e ingresos para el gerente (módulo `reports`, hoy `/reportes` es un placeholder). HU-33: consulta de la bitácora de auditoría (`/config/bitacora`, solo lectura), incluidos los accesos del soporte.
-- **Fase 8 · Panel de StaySync** (HU-34 a HU-43). Aplicación para el equipo de StaySync, con API bajo `/api/plataforma/...`: inicio de sesión, recuperación de contraseña y segundo factor, equipo, alta y estado de hoteles y modo de solo lectura de soporte. Ya existen la base (tablas `platform_*`, rol `staysync_platform`, `PLATFORM_ROLE_ACCESS`, `get_platform_session_factory` sin rutas, `platform_audit_logs`). El soporte entra por `get_hotel_scope`, marcado como punto de extensión para `TokenType.SUPPORT_ACCESS`. Hasta entonces, `admin@staysync.dev` del seed no puede entrar.
+- **Fase 8 · Panel de StaySync** (HU-34 a HU-43). Aplicación para el equipo de StaySync, con API bajo `/api/plataforma/...`: inicio de sesión, recuperación de contraseña y segundo factor, equipo, alta y estado de hoteles y modo de solo lectura de soporte. Ya existen la base (tablas `platform_*`, rol `staysync_platform`, `PLATFORM_ROLE_ACCESS`, la sesión, el login y el segundo factor, y el layout con sus permisos, de HU-34 y HU-36). El soporte entra por `get_hotel_scope`, marcado como punto de extensión para `TokenType.SUPPORT_ACCESS`. `/admin/hoteles`, `/admin/equipo` y `/admin/bitacora` son placeholders (`features/platform/platform-placeholders.tsx`) que reemplazan HU-39, HU-37 y HU-43. HU-35 agrega «¿Olvidaste tu contraseña?» y el correo de contraseña cambiada: la pantalla que define la contraseña ya existe. HU-37 agrega el botón que restablece el segundo factor de otro miembro: su endpoint ya existe.
 - **Fase 9 · Producción** (TEC-14): despliegue y respaldos sin pasos manuales.

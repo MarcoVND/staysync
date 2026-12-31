@@ -16,11 +16,12 @@ class NewStaffNotification:
     body: str | None = None
     room_id: int | None = None
     cleaning_task_id: int | None = None
+    maintenance_report_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class StaffNotification:
-    """A saved in-app notice: what a push channel (TEC-09) needs to deliver it."""
+    """A saved in-app notice: what the push channel (TEC-09) needs to deliver it."""
 
     id: int
     user_id: int
@@ -29,6 +30,7 @@ class StaffNotification:
     body: str | None
     room_id: int | None
     cleaning_task_id: int | None
+    maintenance_report_id: int | None = None
 
 
 def task_assigned_notification(

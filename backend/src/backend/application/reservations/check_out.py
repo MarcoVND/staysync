@@ -111,7 +111,8 @@ class CheckOutReservation:
     4. the housekeeping staff of the location gets «Habitación sucia» for each NEW task (HU-26);
     5. the audit log records `reservation_checked_out`.
     The events are returned and the API publishes them in the same transaction (delivered on commit):
-    `reservation.changed`, `room.status_changed` per room and `cleaning_task.changed` per new task.
+    `reservation.changed`, `room.status_changed` per room, `cleaning_task.changed` per new task and
+    `notification.created` per notice.
     """
 
     def __init__(
@@ -142,7 +143,7 @@ class CheckOutReservation:
                 changed_at=now,
             )
         )
-        await self._dirty_room_notifier.notify(result.new_tasks)
+        notified = await self._dirty_room_notifier.notify(result.new_tasks)
         await self._audit_log.record(
             AuditEntry.of_change(
                 actor=AuditActor.hotel_user(command.user_id),
@@ -178,6 +179,10 @@ class CheckOutReservation:
                     (task.location_id,),
                 )
                 for task in result.new_tasks
+            ),
+            *(
+                RealtimeEvent.notification_created(command.hotel_id, notice.id, notice.user_id)
+                for notice in notified
             ),
         )
         return CheckedOut(

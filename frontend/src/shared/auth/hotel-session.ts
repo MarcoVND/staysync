@@ -104,11 +104,34 @@ export async function refreshHotelUser(): Promise<HotelUser | null> {
   return user
 }
 
+/** How long the logout waits for the cleanup: with a bad signal the user leaves anyway. */
+const LOGOUT_CLEANUP_TIMEOUT_MS = 3000
+
+let logoutCleanup: (() => Promise<void>) | null = null
+
+/** What to undo while the session is still open (the pushes of this browser, TEC-09); null removes it. */
+export function setLogoutCleanup(cleanup: (() => Promise<void>) | null) {
+  logoutCleanup = cleanup
+}
+
+async function runLogoutCleanup(): Promise<void> {
+  if (logoutCleanup === null) return
+  const timeout = new Promise<void>((resolve) => {
+    setTimeout(resolve, LOGOUT_CLEANUP_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([logoutCleanup(), timeout])
+  } catch {
+    // It never keeps the user from leaving.
+  }
+}
+
 /**
  * Ends the session: the API revokes it and clears the refresh cookie. Even if the request fails
  * (offline, already expired) the user must leave, so the local session is always cleared.
  */
 export async function logoutHotelUser(): Promise<void> {
+  await runLogoutCleanup()
   try {
     await hotelClient.request<undefined>('/auth/logout', { method: 'POST', credentials: 'include' })
   } catch {

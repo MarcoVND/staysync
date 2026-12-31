@@ -59,6 +59,7 @@ class CleaningTaskModel(HotelScopedMixin, Base):
 class MaintenanceReportModel(HotelScopedMixin, Base):
     __tablename__ = "maintenance_reports"
     __table_args__ = (
+        tenant_unique(),
         tenant_foreign_key("room_id", "rooms"),
         tenant_foreign_key("reported_by", "users"),
         tenant_foreign_key("closed_by", "users"),

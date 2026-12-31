@@ -20,6 +20,8 @@ const panelUser: PanelUser = {
   full_name: 'Root',
   email: 'root@staysync.dev',
   role: 'super_admin',
+  mfa_enabled: true,
+  modules: ['hotel_list'],
 }
 
 describe('createSessionStore', () => {

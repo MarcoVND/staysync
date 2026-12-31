@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router'
 
+import { useLatestNotifications } from '../../../features/notifications/use-notifications'
 import { hotelSessionStore, logoutHotelUser, useSession } from '../../../shared/auth'
 import { HOUSEKEEPING_MENU, menuItemsForRole, ROLE_LABELS } from '../menu-config'
 import { UserMenu } from '../parts/UserMenu'
@@ -10,6 +11,7 @@ import { HousekeepingShell } from './HousekeepingShell'
 export function HousekeepingLayout() {
   const session = useSession(hotelSessionStore)
   const { assignedLocationName } = useShellData()
+  const notifications = useLatestNotifications()
 
   if (session === null) return null
   const { user } = session
@@ -18,6 +20,7 @@ export function HousekeepingLayout() {
     <HousekeepingShell
       menuItems={menuItemsForRole(HOUSEKEEPING_MENU, user.role)}
       locationName={assignedLocationName}
+      unreadNotifications={notifications.data?.unread_count ?? 0}
       userMenu={
         <UserMenu
           size="lg"

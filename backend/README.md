@@ -28,6 +28,7 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_HOTEL_TOKEN_SECRET` | (obligatoria para la API) | Secreto que firma los tokens de la app de los hoteles |
 | `STAYSYNC_PLATFORM_TOKEN_SECRET` | (obligatoria para la API) | Secreto de los tokens del panel de StaySync |
 | `STAYSYNC_SUPPORT_TOKEN_SECRET` | (obligatoria para la API) | Secreto de los tokens de acceso de soporte |
+| `STAYSYNC_TOTP_ENCRYPTION_KEY` | (obligatoria para la API) | Llave Fernet que cifra los secretos del segundo factor del panel. Para rotarla: la nueva primero y la anterior después de una coma |
 | `STAYSYNC_COOKIE_SECURE` | `true` | La cookie del refresh token solo viaja por HTTPS; `false` solo en desarrollo local (compose lo pone en `false`) |
 | `STAYSYNC_HOTEL_SESSION_IDLE_TIMEOUT_MINUTES` | `480` | Inactividad (8 h) antes de que expire una sesión de la app de los hoteles |
 | `STAYSYNC_PLATFORM_SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Inactividad antes de que expire una sesión del panel |
@@ -41,7 +42,7 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_EMAIL_WORKER_BATCH_SIZE` | `20` | Correos que toma el worker por hotel y pasada |
 | `STAYSYNC_EMAIL_REQUEST_TIMEOUT_SECONDS` | `10` | Tiempo máximo de cada petición a Resend |
 | `STAYSYNC_EMAIL_RETRY_BASE_DELAY_SECONDS` | `60` | Espera antes del primer reintento; los siguientes esperan 5 y 25 veces más |
-| `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
+| `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcionales, las tres o ninguna) Claves VAPID de las notificaciones push y contacto (`mailto:` o `https://`). Se generan con `uv run staysync-generate-vapid-keys` |
 | `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento privado de archivos (fotos de fallas): `local` o `s3` |
 | `STAYSYNC_STORAGE_LOCAL_PATH` | — | Carpeta raíz del almacenamiento `local` (obligatoria con `local`). En Docker la imagen y `compose.yml` la fijan en `/var/lib/staysync/storage`, el volumen `staysync_storage` |
 | `STAYSYNC_S3_BUCKET` | — | Bucket privado del almacenamiento `s3` (obligatoria con `s3`) |
@@ -76,7 +77,7 @@ Nunca hay URL pública: solo se descargan con `GET /api/mantenimiento/reportes/{
 
 ## API
 
-La API de los hoteles vive bajo `/api/...` y la del panel de StaySync vivirá bajo `/api/plataforma/...`.
+La API de los hoteles vive bajo `/api/...` y la del panel de StaySync bajo `/api/plataforma/...`.
 `GET /api/health` responde `{"status": "ok", "version": "...", "database": "ok"}`; si la base de datos no
 contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error", ...}`.
 
@@ -112,7 +113,7 @@ recursos (`{"resource": ...}`), en 422 y 409 de campo (`{campo: [mensajes]}`, el
 
 ## Sesiones y tokens (TEC-04)
 
-**Tres tipos de token**, JWT firmados (PyJWT, HS256). Cada tipo tiene su propio secreto y su propia
+**Tres familias de tokens**, JWT firmados (PyJWT, HS256). Cada familia tiene su propio secreto y su propia
 audiencia, y uno nunca se acepta donde se espera otro (hay un test con todas las combinaciones):
 
 | Token | Secreto | Audiencia (`aud`) | Vigencia |
@@ -121,6 +122,8 @@ audiencia, y uno nunca se acepta donde se espera otro (hay un test con todas las
 | Refresh de la app de los hoteles | `STAYSYNC_HOTEL_TOKEN_SECRET` | `staysync-hotel-refresh` | lo que dure la sesión (12 h) |
 | Acceso del panel de StaySync | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform` | 15 min |
 | Refresh del panel | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-refresh` | lo que dure la sesión |
+| Código pendiente del panel | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-mfa` | 5 min |
+| Configuración pendiente del segundo factor | `STAYSYNC_PLATFORM_TOKEN_SECRET` | `staysync-platform-mfa-setup` | 15 min |
 | Acceso de soporte (solo lectura) | `STAYSYNC_SUPPORT_TOKEN_SECRET` | `staysync-support` | 60 min como máximo |
 
 Claims: `sub` (id del usuario), `sid` (id de la sesión), `hid` (hotel; los tokens de plataforma no lo
@@ -158,15 +161,14 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   (`application/sessions`) cierra todas las sesiones abiertas de un usuario del hotel (con el contexto del hotel
   activo) o de un miembro de StaySync, según el repositorio que reciba (`get_revoke_all_hotel_sessions` en la API).
   Lo usan HU-02, HU-04, HU-05, HU-37 y HU-44. `execute(owner_id, except_session_id=None)` deja abierta la sesión indicada (HU-44: la desde la que se cambia la contraseña).
-- **Panel de StaySync.** Las piezas genéricas están listas y probadas (`SessionLifecycle` con la familia de
-  tokens de plataforma, `SqlAlchemyPlatformSessionRepository`, `platform_refresh_cookie`), sin endpoints: los
-  agrega HU-34.
+- **Panel de StaySync.** Usa las mismas piezas (`SessionLifecycle`) con su familia de tokens, su tabla y su cookie;
+  ver «Panel de StaySync».
 - **Límite de intentos de inicio de sesión.** Máximo 5 intentos fallidos por (ámbito, correo, IP) en 15 min; el
   sexto recibe 429. Los intentos viven en la tabla `login_attempts` de PostgreSQL (sin `hotel_id` ni RLS, ver
   `docs/bdarchitecture.md`), no en memoria, así que el límite es el mismo con varios procesos. Cada operación usa
   su **propia transacción**: un login fallido hace que la petición lance un error y revierta su transacción, pero el
   intento debe quedar guardado. Un login correcto borra los intentos de esa llave y cada intento nuevo borra los de
-  más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usará también HU-34.
+  más de 24 h. `LoginAttemptLimiter` es genérico (`scope = hotel | platform`) y lo usa también el panel, para la contraseña y para los códigos.
 
 ## Permisos por rol (TEC-05)
 
@@ -181,6 +183,41 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/integration/test_permission_matrix.py` llama cada endpoint protegido con cada rol y compara contra
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
+
+## Panel de StaySync (HU-34, HU-36 y HU-38 a HU-41)
+
+La API del panel vive en `/api/plataforma` y se conecta como `staysync_platform`
+(`STAYSYNC_PLATFORM_DATABASE_URL`, obligatoria para la API). Sus rutas se protegen con
+`require_platform_module(...)` o `require_platform_member()` (`api/platform_dependencies.py`).
+
+**Primer super admin:** el comando muestra un enlace de un solo uso para definir la contraseña; no lo envía por correo.
+
+```bash
+uv run staysync-create-super-admin --name "Nombre" --email correo@ejemplo.com
+```
+
+Si ya hay un super admin activo, se niega salvo con `--force` (rescate si nadie puede entrar).
+
+| Ruta | Qué hace |
+| --- | --- |
+| `POST /auth/login` | Contraseña. `status`: `authenticated` (sesión), `mfa_required` (`mfa_token`) o `mfa_setup_required` (`setup_token`) |
+| `POST /auth/mfa` | `mfa_token` y código de 6 dígitos: abre la sesión |
+| `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` | Igual que en los hoteles, con la cookie del panel |
+| `GET /auth/password/token/{token}`, `POST /auth/password/reset` | Definir la contraseña con el enlace |
+| `POST /mfa/configurar` | Secreto nuevo y su `otpauth://`; con la sesión o con el `setup_token` |
+| `POST /mfa/activar` | Lo activa con un código válido; durante el login también abre la sesión |
+| `POST /mfa/desactivar` | Contraseña y código. 409 `mfa_required` para un super admin |
+| `POST /equipo/{id}/restablecer-mfa` | Solo super admin, a otro miembro; cierra sus sesiones |
+| `GET /hoteles` | Lista paginada (`page`, `page_size` hasta 100) ordenada por nombre. `search` busca parte del nombre o del identificador (`slug`), sin importar mayúsculas ni acentos; `status` filtra por estado. Módulo `hotel_list` (super admin y soporte) |
+| `POST /hoteles` | Solo super admin. Alta de un hotel y de su primer gerente en una transacción: `name`, `slug`, `timezone`, `status` (`trial` o `active`), `contact_email`, `contact_phone`, `manager_full_name`, `manager_email`. `provision_hotel()` crea las políticas por defecto y los cuatro cargos extra; el gerente recibe su enlace de alta. 409 `slug_unavailable` o `email_unavailable` (con el campo en `details`) sin crear nada. Registra `hotel_created` y `manager_invited`; en la bitácora del hotel, `user_created` con el miembro como autor. 201 con el detalle |
+| `POST /hoteles/{id}/suspender`, `/reactivar`, `/cancelar` | Solo super admin. Cambian el estado: prueba o activo → suspendido o cancelado; suspendido → activo o cancelado; cancelado no cambia (409 `invalid_hotel_transition`). Suspender y cancelar piden `reason`; cancelar pide además `confirmation` igual al identificador (422 en `confirmation`). Registran `hotel_suspended`, `hotel_reactivated` o `hotel_cancelled` con el estado anterior, el nuevo y el motivo. 200 con el detalle |
+| `POST /hoteles/{id}/gerentes` | Solo super admin. Invita a otro gerente (`full_name`, `email`) con las reglas de HU-03: 422 por campo, 409 `email_unavailable`. Un hotel cancelado responde 409 `hotel_cancelled`. Registra `manager_invited` y, en la bitácora del hotel, `user_created` con el miembro como autor. 201 con el detalle |
+| `POST /hoteles/{id}/gerentes/{usuario}/reenviar-invitacion` | Soporte y super admin. Envía un enlace de alta nuevo a un gerente sin contraseña; los anteriores dejan de servir. 404 si el usuario no es gerente de ese hotel; 409 `user_already_active` si ya definió su contraseña. Registra `manager_invitation_resent` y, en el hotel, `invitation_resent`. 200 con el detalle |
+| `GET /hoteles/{id}` | El hotel, sus gerentes (`has_password` en lugar del hash) y sus 50 entradas más recientes de `platform_audit_logs`. 404 si no existe |
+| `PATCH /hoteles/{id}` | Solo super admin (`hotel_lifecycle`). Edición parcial de `name`, `contact_email` y `contact_phone` (`null` o vacío limpia un contacto); el `slug` no se puede cambiar. Escribe `hotel_updated` con los campos que cambiaron |
+
+TOTP de 6 dígitos con ±1 intervalo de tolerancia (`PyotpTotpService`). Los accesos y los cambios del segundo factor
+quedan en `platform_audit_logs`.
 
 ## Usuarios del hotel (HU-03, HU-04, HU-05)
 
@@ -487,7 +524,7 @@ docker compose logs -f email-worker
 
 **Correos del equipo de StaySync.** `PlatformEmailService.send(PlatformEmailType, destinatario, datos, actor)` envía
 directo (sin cola) con "StaySync" como remitente y registra `email_sent` en `platform_audit_logs` (destinatario, tipo
-y id del proveedor; nunca el enlace). Sin endpoints todavía: lo usarán las historias del panel (HU-34 en adelante).
+y id del proveedor; nunca el enlace). Sin uso todavía: lo usarán las invitaciones y la recuperación del panel (HU-35 y HU-37).
 
 ## Tareas programadas (TEC-10)
 
@@ -561,7 +598,7 @@ Las pantallas abiertas se actualizan solas con un canal de eventos del servidor 
 | `room.status_changed` | habitación | `status`, `room_id` | locación de la habitación | check-in (ocupada), check-out (sucia), regresar una reservación de «En estancia», desactivar, reactivar o mover de locación una habitación (HU-24) iniciar o terminar la limpieza (HU-27) y reportar o cerrar una falla que bloquea la habitación (HU-28) |
 | `cleaning_task.changed` | tarea de limpieza | `status`, `room_id` | locación de la habitación | check-out (tarea `pending` nueva), asignar o reasignar (HU-25), tomar (HU-26) e iniciar o terminar (HU-27) |
 | `maintenance_report.changed` | reporte de falla | `status`, `room_id` | locación de la habitación | reportar, pasar a «En proceso» y cerrar (HU-28) |
-| `notification.created` | notificación | vacío | locaciones afectadas | nadie todavía: punto de extensión de HU-46 |
+| `notification.created` | aviso | vacío | vacío: solo le llega a su destinatario | asignar una tarea (HU-25), check-out con habitación sucia y reportar una falla (HU-28) |
 
 `truncated: true` indica que el payload se redujo (sin `data` ni `location_ids`) para respetar el límite de
 8000 bytes de `NOTIFY`; el personal lo recibe y limpieza no.
@@ -578,8 +615,8 @@ Las pantallas abiertas se actualizan solas con un canal de eventos del servidor 
    (`STAYSYNC_DATABASE_URL`, `staysync_app`). Si la conexión cae (o deja de contestar su `SELECT 1` cada 30 s)
    termina los streams del proceso y reconecta con espera creciente (1 s a 30 s). Varios procesos de la API
    reciben cada NOTIFY.
-3. **Repartir** (`EventHub`): una `asyncio.Queue` por conexión SSE, con el filtro por hotel y por locación
-   (`RealtimeAudience`). Una conexión lenta pierde sus eventos más viejos, no los nuevos.
+3. **Repartir** (`EventHub`): una `asyncio.Queue` por conexión SSE, con el filtro por hotel, por locación y por
+   destinatario (`RealtimeAudience`). Una conexión lenta pierde sus eventos más viejos, no los nuevos.
 
 Para cerrar limpio, uvicorn corre con `--timeout-graceful-shutdown 10` (los streams abiertos no frenan el apagado).
 
@@ -590,6 +627,32 @@ Para cerrar limpio, uvicorn corre con `--timeout-graceful-shutdown 10` (los stre
 el canal está caído, las pantallas hacen polling cada 30 s (`useFallbackPolling`). Sin internet
 (`navigator.onLine`) se muestra el aviso «Sin conexión: no se pueden hacer cambios» y los botones que guardan
 (`Button type="submit"` o `requiresConnection`) se deshabilitan.
+
+## Notificaciones push (TEC-09)
+
+Los avisos al personal (`staff_notifications`) llegan también al celular, aunque la app esté cerrada, con Web Push (`pywebpush`).
+
+| Ruta (los tres roles) | Qué hace |
+| --- | --- |
+| `GET /api/push/clave-publica` | `{"public_key": "..."}`; `null` si el servidor no tiene claves |
+| `POST /api/push/suscripciones` | Registra el dispositivo: `{"endpoint", "keys": {"p256dh", "auth"}}` → 204. Repetirla actualiza la fila |
+| `DELETE /api/push/suscripciones` | Borra la propia: `{"endpoint"}` → 204, exista o no |
+
+- **Activarlas en desarrollo:** `uv run staysync-generate-vapid-keys` imprime las tres variables; cópialas a `backend/.env` y reinicia la API. La clave privada es un secreto: no la subas.
+- **Envío:** después del commit, en segundo plano y con un reintento; `push_sent_at` queda lleno si salió a al menos un dispositivo. Un 404 o 410 borra la suscripción. El endpoint nunca se escribe en el log.
+- **Qué abre cada aviso:** tarea asignada → `/mis-tareas/{id}`; habitación sucia → `/pendientes`; falla reportada → `/mantenimiento/{id}`. La regla es `notification_path`, la misma de la lista.
+- **HTTPS:** los navegadores solo permiten el push en HTTPS o en `localhost`. Desde un celular no se puede probar contra la IP de tu computadora. En iPhone, además, la app debe estar agregada a la pantalla de inicio.
+- **Pruebas:** `tests/conftest.py` vacía las claves, así que ninguna prueba envía un push real; se sustituye `get_push_sender`.
+
+## Notificaciones del usuario (HU-46)
+
+Cada usuario lee sus propios avisos (`staff_notifications`), sea cual sea su rol.
+
+| Ruta (los tres roles) | Qué hace |
+| --- | --- |
+| `GET /api/notificaciones?page&page_size` | Los avisos del usuario, el más reciente primero, con `path` (la pantalla que abre), `total` y `unread_count` (de toda la bandeja) |
+| `POST /api/notificaciones/{id}/leida` | 204. Repetirla conserva la primera hora de lectura; un aviso ajeno o inexistente responde 404 |
+| `POST /api/notificaciones/leidas` | 204. Marca todas las del usuario |
 
 ## Ejecutar los tests
 

@@ -158,6 +158,11 @@ def app_session_factory(app_engine: AsyncEngine) -> async_sessionmaker[AsyncSess
 
 
 @pytest.fixture
+def platform_session_factory(platform_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(platform_engine, expire_on_commit=False)
+
+
+@pytest.fixture
 def create_hotel(session_factory: async_sessionmaker[AsyncSession]) -> CreateHotel:
     async def _create_hotel(name: str = "Hotel Test", slug: str = TEST_HOTEL_SLUG) -> int:
         async with session_factory() as session, session.begin():
@@ -201,11 +206,18 @@ def _module_endpoint(module: Module) -> Callable[[], Awaitable[dict[str, str]]]:
 
 
 @pytest.fixture
-def app(app_session_factory: async_sessionmaker[AsyncSession], clock: FakeClock) -> FastAPI:
+def app(
+    app_session_factory: async_sessionmaker[AsyncSession],
+    platform_session_factory: async_sessionmaker[AsyncSession],
+    clock: FakeClock,
+) -> FastAPI:
     application = create_app()
     application.include_router(build_protected_test_router())
     application.include_router(build_tenant_test_router())
     application.dependency_overrides[dependencies.get_session_factory] = lambda: app_session_factory
+    application.dependency_overrides[dependencies.get_platform_session_factory] = lambda: (
+        platform_session_factory
+    )
     application.dependency_overrides[dependencies.get_clock] = lambda: clock
     return application
 

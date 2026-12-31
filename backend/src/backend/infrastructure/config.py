@@ -1,7 +1,9 @@
+from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
 from typing import Literal
 
+from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,6 +17,13 @@ DEVELOPMENT_EMAIL_FROM = "noreply@staysync.local"  # only for the console sender
 
 class MissingSettingError(RuntimeError):
     """A setting required by the running command is not configured."""
+
+
+@dataclass(frozen=True, slots=True)
+class VapidSettings:
+    public_key: str
+    private_key: str = field(repr=False)
+    subject: str
 
 
 class Settings(BaseSettings):
@@ -51,6 +60,9 @@ class Settings(BaseSettings):
     hotel_token_secret: SecretStr | None = None
     platform_token_secret: SecretStr | None = None
     support_token_secret: SecretStr | None = None
+    # Encrypts the TOTP secrets of the StaySync team: Fernet keys separated by commas. The first one
+    # encrypts and all of them decrypt, so a key is rotated by adding the new one in front.
+    totp_encryption_key: SecretStr | None = None
 
     # Placeholders for later stories; all optional so the API starts without them.
     # Transactional email (Resend).
@@ -69,7 +81,8 @@ class Settings(BaseSettings):
     # Real time (TEC-13): seconds between the `: ping` comments of an idle event stream (proxies and
     # load balancers close silent connections).
     realtime_heartbeat_interval_seconds: float = 25.0
-    # Web push (VAPID).
+    # Web push (VAPID): the three or none (`staysync-generate-vapid-keys`). The subject is a contact for the
+    # push services: `mailto:...` or `https://...`.
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None
     vapid_subject: str | None = None
@@ -126,6 +139,31 @@ class Settings(BaseSettings):
     def email_retry_policy(self) -> RetryPolicy:
         return RetryPolicy(base_delay=timedelta(seconds=self.email_retry_base_delay_seconds))
 
+    @property
+    def vapid_settings(self) -> VapidSettings | None:
+        """The VAPID keys, or None when none is set (then the pushes only go to the log)."""
+        private_key = self.vapid_private_key.get_secret_value() if self.vapid_private_key else ""
+        values = {
+            "STAYSYNC_VAPID_PUBLIC_KEY": (self.vapid_public_key or "").strip().rstrip("="),
+            "STAYSYNC_VAPID_PRIVATE_KEY": private_key.strip(),
+            "STAYSYNC_VAPID_SUBJECT": (self.vapid_subject or "").strip(),
+        }
+        missing = [name for name, value in values.items() if not value]
+        if len(missing) == len(values):
+            return None
+        if missing:
+            raise MissingSettingError(f"Falta configurar {' y '.join(missing)}.")
+        subject = values["STAYSYNC_VAPID_SUBJECT"]
+        if not subject.startswith(("mailto:", "https://")):
+            raise MissingSettingError(
+                "STAYSYNC_VAPID_SUBJECT debe empezar con «mailto:» o «https://»."
+            )
+        return VapidSettings(
+            public_key=values["STAYSYNC_VAPID_PUBLIC_KEY"],
+            private_key=values["STAYSYNC_VAPID_PRIVATE_KEY"],
+            subject=subject,
+        )
+
     def require_public_app_url(self) -> str:
         """Base of the links inside emails. Without it an invitation would carry a broken link."""
         if self.public_app_url and self.public_app_url.strip():
@@ -173,6 +211,21 @@ class Settings(BaseSettings):
             platform=values["STAYSYNC_PLATFORM_TOKEN_SECRET"],
             support=values["STAYSYNC_SUPPORT_TOKEN_SECRET"],
         )
+
+    def require_totp_encryption_keys(self) -> tuple[str, ...]:
+        value = self.totp_encryption_key.get_secret_value() if self.totp_encryption_key else ""
+        keys = tuple(key.strip() for key in value.split(",") if key.strip())
+        if not keys:
+            raise MissingSettingError("Falta configurar STAYSYNC_TOTP_ENCRYPTION_KEY.")
+        for key in keys:
+            try:
+                Fernet(key)
+            except ValueError as error:
+                raise MissingSettingError(
+                    "STAYSYNC_TOTP_ENCRYPTION_KEY debe tener claves Fernet "
+                    "(32 bytes en base64 url-safe) separadas por comas."
+                ) from error
+        return keys
 
     def require_platform_database_url(self) -> str:
         if self.platform_database_url is None:

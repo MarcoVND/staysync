@@ -17,6 +17,8 @@ AUDIENCES: dict[TokenType, str] = {
     TokenType.HOTEL_REFRESH: "staysync-hotel-refresh",
     TokenType.PLATFORM_ACCESS: "staysync-platform",
     TokenType.PLATFORM_REFRESH: "staysync-platform-refresh",
+    TokenType.PLATFORM_MFA_CHALLENGE: "staysync-platform-mfa",
+    TokenType.PLATFORM_MFA_SETUP: "staysync-platform-mfa-setup",
     TokenType.SUPPORT_ACCESS: "staysync-support",
 }
 
@@ -32,7 +34,7 @@ class TokenSecrets:
     def for_type(self, token_type: TokenType) -> str:
         if token_type in {TokenType.HOTEL_ACCESS, TokenType.HOTEL_REFRESH}:
             return self.hotel
-        if token_type in {TokenType.PLATFORM_ACCESS, TokenType.PLATFORM_REFRESH}:
+        if token_type.belongs_to_platform:
             return self.platform
         return self.support
 

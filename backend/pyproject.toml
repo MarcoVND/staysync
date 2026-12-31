@@ -12,6 +12,7 @@ dependencies = [
     "apscheduler>=3.11.3",
     "asyncpg>=0.32.0",
     "boto3>=1.45.7",
+    "cryptography>=51.0.1",
     "fastapi-users[sqlalchemy]>=15.0.5",
     "fastapi[standard]>=0.168.0",
     "httpx>=0.29.0",
@@ -19,7 +20,9 @@ dependencies = [
     "pillow>=13.0.0",
     "pillow-heif>=1.9.0",
     "pyjwt>=2.15.1",
+    "pyotp>=2.12.5",
     "python-multipart>=0.0.34",
+    "pywebpush>=2.5.0",
     "sqlalchemy>=2.0.59",
 ]
 
@@ -27,9 +30,11 @@ dependencies = [
 backend = "backend:main"
 staysync-migrate = "backend.cli.migrate:app"
 staysync-create-manager = "backend.cli.create_manager:app"
+staysync-create-super-admin = "backend.cli.create_super_admin:app"
 staysync-create-hotel = "backend.cli.create_hotel:app"
 staysync-seed-dev = "backend.cli.seed_dev:app"
 staysync-email-worker = "backend.cli.email_worker:app"
+staysync-generate-vapid-keys = "backend.cli.generate_vapid_keys:app"
 staysync-expire-holds = "backend.cli.expire_holds:app"
 staysync-scheduler = "backend.cli.scheduler:app"
 staysync-send-test-email = "backend.cli.send_test_email:app"
@@ -76,6 +81,6 @@ plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["fastapi_users.*", "alembic.*", "apscheduler.*", "asyncpg.*", "boto3.*", "botocore.*", "moto.*"]
+module = ["fastapi_users.*", "alembic.*", "apscheduler.*", "asyncpg.*", "boto3.*", "botocore.*", "moto.*", "py_vapid.*", "pywebpush.*"]
 ignore_missing_imports = true
 

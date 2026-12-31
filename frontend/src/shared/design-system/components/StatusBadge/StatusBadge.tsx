@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 
 import {
   EMAIL_STATUS_APPEARANCE,
+  HOTEL_STATUS_APPEARANCE,
   LOCATION_STATUS_APPEARANCE,
   MAINTENANCE_STATUS_APPEARANCE,
   RESERVATION_STATUS_APPEARANCE,
@@ -12,6 +13,7 @@ import {
   USER_STATUS_APPEARANCE,
   type CatalogStatus,
   type EmailStatus,
+  type HotelStatus,
   type MaintenanceStatus,
   type ReservationStatus,
   type RoomStatus,
@@ -29,6 +31,7 @@ export type StatusBadgeProps =
   | { kind: 'room_type'; status: CatalogStatus }
   | { kind: 'season'; status: CatalogStatus }
   | { kind: 'extra_charge'; status: CatalogStatus }
+  | { kind: 'hotel'; status: HotelStatus }
 
 function appearanceOf(props: StatusBadgeProps) {
   switch (props.kind) {
@@ -50,6 +53,8 @@ function appearanceOf(props: StatusBadgeProps) {
       return SEASON_STATUS_APPEARANCE[props.status]
     case 'extra_charge':
       return EXTRA_CHARGE_STATUS_APPEARANCE[props.status]
+    case 'hotel':
+      return HOTEL_STATUS_APPEARANCE[props.status]
   }
 }
 

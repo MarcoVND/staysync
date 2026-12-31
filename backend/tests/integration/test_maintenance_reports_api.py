@@ -96,12 +96,14 @@ async def test_the_employee_reports_with_a_photo_and_the_room_leaves_the_service
     photo = await client.get(f"{URL}/reportes/{body['id']}/foto", headers=manager_headers)
     assert photo.status_code == 200
     assert await rows(
-        session_factory, "SELECT type::text, title, room_id FROM staff_notifications"
-    ) == [("maintenance_reported", "Falla reportada", room)]
+        session_factory,
+        "SELECT type::text, title, room_id, maintenance_report_id FROM staff_notifications",
+    ) == [("maintenance_reported", "Falla reportada", room, body["id"])]
     assert len(push.sent) == 1
     assert [(e.name.value, e.location_ids) for e in publisher.events] == [
         ("maintenance_report.changed", (hotel.centro,)),
         ("room.status_changed", (hotel.centro,)),
+        ("notification.created", ()),
     ]
     assert await rows(
         session_factory,

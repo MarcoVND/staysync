@@ -17,6 +17,25 @@ from backend.domain.ports.jobs import (
     JobScheduler,
     LeadershipLock,
 )
+from backend.domain.ports.notifications import NotificationInbox
+from backend.domain.ports.platform import (
+    PlatformAuthTokenRepository,
+    PlatformUserRepository,
+    SecretCipher,
+    TotpService,
+)
+from backend.domain.ports.platform_hotels import (
+    HotelManagerDirectory,
+    PlatformAuditHistory,
+    PlatformHotelRepository,
+)
+from backend.domain.ports.push import (
+    PushDeliveryRepository,
+    PushDeliveryScopeFactory,
+    PushResult,
+    PushSender,
+    PushSubscriptionRepository,
+)
 from backend.domain.ports.repositories import (
     AuthTokenRepository,
     CashShiftReader,
@@ -66,6 +85,9 @@ from backend.domain.ports.services import (
 )
 
 __all__ = [
+    "HotelManagerDirectory",
+    "PlatformAuditHistory",
+    "PlatformHotelRepository",
     "ActiveHotelDirectory",
     "AuditLog",
     "AuthTokenRepository",
@@ -102,12 +124,20 @@ __all__ = [
     "MaintenanceReportCatalog",
     "MaintenanceReportReader",
     "MaintenanceReportRepository",
+    "NotificationInbox",
     "PasswordHasher",
     "PhotoProcessor",
+    "PushDeliveryRepository",
+    "PushDeliveryScopeFactory",
     "PushNotifier",
+    "PushResult",
+    "PushSender",
+    "PushSubscriptionRepository",
     "PaymentRepository",
     "PlatformAuditLog",
+    "PlatformAuthTokenRepository",
     "PlatformSessionRepository",
+    "PlatformUserRepository",
     "RealtimeEventPublisher",
     "ReservationEmailContextReader",
     "ReservationChargeRepository",
@@ -118,12 +148,14 @@ __all__ = [
     "RoomRepository",
     "RoomTypeRepository",
     "SeasonRepository",
+    "SecretCipher",
     "SessionRepository",
     "StaffNotificationRepository",
     "TenantContext",
     "TokenGenerator",
     "TokenHasher",
     "TokenService",
+    "TotpService",
     "UserAuditTrail",
     "UserRepository",
     "UserSessionRepository",

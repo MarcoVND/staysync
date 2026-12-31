@@ -49,6 +49,7 @@ class PlatformUserModel(TimestampsMixin, Base):
     role: Mapped[PlatformRole] = mapped_column(PlatformRoleType)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     totp_secret: Mapped[str | None] = mapped_column(String(255))
+    totp_last_timecode: Mapped[int | None] = mapped_column(BigInteger)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     last_login_at: Mapped[Timestamp | None]
 

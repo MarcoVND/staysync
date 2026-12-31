@@ -10,12 +10,20 @@ export interface HousekeepingShellProps {
   menuItems: readonly MenuItem[]
   /** Name of the user's location; null while unknown. */
   locationName: string | null
+  /** There is no bell in the header: the count goes on the «Notificaciones» tab. */
+  unreadNotifications?: number
   userMenu: ReactNode
   children: ReactNode
 }
 
 /** Mobile-first frame of the cleaning staff: location in the header, four big tabs at the bottom. */
-export function HousekeepingShell({ menuItems, locationName, userMenu, children }: HousekeepingShellProps) {
+export function HousekeepingShell({
+  menuItems,
+  locationName,
+  unreadNotifications = 0,
+  userMenu,
+  children,
+}: HousekeepingShellProps) {
   return (
     <div className={styles.shell}>
       <SkipLink />
@@ -29,7 +37,7 @@ export function HousekeepingShell({ menuItems, locationName, userMenu, children 
       <main id={MAIN_CONTENT_ID} className={styles.content} tabIndex={-1}>
         {children}
       </main>
-      <BottomBar items={menuItems} size="lg" />
+      <BottomBar items={menuItems} size="lg" unreadCounts={{ notifications: unreadNotifications }} />
     </div>
   )
 }

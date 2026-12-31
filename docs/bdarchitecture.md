@@ -83,7 +83,7 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 
 ### platform_users
 
-**Función:** guarda a cada miembro del equipo de StaySync que administra la plataforma y su rol de plataforma. No tiene `hotel_id`: no pertenece a ningún hotel. Como estas cuentas pueden entrar a cualquier hotel, se recomienda exigir segundo factor (TOTP). El primer `super_admin` se crea con un comando de la API; los demás los invita un `super_admin` desde el panel.
+**Función:** guarda a cada miembro del equipo de StaySync que administra la plataforma y su rol de plataforma. No tiene `hotel_id`: no pertenece a ningún hotel. Como estas cuentas pueden entrar a cualquier hotel, el segundo factor (TOTP) es obligatorio para `super_admin` y recomendado para `support`; lo exige la API, no la base. El primer `super_admin` se crea con un comando de la API; los demás los invita un `super_admin` desde el panel.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -93,7 +93,8 @@ El equipo de StaySync y el personal de los hoteles tienen tablas, inicio de sesi
 | `password_hash` | varchar(255) | Sí |  | Hash de la contraseña; vacío hasta que la define con su enlace de alta |
 | `role` | platform_role | No |  | `super_admin` o `support` |
 | `mfa_enabled` | boolean | No | false | `true` = pide código TOTP al iniciar sesión |
-| `totp_secret` | varchar(255) | Sí |  | Secreto TOTP cifrado por la API; obligatorio si `mfa_enabled` |
+| `totp_secret` | varchar(255) | Sí |  | Secreto TOTP cifrado por la API; obligatorio si `mfa_enabled`. Con `mfa_enabled = false` es una configuración que aún no se confirma |
+| `totp_last_timecode` | bigint | Sí |  | Intervalo de 30 s del último código aceptado: un código no sirve dos veces |
 | `is_active` | boolean | No | true | `false` = desactivado: no inicia sesión |
 | `last_login_at` | timestamptz | Sí |  | Último inicio de sesión |
 | `created_at` / `updated_at` | timestamptz | No | now() | Alta y última modificación |
@@ -591,7 +592,7 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 
 ### staff_notifications
 
-**Función:** bandeja de notificaciones del personal dentro del sistema y registro del envío push. Avisa a limpieza cuando una habitación de su locación queda sucia o se le asigna una tarea, y al gerente cuando se reporta una falla. **Satisface:** RF-30, RF-47; HU-25, HU-26.
+**Función:** bandeja de notificaciones del personal dentro del sistema y registro del envío push. Avisa a limpieza cuando una habitación de su locación queda sucia o se le asigna una tarea, y al gerente cuando se reporta una falla. **Satisface:** RF-30, RF-47; HU-25, HU-26, HU-28, HU-46.
 
 | Columna | Tipo | Nulo | Llave / default | Descripción |
 | --- | --- | --- | --- | --- |
@@ -602,6 +603,7 @@ Dos tablas registran los avisos que salen del sistema: los correos vía Resend a
 | `body` | varchar(255) | Sí |  | Texto del aviso |
 | `room_id` | bigint | Sí | FK → rooms | Habitación relacionada |
 | `cleaning_task_id` | bigint | Sí | FK → cleaning_tasks | Tarea relacionada |
+| `maintenance_report_id` | bigint | Sí | FK → maintenance_reports | Reporte relacionado; vacío en los avisos anteriores a HU-46 |
 | `push_sent_at` | timestamptz | Sí |  | Momento en que salió el push |
 | `read_at` | timestamptz | Sí |  | Momento en que el usuario la leyó |
 | `created_at` | timestamptz | No | now() | Alta del aviso |

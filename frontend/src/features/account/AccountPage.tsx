@@ -1,9 +1,10 @@
 import { hotelSessionStore, ROLE_LABELS, useSession } from '../../shared/auth'
 import { Card, CardHeader, PageHeader } from '../../shared/design-system'
+import { PushNotificationsCard } from '../../shared/push'
 import { ChangePasswordForm } from './ChangePasswordForm'
 import styles from './AccountPage.module.css'
 
-/** `/mi-cuenta`: who the user is and the change of their own password. Open to every hotel role. */
+/** `/mi-cuenta`: who the user is, the pushes of this device and the change of their own password. Open to every hotel role. */
 export function Component() {
   const session = useSession(hotelSessionStore)
   if (session === null) return null
@@ -31,6 +32,7 @@ export function Component() {
             ))}
           </dl>
         </Card>
+        <PushNotificationsCard />
         <ChangePasswordForm />
       </div>
     </>

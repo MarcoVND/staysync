@@ -167,6 +167,16 @@
   --status-email-failed-bg: var(--color-danger-100);
   --status-email-failed-fg: var(--color-danger-800);
 
+  /* Client hotels of StaySync (admin panel) */
+  --status-hotel-trial-bg: var(--color-info-100);
+  --status-hotel-trial-fg: var(--color-info-800);
+  --status-hotel-active-bg: var(--color-success-100);
+  --status-hotel-active-fg: var(--color-success-800);
+  --status-hotel-suspended-bg: var(--color-secondary-200);
+  --status-hotel-suspended-fg: var(--color-secondary-900);
+  --status-hotel-cancelled-bg: var(--color-danger-100);
+  --status-hotel-cancelled-fg: var(--color-danger-800);
+
   /* Locations and room types: open or closed (same colors as an active or inactive user). */
   --status-catalog-active-bg: var(--status-user-active-bg);
   --status-catalog-active-fg: var(--status-user-active-fg);

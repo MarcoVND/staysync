@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { Outlet } from 'react-router'
-import { BellOff } from 'lucide-react'
 
 import { OpenShiftDialog } from '../../../features/cash/OpenShiftDialog'
 import { useCurrentShift } from '../../../features/cash/use-current-shift'
+import { NotificationsPanel } from '../../../features/notifications/NotificationsPanel'
+import { useLatestNotifications } from '../../../features/notifications/use-notifications'
 import { hotelSessionStore, logoutHotelUser, useCan, useSession } from '../../../shared/auth'
-import {
-  EmptyState,
-  SidePanel,
-  useIsDesktop,
-} from '../../../shared/design-system'
+import { useIsDesktop } from '../../../shared/design-system'
 import { menuItemsForRole, ROLE_LABELS, STAFF_MENU } from '../menu-config'
 import { CashShiftIndicator } from '../parts/CashShiftIndicator'
 import { LocationSelector } from '../parts/LocationSelector'
@@ -25,6 +22,7 @@ export function StaffLayout() {
   const shellData = useShellData()
   const can = useCan()
   const currentShift = useCurrentShift()
+  const notifications = useLatestNotifications()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [openShiftOpen, setOpenShiftOpen] = useState(false)
 
@@ -64,7 +62,7 @@ export function StaffLayout() {
         }
         notifications={
           <NotificationBell
-            unreadCount={shellData.unreadNotificationCount}
+            unreadCount={notifications.data?.unread_count ?? 0}
             onClick={() => {
               setNotificationsOpen(true)
             }}
@@ -86,13 +84,7 @@ export function StaffLayout() {
         selectedLocationId={shellData.selectedLocationId}
         userLocationId={user.location_id}
       />
-      <SidePanel open={notificationsOpen} onOpenChange={setNotificationsOpen} title="Notificaciones">
-        <EmptyState
-          icon={BellOff}
-          title="Sin notificaciones"
-          description="Cuando haya avisos para ti, los verás aquí."
-        />
-      </SidePanel>
+      <NotificationsPanel open={notificationsOpen} onOpenChange={setNotificationsOpen} />
     </>
   )
 }

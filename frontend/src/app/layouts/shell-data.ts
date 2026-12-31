@@ -13,14 +13,13 @@ export interface CashShift {
 
 /**
  * What the top bar needs from modules that do not exist yet. Today it has safe defaults (one hotel
- * location, no notifications); locations (HU-06) and notifications will
- * provide the real values through `ShellDataContext` without touching the layouts.
+ * location); locations (HU-06) will provide the real values through `ShellDataContext` without
+ * touching the layouts.
  */
 export interface ShellData {
   locations: readonly LocationOption[]
   selectedLocationId: number | null
   onSelectLocation: (locationId: number) => void
-  unreadNotificationCount: number
   /** Name of the location of the logged housekeeping user. */
   assignedLocationName: string | null
 }
@@ -29,7 +28,6 @@ export const DEFAULT_SHELL_DATA: ShellData = {
   locations: [],
   selectedLocationId: null,
   onSelectLocation: () => undefined,
-  unreadNotificationCount: 0,
   assignedLocationName: null,
 }
 
