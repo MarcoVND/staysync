@@ -22,7 +22,9 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        # Google's public mirror of Docker Hub: no account and no low pull limit (public.ecr.aws and
+        # Docker Hub kept answering "Data limit exceeded" / rate limits).
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           # The image's POSTGRES_USER is a superuser: the tests migrate with it and set role passwords.
           POSTGRES_USER: staysync

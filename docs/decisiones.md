@@ -193,6 +193,11 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Origen:** PR #152. El workflow se lee desde `main`: un cambio a `promote.yml` funciona hasta que llega a `main`.
 - **Alternativa descartada:** promover `main` automáticamente (cada historia llegaría directo a producción y `testing` no serviría para revisar) y usar `GITHUB_TOKEN` (no puede saltarse un ruleset).
 
+### El CI descarga PostgreSQL del espejo de Google
+- **Decisión:** el servicio `postgres` del job `backend` usa `mirror.gcr.io/library/postgres:16-alpine`.
+- **Motivo:** Docker Hub limitaba las descargas y después `public.ecr.aws` respondió «Data limit exceeded» varias veces seguidas, lo que tumbaba el job en 16 segundos sin correr pruebas. El espejo de Google es público, no pide cuenta y sirve la misma imagen oficial.
+- **Consecuencia:** si el espejo fallara, la alternativa es volver a `public.ecr.aws/docker/library/postgres:16-alpine`. Solo cambia de dónde se descarga, no la versión.
+
 ### El CI corre solo con push, nunca por pull request
 - **Decisión:** `ci.yml` se dispara con cada push a cualquier rama salvo `testing`, y no con `pull_request`. Un PR muestra los checks del último push de su rama (el mismo commit), y con eso cumple el ruleset de `develop`.
 - **Razón:** antes, cada push a una rama con PR abierto corría el CI dos veces (push y pull request), y el job del backend tarda más de 10 minutos. `testing` se omite porque solo recibe commits que ya pasaron el CI en `develop`.

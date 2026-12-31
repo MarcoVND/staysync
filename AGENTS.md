@@ -104,7 +104,7 @@ Todo el trabajo se integra a `develop`; nunca abras un PR hacia `testing` ni `ma
 - `docker compose up --build -d` levanta todo. Solo toca contenedores `staysync-*`.
 - **Seed de desarrollo**: `docker compose exec backend staysync-seed-dev --yes`. Es idempotente y no cambia las contraseñas de las cuentas que ya existen. Contraseña: `StaySync-Dev-2026`. Cuentas `gerente@`, `recepcion@` y `limpieza@`, de `gorrion.staysync.dev` y de `demo.staysync.dev`. `admin@staysync.dev` es el super admin del panel de StaySync (`/admin/login`); en su primer acceso le pide configurar el segundo factor.
 - **No reinicies la base de desarrollo** (`docker compose down -v`) sin preguntar: borra los datos.
-- En el CI, la imagen de PostgreSQL es `public.ecr.aws/docker/library/postgres:16-alpine`, por el límite de descargas de Docker Hub.
+- En el CI, la imagen de PostgreSQL es `mirror.gcr.io/library/postgres:16-alpine` (espejo público de Docker Hub en Google), porque Docker Hub y `public.ecr.aws` cortaban las descargas por límite.
 
 ## Reglas de oro de arquitectura
 
