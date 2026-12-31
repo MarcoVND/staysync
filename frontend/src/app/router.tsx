@@ -176,7 +176,11 @@ export const routes: RouteObject[] = [
         lazy: () => import('./layouts/platform/PlatformAccessGate'),
         ErrorBoundary: RouteErrorBoundary,
         children: [
-          platformPage('/admin/hoteles', lazyPlatformPlaceholder('PlatformHotelsPage')),
+          platformPage('/admin/hoteles', () => import('../features/platform/hotels/PlatformHotelsPage')),
+          platformPage(
+            '/admin/hoteles/:id',
+            () => import('../features/platform/hotels/PlatformHotelDetailPage'),
+          ),
           platformPage('/admin/equipo', lazyPlatformPlaceholder('PlatformTeamPage')),
           platformPage('/admin/bitacora', lazyPlatformPlaceholder('PlatformAuditPage')),
           platformPage(

@@ -22,6 +22,9 @@ export type MaintenanceStatus = 'open' | 'in_progress' | 'closed'
 
 export type UserStatus = 'active' | 'inactive' | 'pending_activation'
 
+/** Where a client hotel of StaySync stands (`hotels.status`): suspended or cancelled cannot log in. */
+export type HotelStatus = 'trial' | 'active' | 'suspended' | 'cancelled'
+
 /** Catalog records the manager can close without deleting (locations, room types). */
 export type CatalogStatus = 'active' | 'inactive'
 
@@ -67,6 +70,13 @@ export const MAINTENANCE_STATUS_APPEARANCE: Record<MaintenanceStatus, StatusAppe
   closed: { label: 'Cerrado', token: '--status-maintenance-closed' },
 }
 
+export const HOTEL_STATUS_APPEARANCE: Record<HotelStatus, StatusAppearance> = {
+  trial: { label: 'Prueba', token: '--status-hotel-trial' },
+  active: { label: 'Activo', token: '--status-hotel-active' },
+  suspended: { label: 'Suspendido', token: '--status-hotel-suspended' },
+  cancelled: { label: 'Cancelado', token: '--status-hotel-cancelled' },
+}
+
 /** Locations are feminine in Spanish: «Activa» / «Inactiva». */
 export const LOCATION_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppearance> = {
   active: { label: 'Activa', token: '--status-catalog-active' },
@@ -88,4 +98,5 @@ export const EXTRA_CHARGE_STATUS_APPEARANCE: Record<CatalogStatus, StatusAppeara
 
 export const ROOM_STATUSES = Object.keys(ROOM_STATUS_APPEARANCE) as RoomStatus[]
 export const RESERVATION_STATUSES = Object.keys(RESERVATION_STATUS_APPEARANCE) as ReservationStatus[]
+export const HOTEL_STATUSES = Object.keys(HOTEL_STATUS_APPEARANCE) as HotelStatus[]
 export const USER_STATUSES = Object.keys(USER_STATUS_APPEARANCE) as UserStatus[]

@@ -36,6 +36,12 @@ from backend.application.platform_auth import (
     RequestOrigin,
     VerifyLoginCode,
 )
+from backend.application.platform_hotels import (
+    GetHotelDetail,
+    HotelDetailLoader,
+    ListHotels,
+    UpdateHotel,
+)
 from backend.application.platform_mfa import (
     ActivateMfa,
     DisableMfa,
@@ -51,9 +57,12 @@ from backend.domain.errors import InvalidSessionError, ModuleAccessDeniedError
 from backend.domain.platform_users import PlatformUser
 from backend.domain.ports import (
     Clock,
+    HotelManagerDirectory,
     PasswordHasher,
+    PlatformAuditHistory,
     PlatformAuditLog,
     PlatformAuthTokenRepository,
+    PlatformHotelRepository,
     PlatformSessionRepository,
     PlatformUserRepository,
     SecretCipher,
@@ -69,6 +78,11 @@ from backend.infrastructure.database.login_attempt_repository import (
 )
 from backend.infrastructure.database.platform_auth_tokens import (
     SqlAlchemyPlatformAuthTokenRepository,
+)
+from backend.infrastructure.database.platform_hotels import (
+    SqlAlchemyHotelManagerDirectory,
+    SqlAlchemyPlatformAuditHistory,
+    SqlAlchemyPlatformHotelRepository,
 )
 from backend.infrastructure.database.platform_user_repository import (
     SqlAlchemyPlatformUserRepository,
@@ -284,6 +298,34 @@ def get_set_platform_password(
     return SetPlatformPassword(
         resolver, users, tokens, revoke_all_sessions, audit_log, password_hasher, clock
     )
+
+
+def get_platform_hotel_repository(session: PlatformDbSession) -> PlatformHotelRepository:
+    return SqlAlchemyPlatformHotelRepository(session)
+
+
+Hotels = Annotated[PlatformHotelRepository, Depends(get_platform_hotel_repository)]
+
+
+def get_hotel_detail_loader(session: PlatformDbSession) -> HotelDetailLoader:
+    managers: HotelManagerDirectory = SqlAlchemyHotelManagerDirectory(session)
+    history: PlatformAuditHistory = SqlAlchemyPlatformAuditHistory(session)
+    return HotelDetailLoader(managers, history)
+
+
+DetailLoader = Annotated[HotelDetailLoader, Depends(get_hotel_detail_loader)]
+
+
+def get_list_hotels(hotels: Hotels) -> ListHotels:
+    return ListHotels(hotels)
+
+
+def get_get_hotel_detail(hotels: Hotels, loader: DetailLoader) -> GetHotelDetail:
+    return GetHotelDetail(hotels, loader)
+
+
+def get_update_hotel(hotels: Hotels, audit_log: AuditLog, loader: DetailLoader) -> UpdateHotel:
+    return UpdateHotel(hotels, audit_log, loader)
 
 
 def get_platform_refresh_cookie(settings: SettingsDependency) -> RefreshCookie:

@@ -139,6 +139,19 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** `platform_audit` (solo `super_admin`) es el permiso de `/admin/bitacora`, aparte de `platform_team`.
 - **Origen:** HU-34; lo usará HU-43.
 
+### El panel lee a los gerentes de un hotel entrando a su contexto solo para esa consulta
+- **Decisión:** `GET /api/plataforma/hoteles/{id}` fija `app.hotel_id` para leer `users` y lo vacía en cuanto termina, dentro de la misma transacción. La lista y la edición de hoteles nunca fijan un hotel: usan `hotels_platform_select` y `hotels_platform_update`.
+- **Razón:** el resto de la petición no debe ver datos de un hotel por accidente; de los gerentes solo se expone si ya definieron su contraseña, nunca el hash.
+- **Origen:** HU-39.
+
+### El historial de un hotel muestra sus 50 movimientos más recientes
+- **Decisión:** el detalle trae las 50 entradas más nuevas de `platform_audit_logs` del hotel, sin paginación. La bitácora completa, con filtros, es la de HU-43 (`/admin/bitacora`).
+- **Origen:** HU-39.
+
+### Editar el nombre y el contacto de un hotel es del super admin
+- **Decisión:** `PATCH /api/plataforma/hoteles/{id}` usa el módulo `hotel_lifecycle` (solo super admin); soporte solo consulta. El identificador (`slug`) no se acepta en la edición.
+- **Origen:** HU-39.
+
 ### La pantalla para activar una cuenta del panel llegó con HU-34
 - **Decisión:** `/admin/activar-cuenta` y `POST /api/plataforma/auth/password/reset`, previstos en HU-35, se adelantaron. Comparten la pantalla con la app de los hoteles (`SetPasswordScreen`).
 - **Razón:** sin ellos, el primer super admin que crea la consola no podría definir su contraseña.

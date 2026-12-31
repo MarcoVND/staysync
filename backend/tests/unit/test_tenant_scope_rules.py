@@ -18,6 +18,11 @@ EXEMPT_DIRECTORIES = {"migrations"}
 HAND_WRITTEN_HOTEL_FILTER = re.compile(
     r"hotel_id\s*==|\.where\([^)]*hotel_id|\.filter_by\([^)]*hotel_id|\bWHERE\b[^\"']*hotel_id"
 )
+# Lines the rule leaves out; any other hand-written filter in the same file is still caught (HU-39):
+# - `platform_audit_logs` belongs to no hotel and has no row-level security: its `hotel_id` only says
+#   which hotel an action affected, so the panel filters that column by hand;
+# - the panel finds a row of `hotels` by its own primary key (`hotels_platform_select`, no tenant).
+NOT_TENANT_FILTERS = ("PlatformAuditLogModel.hotel_id ==", "HotelModel.id ==")
 # Routes that work without an access token. Login and refresh activate their hotel themselves, inside
 # the use case (from the email, and from the signed `hid` of the refresh token respectively).
 PUBLIC_ROUTES = {
@@ -42,6 +47,13 @@ def _query_code_files() -> list[Path]:
     ]
 
 
+def _rule_relevant_code(source_file: Path) -> str:
+    lines = source_file.read_text(encoding="utf-8").splitlines()
+    return "\n".join(
+        line for line in lines if not any(allowed in line for allowed in NOT_TENANT_FILTERS)
+    )
+
+
 def test_repositories_never_filter_by_hotel_id_by_hand():
     files = _query_code_files()
     assert any(source_file.name == "repositories.py" for source_file in files)
@@ -49,7 +61,7 @@ def test_repositories_never_filter_by_hotel_id_by_hand():
     offenders = {
         str(source_file.relative_to(DATABASE_ROOT)): match.group(0)
         for source_file in files
-        if (match := HAND_WRITTEN_HOTEL_FILTER.search(source_file.read_text(encoding="utf-8")))
+        if (match := HAND_WRITTEN_HOTEL_FILTER.search(_rule_relevant_code(source_file)))
     }
 
     assert offenders == {}, "Row-level security filters by hotel; do not filter by hotel_id by hand"
@@ -59,6 +71,20 @@ def test_hotel_filter_rule_detects_a_hand_written_filter():
     assert HAND_WRITTEN_HOTEL_FILTER.search("select(X).where(X.hotel_id == hotel_id)")
     assert HAND_WRITTEN_HOTEL_FILTER.search("select(X).where(X.name == 'a', X.hotel_id)")
     assert not HAND_WRITTEN_HOTEL_FILTER.search("select(X).where(X.name == name)")
+
+
+def test_only_filters_outside_the_tenant_tables_are_left_out_of_the_rule(tmp_path):
+    source = tmp_path / "platform_example.py"
+    source.write_text(
+        ".where(PlatformAuditLogModel.hotel_id == hotel_id)\n"
+        ".where(HotelModel.id == hotel_id)\n"
+        ".where(UserModel.hotel_id == hotel_id)\n",
+        encoding="utf-8",
+    )
+    match = HAND_WRITTEN_HOTEL_FILTER.search(_rule_relevant_code(source))
+    assert match is not None
+    assert "UserModel" in _rule_relevant_code(source)
+    assert "PlatformAuditLogModel" not in _rule_relevant_code(source)
 
 
 def _depends_on(dependant: Dependant, target: object) -> bool:

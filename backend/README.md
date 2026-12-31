@@ -77,7 +77,7 @@ Nunca hay URL pública: solo se descargan con `GET /api/mantenimiento/reportes/{
 
 ## API
 
-La API de los hoteles vive bajo `/api/...` y la del panel de StaySync vivirá bajo `/api/plataforma/...`.
+La API de los hoteles vive bajo `/api/...` y la del panel de StaySync bajo `/api/plataforma/...`.
 `GET /api/health` responde `{"status": "ok", "version": "...", "database": "ok"}`; si la base de datos no
 contesta `SELECT 1`, responde 503 con `{"status": "degraded", "database": "error", ...}`.
 
@@ -184,7 +184,7 @@ tokens de soporte solo existen en el servicio (sin endpoints: los agrega HU-42).
   `tests/fixtures/role-access.json`, la misma matriz que verifica el frontend (`permissions.test.ts`). Si cambias una matriz,
   cambia el JSON y la otra mitad.
 
-## Panel de StaySync (HU-34 y HU-36)
+## Panel de StaySync (HU-34, HU-36 y HU-39)
 
 La API del panel vive en `/api/plataforma` y se conecta como `staysync_platform`
 (`STAYSYNC_PLATFORM_DATABASE_URL`, obligatoria para la API). Sus rutas se protegen con
@@ -208,6 +208,9 @@ Si ya hay un super admin activo, se niega salvo con `--force` (rescate si nadie 
 | `POST /mfa/activar` | Lo activa con un código válido; durante el login también abre la sesión |
 | `POST /mfa/desactivar` | Contraseña y código. 409 `mfa_required` para un super admin |
 | `POST /equipo/{id}/restablecer-mfa` | Solo super admin, a otro miembro; cierra sus sesiones |
+| `GET /hoteles` | Lista paginada (`page`, `page_size` hasta 100) ordenada por nombre. `search` busca parte del nombre o del identificador (`slug`), sin importar mayúsculas ni acentos; `status` filtra por estado. Módulo `hotel_list` (super admin y soporte) |
+| `GET /hoteles/{id}` | El hotel, sus gerentes (`has_password` en lugar del hash) y sus 50 entradas más recientes de `platform_audit_logs`. 404 si no existe |
+| `PATCH /hoteles/{id}` | Solo super admin (`hotel_lifecycle`). Edición parcial de `name`, `contact_email` y `contact_phone` (`null` o vacío limpia un contacto); el `slug` no se puede cambiar. Escribe `hotel_updated` con los campos que cambiaron |
 
 TOTP de 6 dígitos con ±1 intervalo de tolerancia (`PyotpTotpService`). Los accesos y los cambios del segundo factor
 quedan en `platform_audit_logs`.
