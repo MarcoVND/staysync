@@ -73,7 +73,7 @@ class RealtimeEventPublisher(ABC):
 
 
 class PushNotifier(ABC):
-    """Sends a saved staff notice to the phone of its recipient as a push (TEC-09 provides the real one)."""
+    """Sends a saved staff notice to the phone of its recipient as a push (TEC-09)."""
 
     @abstractmethod
     async def send(self, notification: StaffNotification) -> None:

@@ -82,6 +82,11 @@ from backend.application.payments import (
     SendReceiptByEmail,
 )
 from backend.application.policies import GetPolicies, UpdatePolicies
+from backend.application.push import (
+    DeliverPush,
+    RegisterPushSubscription,
+    RemovePushSubscription,
+)
 from backend.application.rates import QuoteStay
 from backend.application.realtime import EventHub
 from backend.application.reservations import (
@@ -167,6 +172,8 @@ from backend.domain.ports import (
     PaymentRepository,
     PhotoProcessor,
     PushNotifier,
+    PushSender,
+    PushSubscriptionRepository,
     RealtimeEventPublisher,
     ReservationChargeRepository,
     ReservationEmailContextReader,
@@ -233,6 +240,10 @@ from backend.infrastructure.database.payment_repository import SqlAlchemyPayment
 from backend.infrastructure.database.policies_repository import (
     SqlAlchemyHotelPoliciesRepository,
 )
+from backend.infrastructure.database.push_subscription_repository import (
+    SqlAlchemyPushDeliveryScopeFactory,
+    SqlAlchemyPushSubscriptionRepository,
+)
 from backend.infrastructure.database.repositories import SqlAlchemyUserRepository
 from backend.infrastructure.database.reservation_charge_repository import (
     SqlAlchemyReservationChargeRepository,
@@ -258,7 +269,12 @@ from backend.infrastructure.database.staff_notification_repository import (
 )
 from backend.infrastructure.database.tenant_context import PostgresTenantContext
 from backend.infrastructure.images import PillowPhotoProcessor
-from backend.infrastructure.push import LoggingPushNotifier
+from backend.infrastructure.push import (
+    BackgroundPushNotifier,
+    BackgroundTasks,
+    LoggingPushNotifier,
+    build_push_sender,
+)
 from backend.infrastructure.realtime import PostgresRealtimeEventPublisher
 from backend.infrastructure.security import (
     JwtTokenService,
@@ -1169,9 +1185,47 @@ def get_staff_notification_repository(session: HotelScopedSession) -> StaffNotif
     return SqlAlchemyStaffNotificationRepository(session)
 
 
-def get_push_notifier() -> PushNotifier:
-    """EXTENSION POINT (TEC-09): the real push channel replaces the logging stand-in here."""
-    return LoggingPushNotifier()
+@lru_cache
+def get_push_sender() -> PushSender | None:
+    """The Web Push channel (TEC-09); None without VAPID keys."""
+    return build_push_sender(get_settings())
+
+
+@lru_cache
+def get_background_tasks() -> BackgroundTasks:
+    """One per process: the application waits for its tasks when it stops."""
+    return BackgroundTasks()
+
+
+def get_push_notifier(
+    session: HotelScopedSession,
+    scope: Annotated[HotelScope, Depends(get_hotel_scope)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+    sender: Annotated[PushSender | None, Depends(get_push_sender)],
+    tasks: Annotated[BackgroundTasks, Depends(get_background_tasks)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> PushNotifier:
+    """Sends after the commit of the request; without VAPID keys it only writes to the log."""
+    if sender is None:
+        return LoggingPushNotifier()
+    deliver = DeliverPush(SqlAlchemyPushDeliveryScopeFactory(session_factory), sender, clock)
+    return BackgroundPushNotifier(session, scope.hotel_id, deliver, tasks)
+
+
+def get_push_subscription_repository(session: HotelScopedSession) -> PushSubscriptionRepository:
+    return SqlAlchemyPushSubscriptionRepository(session)
+
+
+def get_register_push_subscription(
+    subscriptions: Annotated[PushSubscriptionRepository, Depends(get_push_subscription_repository)],
+) -> RegisterPushSubscription:
+    return RegisterPushSubscription(subscriptions)
+
+
+def get_remove_push_subscription(
+    subscriptions: Annotated[PushSubscriptionRepository, Depends(get_push_subscription_repository)],
+) -> RemovePushSubscription:
+    return RemovePushSubscription(subscriptions)
 
 
 def get_list_cleaning_tasks(

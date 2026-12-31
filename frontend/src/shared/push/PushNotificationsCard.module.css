@@ -1,0 +1,10 @@
+.content {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.content p {
+  margin: 0;
+}

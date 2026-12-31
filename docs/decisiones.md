@@ -188,6 +188,26 @@ Cada entrada dice la decisión, la razón, de dónde sale (historia y PR; las re
 - **Decisión:** `useFallbackPolling` consulta cada 30 s solo mientras el canal está caído; al volver, se vuelve a consultar todo. Sin internet, los botones que guardan se deshabilitan de forma central desde `Button`.
 - **Origen:** TEC-13, PR #142.
 
+### El push sale del proceso de la API, después del commit
+- **Decisión:** `BackgroundPushNotifier` lanza el envío en segundo plano cuando la transacción se confirma; con rollback no sale nada. Se reintenta una vez ante 429, 5xx o falla de red, y nunca hace fallar la operación. `staff_notifications.push_sent_at` se llena si salió a al menos un dispositivo; una suscripción que responde 404 o 410 se borra.
+- **Razón:** llega de inmediato y no pide otro servicio. Si la API se apaga justo en ese momento el push se pierde, pero el aviso interno ya está guardado.
+- **Origen:** TEC-09. `infrastructure/push/background_push_notifier.py` y `application/push/deliver_push.py`.
+- **Alternativa descartada:** una cola con su worker, como la de los correos: tardaría lo que dure cada pasada.
+
+### Solo se aceptan suscripciones de servicios push conocidos
+- **Decisión:** el `endpoint` debe ser `https` y de Google, Mozilla, Apple o Microsoft; cualquier otro responde 422. Un navegador con otro servicio se agrega en `domain/push/subscriptions.py`.
+- **Razón:** el servidor hace peticiones a esa dirección: sin la lista, un usuario podría dirigirlas a la red interna (SSRF).
+- **Origen:** TEC-09.
+
+### Un dispositivo recibe los avisos del último usuario que entró en él
+- **Decisión:** registrar un dispositivo que era de otro usuario del mismo hotel lo pasa al actual. Si era de otro hotel, 409 `push_subscription_taken` y el frontend crea una suscripción nueva. Al cerrar sesión se borra en la API y en el navegador, con un límite de 3 s que nunca impide salir.
+- **Razón:** los celulares se comparten entre turnos. Si la sesión vence sin cerrarla, el dispositivo sigue recibiendo avisos: así llegan durante todo el turno.
+- **Origen:** TEC-09.
+
+### Sin claves VAPID no hay push, y todo lo demás funciona
+- **Decisión:** las tres `STAYSYNC_VAPID_*` van juntas o ninguna (con una parte, la API no arranca). Sin ellas el aviso solo se escribe en el log, `GET /api/push/clave-publica` responde `null` y la tarjeta dice que no está disponible.
+- **Origen:** TEC-09.
+
 ## Pruebas
 
 ### Las pruebas de rendimiento van aparte y en serie
@@ -270,15 +290,8 @@ FASE 9
 
 ### Fase 6 · Limpieza y mantenimiento
 
-**TEC-09 · Notificaciones push** (issue #41)
-- **Reemplaza `LoggingPushNotifier`** en `get_push_notifier` (`api/dependencies.py`, marcado `EXTENSION POINT (TEC-09)`). Un solo cambio sirve a HU-25 (tarea asignada), HU-26 (habitación sucia) y HU-28, porque todas inyectan el puerto `PushNotifier`.
-- La implementación real **encola el envío y lo manda después del commit** (`PushNotifier.send` corre dentro de la transacción, así que no debe hablar con la red ahí) y **nunca hace fallar la operación**: el aviso interno ya está guardado.
-- **Llena `staff_notifications.push_sent_at`** cuando el push sale. Hoy queda siempre vacío.
-- Usa `push_subscriptions` (ya existe en la base), las variables opcionales `STAYSYNC_VAPID_*` (ya están en `Settings`) y el issue pide borrar la suscripción si el servicio responde 404 o 410. Hay que agregar la librería de Web Push al backend (hoy no está en `pyproject.toml`) y el service worker en el frontend.
-- Los endpoints previstos son `GET /api/push/clave-publica` y `POST` y `DELETE /api/push/suscripciones`.
-
 **HU-46 · Notificaciones del usuario** (issue #93)
-- **Depende de TEC-09** (la tarjeta «Activar notificaciones»).
+- **La tarjeta para activar el push ya existe** (TEC-09): monta `PushNotificationsCard` (`shared/push`) en `/notificaciones`; hoy está en «Mi cuenta». En iPhone solo dice, en una línea, que hay que agregar la app a la pantalla de inicio: la guía completa es de esta historia.
 - **Lee `staff_notifications`** solo del usuario de la sesión, de la más reciente a la más antigua y con paginación (`GET /api/notificaciones`, marcar una o todas como leídas). Las filas ya se escriben desde HU-25, HU-26 y HU-28 (`maintenance_reported` lleva `room_id`, no el id del reporte).
 - **Emite `notification.created`**: el evento ya existe en el backend (`RealtimeEvent.notification_created`) y en el frontend (`REALTIME_EVENT_TYPES`), pero nadie lo emite y `QUERY_KEYS_BY_EVENT['notification.created']` está vacío (`shared/realtime/query-invalidation.ts`). Hay que emitirlo al crear la notificación (con el `location_ids` de los destinatarios) y llenar esa entrada con la clave de la campana y de la lista.
 - La campana de la barra superior hoy usa `unreadNotificationCount` de `ShellDataContext` (`app/layouts/shell-data.ts`) con valor por defecto 0, y `/notificaciones` es un placeholder.

@@ -42,7 +42,7 @@ obligatorios (mínimo 32 caracteres y distintos entre sí): la API no arranca si
 | `STAYSYNC_EMAIL_WORKER_BATCH_SIZE` | `20` | Correos que toma el worker por hotel y pasada |
 | `STAYSYNC_EMAIL_REQUEST_TIMEOUT_SECONDS` | `10` | Tiempo máximo de cada petición a Resend |
 | `STAYSYNC_EMAIL_RETRY_BASE_DELAY_SECONDS` | `60` | Espera antes del primer reintento; los siguientes esperan 5 y 25 veces más |
-| `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcional) Claves VAPID de las notificaciones push |
+| `STAYSYNC_VAPID_PUBLIC_KEY` / `STAYSYNC_VAPID_PRIVATE_KEY` / `STAYSYNC_VAPID_SUBJECT` | — | (opcionales, las tres o ninguna) Claves VAPID de las notificaciones push y contacto (`mailto:` o `https://`). Se generan con `uv run staysync-generate-vapid-keys` |
 | `STAYSYNC_STORAGE_BACKEND` | `local` | Almacenamiento privado de archivos (fotos de fallas): `local` o `s3` |
 | `STAYSYNC_STORAGE_LOCAL_PATH` | — | Carpeta raíz del almacenamiento `local` (obligatoria con `local`). En Docker la imagen y `compose.yml` la fijan en `/var/lib/staysync/storage`, el volumen `staysync_storage` |
 | `STAYSYNC_S3_BUCKET` | — | Bucket privado del almacenamiento `s3` (obligatoria con `s3`) |
@@ -627,6 +627,22 @@ Para cerrar limpio, uvicorn corre con `--timeout-graceful-shutdown 10` (los stre
 el canal está caído, las pantallas hacen polling cada 30 s (`useFallbackPolling`). Sin internet
 (`navigator.onLine`) se muestra el aviso «Sin conexión: no se pueden hacer cambios» y los botones que guardan
 (`Button type="submit"` o `requiresConnection`) se deshabilitan.
+
+## Notificaciones push (TEC-09)
+
+Los avisos al personal (`staff_notifications`) llegan también al celular, aunque la app esté cerrada, con Web Push (`pywebpush`).
+
+| Ruta (los tres roles) | Qué hace |
+| --- | --- |
+| `GET /api/push/clave-publica` | `{"public_key": "..."}`; `null` si el servidor no tiene claves |
+| `POST /api/push/suscripciones` | Registra el dispositivo: `{"endpoint", "keys": {"p256dh", "auth"}}` → 204. Repetirla actualiza la fila |
+| `DELETE /api/push/suscripciones` | Borra la propia: `{"endpoint"}` → 204, exista o no |
+
+- **Activarlas en desarrollo:** `uv run staysync-generate-vapid-keys` imprime las tres variables; cópialas a `backend/.env` y reinicia la API. La clave privada es un secreto: no la subas.
+- **Envío:** después del commit, en segundo plano y con un reintento; `push_sent_at` queda lleno si salió a al menos un dispositivo. Un 404 o 410 borra la suscripción. El endpoint nunca se escribe en el log.
+- **Qué abre cada aviso:** tarea asignada → `/mis-tareas/{id}`; habitación sucia → `/pendientes`; falla reportada → `/mantenimiento`.
+- **HTTPS:** los navegadores solo permiten el push en HTTPS o en `localhost`. Desde un celular no se puede probar contra la IP de tu computadora. En iPhone, además, la app debe estar agregada a la pantalla de inicio.
+- **Pruebas:** `tests/conftest.py` vacía las claves, así que ninguna prueba envía un push real; se sustituye `get_push_sender`.
 
 ## Ejecutar los tests
 
